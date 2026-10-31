@@ -1,0 +1,967 @@
+import { z } from 'zod';
+import { DEFAULT_BACKGROUND } from './types';
+import { HIGHLIGHT_DEFAULT_OPACITY } from './highlight';
+import { TIMELINE_SPEED_DEFAULT, TIMELINE_SPEED_MAX, TIMELINE_SPEED_MIN } from './timeline/timeline';
+import {
+  MAP_STAGGER_MAX,
+  MAP_ZOOM_MAX,
+  MAP_ZOOM_MIN,
+  defaultChoropleth,
+  defaultLabelStyle,
+  defaultMapAnimation,
+  defaultMapCamera,
+  defaultMapStyle,
+  defaultMapText,
+} from './map/defaults';
+import {
+  defaultVintageAnimation,
+  defaultVintageContent,
+  defaultVintageText,
+  VINTAGE_PLAYBACK_MAX,
+  VINTAGE_PLAYBACK_MIN,
+} from './vintage/defaults';
+import { defaultVintageLook } from './vintage/presets';
+import type { ChartContent, Project } from './types';
+
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Expected a #rrggbb colour.');
+
+export const canvasSchema = z.object({
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  fps: z.number().int().positive(),
+  durationInFrames: z.number().int().positive(),
+});
+
+export const easingNameSchema = z.enum([
+  'linear',
+  'ease-in',
+  'ease-out',
+  'ease-in-out',
+  'ease-out-cubic',
+  'ease-in-out-cubic',
+]);
+
+export const keyframeTimingSchema = z.object({
+  startFrame: z.number().int().min(0),
+  durationInFrames: z.number().int().min(1),
+  easing: easingNameSchema,
+});
+
+export const animationSchema = z.object({
+  entrance: keyframeTimingSchema,
+  reveal: keyframeTimingSchema,
+  emphasis: keyframeTimingSchema,
+  holdFrames: z.number().int().min(0),
+});
+
+export const textAnimationPresetSchema = z.enum([
+  'fade-in',
+  'slide-in',
+  'mask-reveal',
+  'line-by-line',
+  'word-by-word',
+  'typewriter',
+  'highlight-bar',
+]);
+
+export const textCardSectionAnimationSchema = z.object({
+  enabled: z.boolean().default(true),
+  preset: textAnimationPresetSchema,
+  startFrame: z.number().int().min(0),
+  durationInFrames: z.number().int().min(1),
+  easing: easingNameSchema,
+});
+
+export const textCardFormSchema = z.enum([
+  'title',
+  'title-subtitle',
+  'title-subtitle-description',
+]);
+
+export const textCardTextureSchema = z.enum(['none', 'grain', 'distressed', 'stamped']);
+
+export const textCardRuleStyleSchema = z.enum(['accent-bar', 'accent-and-line', 'double-line']);
+
+export const textCardSectionStyleSchema = z.object({
+  fontFamily: z.string().min(1).optional(),
+  fontSize: z.number().positive().optional(),
+  fontWeight: z.number().int().positive().optional(),
+  italic: z.boolean().optional(),
+  color: hexColor.optional(),
+  letterSpacing: z.number().optional(),
+  textTransform: z.enum(['none', 'uppercase', 'lowercase', 'capitalize']).optional(),
+  texture: textCardTextureSchema.optional(),
+  textureStrength: z.number().min(0).max(100).optional(),
+});
+
+export const textCardAnimationSchema = z.object({
+  preset: textAnimationPresetSchema,
+  startFrame: z.number().int().min(0),
+  durationInFrames: z.number().int().min(1),
+  easing: easingNameSchema,
+  holdFrames: z.number().int().min(0),
+  scope: z.enum(['block', 'per-section']).default('block'),
+  sections: z
+    .record(z.string(), textCardSectionAnimationSchema.partial())
+    .optional(),
+});
+
+export const themeSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string(),
+  colors: z.object({
+    background: hexColor,
+    surface: hexColor,
+    ink: hexColor,
+    inkMuted: hexColor,
+    accent: hexColor,
+    border: hexColor,
+    grid: hexColor,
+    highlight: hexColor,
+    series: z.array(hexColor).min(1),
+  }),
+  typography: z.object({
+    display: z.string().min(1),
+    body: z.string().min(1),
+    mono: z.string().min(1),
+  }),
+});
+
+export const assetRefSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(['image', 'document', 'pdf-page', 'data', 'font', 'video']),
+  name: z.string().min(1),
+  relativePath: z.string(),
+  mimeType: z.string().nullable(),
+  width: z.number().nullable(),
+  height: z.number().nullable(),
+  dataUrl: z.string().nullable().default(null),
+  bytes: z.number().int().min(0).nullable().default(null),
+});
+
+export const exportSettingsSchema = z.object({
+  filename: z.string().min(1),
+  outputDirectory: z.string().min(1),
+  container: z.literal('mp4'),
+  videoCodec: z.literal('h264'),
+  pixelFormat: z.literal('yuv420p'),
+  includeAudio: z.boolean(),
+});
+
+export const chartTypeSchema = z.enum(['line', 'bar', 'pie']);
+
+export const barOrientationSchema = z.enum(['vertical', 'horizontal']);
+
+export const chartAnnotationKindSchema = z.enum(['label', 'callout', 'marker']);
+
+export const chartAnnotationSchema = z.object({
+  id: z.string().min(1),
+  kind: chartAnnotationKindSchema.default('label'),
+  text: z.string().default(''),
+  x: z.number().min(0).max(1).default(0.5),
+  y: z.number().min(0).max(1).default(0.5),
+  color: hexColor.nullable().default(null),
+  opacity: z.number().min(0).max(1).default(1),
+  fontSize: z.number().positive().default(28),
+  fontWeight: z.number().int().positive().default(600),
+  timing: keyframeTimingSchema,
+  enabled: z.boolean().default(true),
+});
+
+export const chartSeriesSchema = z.object({
+  name: z.string().min(1),
+  values: z.array(z.number().nullable()).min(1),
+});
+
+export const chartDatasetSchema = z.object({
+  categories: z.array(z.string().min(1)).min(1),
+  series: z.array(chartSeriesSchema).min(1),
+  unit: z.string(),
+  source: z.object({
+    kind: z.enum(['sample', 'pasted', 'csv']),
+    label: z.string(),
+  }),
+});
+
+export const pieTotalStyleSchema = z.object({
+  enabled: z.boolean().default(true),
+  label: z.string().default('TOTAL'),
+  color: hexColor.nullable().default(null),
+  labelColor: hexColor.nullable().default(null),
+  fontFamily: z.string().default(''),
+  fontSize: z.number().positive().default(96),
+  fontWeight: z.number().int().positive().default(800),
+  labelSize: z.number().positive().default(30),
+  labelWeight: z.number().int().positive().default(600),
+});
+
+export const chartContentSchema = z.object({
+  chartType: chartTypeSchema,
+  barOrientation: barOrientationSchema.default('vertical'),
+  title: z.string(),
+  subtitle: z.string(),
+  dataset: chartDatasetSchema,
+  xAxisLabel: z.string(),
+  showGridlines: z.boolean(),
+  areaStyle: z.enum(['none', 'area', 'stacked-area']).default('none'),
+  showMarkers: z.boolean(),
+  showEndLabels: z.boolean(),
+  showSource: z.boolean().default(true),
+  sourceText: z.string().default(''),
+  highlightCategory: z.string().nullable(),
+  callout: z
+    .object({
+      category: z.string().min(1),
+      text: z.string(),
+    })
+    .nullable(),
+  annotations: z.array(chartAnnotationSchema).default([]),
+  pieTotal: pieTotalStyleSchema.default({
+    enabled: true,
+    label: 'TOTAL',
+    color: null,
+    labelColor: null,
+    fontFamily: '',
+    fontSize: 96,
+    fontWeight: 800,
+    labelSize: 30,
+    labelWeight: 600,
+  }),
+  rawInput: z.string(),
+});
+
+export const textCardContentSchema = z.object({
+  title: z.string(),
+  body: z.string(),
+  subtitle: z.string(),
+  footnote: z.string(),
+  emphasizedPhrases: z.array(z.string()),
+});
+
+export const textCardLayoutSchema = z.object({
+  fontFamily: z.string().min(1),
+  fontSize: z.number().positive(),
+  fontWeight: z.number().int().positive(),
+  textAlign: z.enum(['left', 'center', 'right']),
+  lineHeight: z.number().positive(),
+  letterSpacing: z.number(),
+  maxWidth: z.number().positive(),
+  offsetX: z.number(),
+  offsetY: z.number(),
+  background: hexColor,
+  accentColor: hexColor,
+  showRules: z.boolean(),
+  cardForm: textCardFormSchema.default('title-subtitle-description'),
+  ruleStyle: textCardRuleStyleSchema.default('accent-and-line'),
+  highlightOpacity: z.number().min(0).max(1).default(HIGHLIGHT_DEFAULT_OPACITY),
+  sections: z
+    .record(z.string(), textCardSectionStyleSchema.partial())
+    .optional(),
+});
+
+export const cameraKeyframeSchema = z.object({
+  frame: z.number().int().min(0),
+  zoom: z.number().positive(),
+  focusX: z.number(),
+  focusY: z.number(),
+});
+
+export const cameraMoveSchema = z.object({
+  start: cameraKeyframeSchema,
+  end: cameraKeyframeSchema,
+  intermediates: z.array(cameraKeyframeSchema),
+  easing: easingNameSchema,
+  clampToBounds: z.boolean(),
+});
+
+export const annotationShapeSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(['ink', 'circle', 'rectangle', 'arrow', 'highlight']),
+  points: z.array(z.object({ x: z.number(), y: z.number() })),
+  style: z.object({
+    color: hexColor,
+    strokeWidth: z.number().positive(),
+    opacity: z.number().min(0).max(1),
+  }),
+  timing: keyframeTimingSchema,
+  persistAfter: z.boolean(),
+  enabled: z.boolean().default(true),
+});
+
+export const articleContentSchema = z.object({
+  layoutMode: z.enum(['source-image', 're-typeset']),
+  assetId: z.string().nullable(),
+  camera: cameraMoveSchema,
+  cameraEnabled: z.boolean().default(true),
+  annotations: z.array(annotationShapeSchema),
+  sourceText: z.string(),
+});
+
+export const pictureTreatmentKeyframeSchema = z.object({
+  frame: z.number().int().min(0),
+  brightness: z.number().optional(),
+  contrast: z.number().optional(),
+  saturation: z.number().optional(),
+  vignette: z.number().optional(),
+  filmGrain: z.number().optional(),
+  blur: z.number().optional(),
+});
+
+export const pictureTreatmentsSchema = z.object({
+  brightness: z.number(),
+  contrast: z.number(),
+  saturation: z.number(),
+  vignette: z.number(),
+  filmGrain: z.number(),
+  blur: z.number(),
+});
+
+export const pictureContentSchema = z.object({
+  assetId: z.string().nullable(),
+  camera: cameraMoveSchema,
+  focalPoint: z.object({ x: z.number(), y: z.number() }),
+  treatments: pictureTreatmentsSchema,
+  treatmentKeyframes: z.array(pictureTreatmentKeyframeSchema).default([]).optional(),
+});
+
+export const pictureCameraPresetSchema = z.enum([
+  'push-in',
+  'pull-back',
+  'pan-left-to-right',
+  'pan-right-to-left',
+  'tilt-up',
+  'tilt-down',
+  'custom',
+]);
+
+export const cameraPresetAnimationSchema = z.object({
+  preset: pictureCameraPresetSchema,
+  startFrame: z.number().int().min(0),
+  durationInFrames: z.number().int().min(1),
+  easing: easingNameSchema,
+  holdFrames: z.number().int().min(0),
+});
+
+export const pictureAnimationSchema = cameraPresetAnimationSchema;
+
+export const articleAnimationSchema = cameraPresetAnimationSchema;
+
+export const backgroundTextureSchema = z.enum([
+  'film',
+  'paper',
+  'canvas',
+  'grunge',
+  'speckle',
+  'dust-paper',
+  'paper-sheet',
+]);
+
+export const movingTextureStyleSchema = z.enum(['dotted-motion']);
+
+export const backgroundSettingsSchema = z.object({
+  texture: z.number().min(0).max(100),
+  textureStyle: backgroundTextureSchema.default('film'),
+  particles: z.number().min(0).max(100),
+  particleSpeed: z.number().min(0).max(100),
+  vignette: z.number().min(0).max(100),
+  color: hexColor.optional(),
+  movingTexture: z.boolean().optional(),
+  movingTextureStyle: movingTextureStyleSchema.default('dotted-motion'),
+  movingTextureOpacity: z.number().min(0).max(100).default(30),
+  movingTextureSpeed: z.number().min(0).max(100).default(30),
+});
+
+export const timelineEntrySchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+});
+
+export const timelineColorOverridesSchema = z.object({
+  bar: hexColor.nullable().default(null),
+  track: hexColor.nullable().default(null),
+  pointer: hexColor.nullable().default(null),
+  focusLabel: hexColor.nullable().default(null),
+  mutedLabel: hexColor.nullable().default(null),
+  title: hexColor.nullable().default(null),
+  subtitle: hexColor.nullable().default(null),
+});
+
+export const timelineContentSchema = z.object({
+  title: z.string(),
+  subtitle: z.string(),
+  entries: z.array(timelineEntrySchema).min(1),
+  startEntryId: z.string().nullable().default(null),
+  stopEntryId: z.string().nullable().default(null),
+  yearSpacing: z.number().positive().default(420),
+  colors: timelineColorOverridesSchema.default({
+    bar: null,
+    track: null,
+    pointer: null,
+    focusLabel: null,
+    mutedLabel: null,
+    title: null,
+    subtitle: null,
+  }),
+});
+
+export const timelineAnimationSchema = z.object({
+  startFrame: z.number().int().min(0),
+  durationInFrames: z.number().int().min(1),
+  easing: easingNameSchema,
+  holdFrames: z.number().int().min(0),
+  dwellRatio: z.number().min(0).max(0.9).default(0.55),
+  speed: z
+    .number()
+    .min(TIMELINE_SPEED_MIN)
+    .max(TIMELINE_SPEED_MAX)
+    .default(TIMELINE_SPEED_DEFAULT),
+});
+
+/** Map timings may have a duration of 0, which means "appear at once". */
+export const mapTimingSchema = z.object({
+  startFrame: z.number().int().min(0),
+  durationInFrames: z.number().int().min(0),
+  easing: easingNameSchema,
+});
+
+const exitFrameSchema = z.number().int().min(0).nullable().default(null);
+
+export const mapColorsSchema = z.object({
+  background: hexColor,
+  ocean: hexColor,
+  land: hexColor,
+  border: hexColor,
+  coastline: hexColor,
+  graticule: hexColor,
+  river: hexColor,
+  label: hexColor,
+  labelHalo: hexColor,
+  landPalette: z.array(hexColor).max(24),
+});
+
+const styleDefaults = defaultMapStyle();
+
+export const mapStyleSchema = z.object({
+  shape: z.enum(['fill', 'oval', 'globe']).default('fill'),
+  mode: z.enum(['vector', 'relief']).default('vector'),
+  projection: z.enum(['natural-earth', 'equal-earth', 'equirectangular', 'mercator']).default('natural-earth'),
+  centralMeridian: z.number().min(-180).max(180).default(styleDefaults.centralMeridian),
+  paletteId: z.string().default(styleDefaults.paletteId),
+  colors: mapColorsSchema.default(() => defaultMapStyle().colors),
+  landColorMode: z.enum(['single', 'political', 'continent']).default('single'),
+  landOpacity: z.number().min(0).max(1).default(1),
+  showOcean: z.boolean().default(true),
+  showBorders: z.boolean().default(true),
+  borderWidth: z.number().min(0).max(20).default(styleDefaults.borderWidth),
+  showCoastline: z.boolean().default(true),
+  coastlineWidth: z.number().min(0).max(20).default(styleDefaults.coastlineWidth),
+  showGraticule: z.boolean().default(false),
+  graticuleStep: z.number().min(2).max(90).default(styleDefaults.graticuleStep),
+  graticuleWidth: z.number().min(0).max(20).default(styleDefaults.graticuleWidth),
+  showRivers: z.boolean().default(false),
+  riverWidth: z.number().min(0).max(20).default(styleDefaults.riverWidth),
+  riverDetail: z.number().min(0).max(10).default(styleDefaults.riverDetail),
+  showAntarctica: z.boolean().default(false),
+  reliefAssetId: z.string().nullable().default(null),
+  reliefOpacity: z.number().min(0).max(1).default(1),
+  reliefBrightness: z.number().min(0).max(3).default(1),
+  reliefContrast: z.number().min(0).max(3).default(1),
+  reliefSaturation: z.number().min(0).max(3).default(1),
+  reliefLandTint: z.number().min(0).max(1).default(0),
+  globeSize: z.number().min(0.2).max(2).default(styleDefaults.globeSize),
+  globeShading: z.number().min(0).max(1).default(styleDefaults.globeShading),
+  globeGlow: z.number().min(0).max(1).default(styleDefaults.globeGlow),
+  globeGlowColor: hexColor.default(styleDefaults.globeGlowColor),
+});
+
+export const mapCameraKeyframeSchema = z.object({
+  id: z.string().min(1),
+  frame: z.number().min(0),
+  lon: z.number().min(-180).max(180),
+  lat: z.number().min(-90).max(90),
+  zoom: z.number().min(MAP_ZOOM_MIN).max(MAP_ZOOM_MAX),
+});
+
+export const mapCameraSchema = z.object({
+  enabled: z.boolean().default(true),
+  keyframes: z.array(mapCameraKeyframeSchema),
+  easing: easingNameSchema.default('ease-in-out-cubic'),
+  path: z.enum(['direct', 'fly']).default('fly'),
+  flyCurvature: z.number().min(0.05).max(4).default(1.2),
+});
+
+const labelPositionSchema = z.enum(['right', 'left', 'top', 'bottom', 'center']);
+
+export const mapLabelStyleSchema = z.object({
+  size: z.number().min(4).max(400),
+  weight: z.number().min(100).max(900),
+  color: hexColor.nullable().default(null),
+  position: labelPositionSchema.default('right'),
+  offsetX: z.number().default(0),
+  offsetY: z.number().default(0),
+  uppercase: z.boolean().default(false),
+  halo: z.boolean().default(true),
+});
+
+const labelDefault = (overrides: Parameters<typeof defaultLabelStyle>[0] = {}) =>
+  mapLabelStyleSchema.default(() => defaultLabelStyle(overrides));
+
+export const mapPlaceSchema = z.object({
+  label: z.string(),
+  lon: z.number().min(-180).max(180),
+  lat: z.number().min(-90).max(90),
+});
+
+export const mapHighlightSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().default('Highlight'),
+  countryIds: z.array(z.string()),
+  fill: z.boolean().default(true),
+  color: hexColor,
+  opacity: z.number().min(0).max(1).default(0.9),
+  reveal: z.enum(['fade', 'spread']).default('fade'),
+  spreadShape: z.enum(['radial', 'sweep']).default('radial'),
+  spreadOrigin: mapPlaceSchema.nullable().default(null),
+  spreadAngle: z.number().min(-360).max(720).default(0),
+  spreadRoughness: z.number().min(0).max(1).default(0.5),
+  showFront: z.boolean().default(true),
+  frontColor: hexColor.default('#5A1E06'),
+  frontWidth: z.number().min(0).max(30).default(2.5),
+  timing: mapTimingSchema,
+  staggerFrames: z.number().min(0).max(MAP_STAGGER_MAX).default(0),
+  exitFrame: exitFrameSchema,
+  exitDuration: z.number().int().min(0).default(15),
+  outline: z.boolean().default(true),
+  outlineColor: hexColor.default('#8A3F12'),
+  outlineWidth: z.number().min(0).max(30).default(1.5),
+  dimOthers: z.number().min(0).max(1).default(0),
+  pulse: z.boolean().default(false),
+  labelMode: z.enum(['none', 'country-names', 'custom']).default('country-names'),
+  labelText: z.string().default(''),
+  labelMinZoom: z.number().min(0).max(MAP_ZOOM_MAX).default(0),
+  label: labelDefault({ position: 'center', size: 28 }),
+  enabled: z.boolean().default(true),
+});
+
+export const mapMarkerSchema = z.object({
+  id: z.string().min(1),
+  place: mapPlaceSchema,
+  shape: z.enum(['dot', 'ring', 'pin', 'square']).default('dot'),
+  color: hexColor,
+  size: z.number().min(1).max(200),
+  pulse: z.boolean().default(false),
+  showLabel: z.boolean().default(true),
+  label: labelDefault({ size: 26, position: 'right', offsetX: 6 }),
+  timing: mapTimingSchema,
+  exitFrame: exitFrameSchema,
+  exitDuration: z.number().int().min(0).default(15),
+  enabled: z.boolean().default(true),
+});
+
+export const mapRouteSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().default(''),
+  from: mapPlaceSchema,
+  to: mapPlaceSchema,
+  curve: z.enum(['great-circle', 'arc', 'straight']).default('great-circle'),
+  arcHeight: z.number().min(-0.8).max(0.8).default(0.25),
+  color: hexColor,
+  width: z.number().min(0.5).max(60),
+  dash: z.enum(['solid', 'dashed', 'dotted']).default('solid'),
+  arrowHead: z.boolean().default(true),
+  arrowSize: z.number().min(2).max(200).default(18),
+  traveler: z.boolean().default(false),
+  travelerColor: hexColor.default('#202020'),
+  travelerSize: z.number().min(1).max(100).default(9),
+  showEndpoints: z.boolean().default(true),
+  endpointSize: z.number().min(0).max(100).default(9),
+  labelEnds: z.enum(['both', 'start', 'end', 'none']).default('both'),
+  label: labelDefault({ size: 24, position: 'top', offsetY: -6 }),
+  timing: mapTimingSchema,
+  exitFrame: exitFrameSchema,
+  exitDuration: z.number().int().min(0).default(15),
+  enabled: z.boolean().default(true),
+});
+
+const choroplethDefaults = defaultChoropleth();
+
+export const mapChoroplethSchema = z.object({
+  enabled: z.boolean().default(false),
+  rawInput: z.string().default(''),
+  unit: z.string().default(''),
+  scale: z.enum(['linear', 'log', 'quantile']).default('linear'),
+  steps: z.number().int().min(0).max(9).default(0),
+  colorLow: hexColor.default(choroplethDefaults.colorLow),
+  colorMid: hexColor.default(choroplethDefaults.colorMid),
+  colorHigh: hexColor.default(choroplethDefaults.colorHigh),
+  useMid: z.boolean().default(false),
+  noDataColor: hexColor.default(choroplethDefaults.noDataColor),
+  domainMin: z.number().nullable().default(null),
+  domainMax: z.number().nullable().default(null),
+  timing: mapTimingSchema.default(() => ({ ...choroplethDefaults.timing })),
+  order: z.enum(['together', 'ascending', 'descending', 'west-to-east', 'table']).default('together'),
+  staggerFrames: z.number().min(0).max(MAP_STAGGER_MAX).default(0),
+  showLegend: z.boolean().default(true),
+  legendTitle: z.string().default(''),
+  legendPosition: z.enum(['top-left', 'top-right', 'bottom-left', 'bottom-right']).default('bottom-left'),
+  legendWidth: z.number().min(80).max(1600).default(choroplethDefaults.legendWidth),
+  decimals: z.number().int().min(0).max(6).default(1),
+  prefix: z.string().default(''),
+  showValues: z.boolean().default(false),
+  valueLabel: labelDefault({ size: 22, position: 'center', weight: 600 }),
+});
+
+export const mapTextSchema = z.object({
+  title: z.string().default(''),
+  subtitle: z.string().default(''),
+  source: z.string().default(''),
+  showTitle: z.boolean().default(true),
+  showSubtitle: z.boolean().default(true),
+  showSource: z.boolean().default(true),
+  position: z
+    .enum(['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'])
+    .default('top-left'),
+  titleSize: z.number().min(8).max(400).default(64),
+  subtitleSize: z.number().min(6).max(300).default(32),
+  sourceSize: z.number().min(6).max(200).default(20),
+  color: hexColor.nullable().default(null),
+  panel: z.boolean().default(false),
+  panelColor: hexColor.default('#F7F5F0'),
+  panelOpacity: z.number().min(0).max(1).default(0.85),
+});
+
+export const mapContentSchema = z.object({
+  style: mapStyleSchema.default(() => defaultMapStyle()),
+  camera: mapCameraSchema.default(() => defaultMapCamera()),
+  highlights: z.array(mapHighlightSchema).default([]),
+  markers: z.array(mapMarkerSchema).default([]),
+  routes: z.array(mapRouteSchema).default([]),
+  choropleth: mapChoroplethSchema.default(() => defaultChoropleth()),
+  text: mapTextSchema.default(() => defaultMapText()),
+});
+
+export const mapAnimationSchema = z.object({
+  intro: mapTimingSchema.default(() => defaultMapAnimation().intro),
+  text: mapTimingSchema.default(() => defaultMapAnimation().text),
+});
+
+const lookDefaults = defaultVintageLook();
+const vintageDefaults = defaultVintageContent();
+
+export const vintageLookSchema = z.object({
+  presetId: z.string().default('custom'),
+  monochrome: z.number().min(0).max(1).default(lookDefaults.monochrome),
+  tintColor: hexColor.default(lookDefaults.tintColor),
+  tintStrength: z.number().min(0).max(1).default(lookDefaults.tintStrength),
+  brightness: z.number().min(0).max(3).default(lookDefaults.brightness),
+  contrast: z.number().min(0).max(3).default(lookDefaults.contrast),
+  fade: z.number().min(0).max(1).default(lookDefaults.fade),
+  blur: z.number().min(0).max(20).default(lookDefaults.blur),
+  vignetteShape: z.enum(['box', 'oval']).default(lookDefaults.vignetteShape),
+  vignetteAmount: z.number().min(0).max(1).default(lookDefaults.vignetteAmount),
+  vignetteSize: z.number().min(0).max(1).default(lookDefaults.vignetteSize),
+  vignetteSoftness: z.number().min(0).max(1).default(lookDefaults.vignetteSoftness),
+  cornerRadius: z.number().min(0).max(400).default(lookDefaults.cornerRadius),
+  edgeSoftness: z.number().min(0).max(300).default(lookDefaults.edgeSoftness),
+  grainAmount: z.number().min(0).max(1).default(lookDefaults.grainAmount),
+  grainSize: z.number().min(0.5).max(3).default(lookDefaults.grainSize),
+  flicker: z.number().min(0).max(1).default(lookDefaults.flicker),
+  weave: z.number().min(0).max(30).default(lookDefaults.weave),
+  scratches: z.number().min(0).max(1).default(lookDefaults.scratches),
+  dust: z.number().min(0).max(1).default(lookDefaults.dust),
+  filmRate: z.union([z.literal(0), z.literal(12), z.literal(16), z.literal(18), z.literal(24)]).default(lookDefaults.filmRate),
+});
+
+const textDefaults = defaultVintageText();
+
+export const vintageTextSchema = z.object({
+  show: z.boolean().default(textDefaults.show),
+  text: z.string().default(textDefaults.text),
+  subtext: z.string().default(textDefaults.subtext),
+  position: z.enum(['top', 'bottom']).default('top'),
+  font: z.enum(['serif', 'sans']).default('serif'),
+  size: z.number().min(6).max(400).default(textDefaults.size),
+  subSize: z.number().min(6).max(300).default(textDefaults.subSize),
+  color: hexColor.default(textDefaults.color),
+  letterSpacing: z.number().min(-0.1).max(1).default(textDefaults.letterSpacing),
+  uppercase: z.boolean().default(textDefaults.uppercase),
+  frame: z.enum(['none', 'lines', 'box']).default(textDefaults.frame),
+  backing: z.enum(['none', 'shade', 'band']).default(textDefaults.backing),
+  backingOpacity: z.number().min(0).max(1).default(textDefaults.backingOpacity),
+  margin: z.number().min(0).max(1000).default(textDefaults.margin),
+  onFilm: z.boolean().default(textDefaults.onFilm),
+  startFrame: z.number().int().min(0).default(textDefaults.startFrame),
+  fadeFrames: z.number().int().min(0).default(textDefaults.fadeFrames),
+  endFrame: z.number().int().min(0).nullable().default(null),
+});
+
+export const vintageContentSchema = z.object({
+  sourceKind: z.enum(['image', 'video']).default('image'),
+  assetId: z.string().nullable().default(null),
+  fit: z.enum(['cover', 'contain']).default('cover'),
+  aspect: z.enum(['full', '4:3', '1.37:1']).default(vintageDefaults.aspect),
+  trimStart: z.number().min(0).default(0),
+  videoDuration: z.number().positive().nullable().default(null),
+  playbackRate: z.number().min(VINTAGE_PLAYBACK_MIN).max(VINTAGE_PLAYBACK_MAX).default(1),
+  keepAudio: z.boolean().default(true),
+  volume: z.number().min(0).max(2).default(1),
+  zoomStart: z.number().min(0.5).max(5).default(vintageDefaults.zoomStart),
+  zoomEnd: z.number().min(0.5).max(5).default(vintageDefaults.zoomEnd),
+  focusX: z.number().min(0).max(1).default(0.5),
+  focusY: z.number().min(0).max(1).default(0.5),
+  look: vintageLookSchema.default(() => defaultVintageLook()),
+  text: vintageTextSchema.default(() => defaultVintageText()),
+});
+
+export const vintageAnimationSchema = z.object({
+  fadeInFrames: z.number().int().min(0).default(defaultVintageAnimation().fadeInFrames),
+  fadeOutFrames: z.number().int().min(0).default(defaultVintageAnimation().fadeOutFrames),
+});
+
+const projectCommonShape = {
+  id: z.string().min(1),
+  schemaVersion: z.number().int().min(1),
+  name: z.string().min(1),
+  canvas: canvasSchema,
+  theme: themeSchema,
+  background: backgroundSettingsSchema.default(() => ({ ...DEFAULT_BACKGROUND })),
+  assets: z.array(assetRefSchema),
+  exportSettings: exportSettingsSchema,
+};
+
+export const projectSchema = z.discriminatedUnion('compositionType', [
+  z.object({
+    ...projectCommonShape,
+    compositionType: z.literal('chart'),
+    content: chartContentSchema,
+    animation: animationSchema,
+  }),
+  z.object({
+    ...projectCommonShape,
+    compositionType: z.literal('text-card'),
+    content: textCardContentSchema,
+    layout: textCardLayoutSchema,
+    animation: textCardAnimationSchema,
+  }),
+  z.object({
+    ...projectCommonShape,
+    compositionType: z.literal('article'),
+    content: articleContentSchema,
+    animation: articleAnimationSchema,
+  }),
+  z.object({
+    ...projectCommonShape,
+    compositionType: z.literal('picture'),
+    content: pictureContentSchema,
+    animation: pictureAnimationSchema,
+  }),
+  z.object({
+    ...projectCommonShape,
+    compositionType: z.literal('timeline'),
+    content: timelineContentSchema,
+    animation: timelineAnimationSchema,
+  }),
+  z.object({
+    ...projectCommonShape,
+    compositionType: z.literal('vintage'),
+    content: vintageContentSchema,
+    animation: vintageAnimationSchema,
+  }),
+  z.object({
+    ...projectCommonShape,
+    compositionType: z.literal('map'),
+    content: mapContentSchema,
+    animation: mapAnimationSchema,
+  }),
+]);
+
+export function formatIssues(error: z.ZodError): string[] {
+  return error.issues.map((issue) => {
+    const location = issue.path.length > 0 ? issue.path.join('.') : 'project';
+    return `${location}: ${issue.message}`;
+  });
+}
+
+export type ParseProjectResult =
+  | { ok: true; project: Project }
+  | { ok: false; problems: string[] };
+
+export function parseProject(input: unknown): ParseProjectResult {
+  const result = projectSchema.safeParse(input);
+  if (!result.success) {
+    return { ok: false, problems: formatIssues(result.error) };
+  }
+  return { ok: true, project: result.data as Project };
+}
+
+export type ParseChartContentResult =
+  | { ok: true; content: ChartContent }
+  | { ok: false; problems: string[] };
+
+export function parseChartContent(input: unknown): ParseChartContentResult {
+  const result = chartContentSchema.safeParse(input);
+  if (!result.success) {
+    return { ok: false, problems: formatIssues(result.error) };
+  }
+  return { ok: true, content: result.data as ChartContent };
+}
+
+export type ParseTextCardResult =
+  | {
+      ok: true;
+      content: z.infer<typeof textCardContentSchema>;
+      layout: z.infer<typeof textCardLayoutSchema>;
+      animation: z.infer<typeof textCardAnimationSchema>;
+    }
+  | { ok: false; problems: string[] };
+
+export function parseTextCard(parts: {
+  content: unknown;
+  layout: unknown;
+  animation: unknown;
+}): ParseTextCardResult {
+  const content = textCardContentSchema.safeParse(parts.content);
+  const layout = textCardLayoutSchema.safeParse(parts.layout);
+  const animation = textCardAnimationSchema.safeParse(parts.animation);
+  if (!content.success || !layout.success || !animation.success) {
+    return {
+      ok: false,
+      problems: [
+        ...(content.success ? [] : formatIssues(content.error)),
+        ...(layout.success ? [] : formatIssues(layout.error)),
+        ...(animation.success ? [] : formatIssues(animation.error)),
+      ],
+    };
+  }
+  return {
+    ok: true,
+    content: content.data,
+    layout: layout.data,
+    animation: animation.data,
+  };
+}
+
+export type ParsePictureResult =
+  | {
+      ok: true;
+      content: z.infer<typeof pictureContentSchema>;
+      animation: z.infer<typeof pictureAnimationSchema>;
+    }
+  | { ok: false; problems: string[] };
+
+export function parsePicture(parts: {
+  content: unknown;
+  animation: unknown;
+}): ParsePictureResult {
+  const content = pictureContentSchema.safeParse(parts.content);
+  const animation = pictureAnimationSchema.safeParse(parts.animation);
+  if (!content.success || !animation.success) {
+    return {
+      ok: false,
+      problems: [
+        ...(content.success ? [] : formatIssues(content.error)),
+        ...(animation.success ? [] : formatIssues(animation.error)),
+      ],
+    };
+  }
+  return { ok: true, content: content.data, animation: animation.data };
+}
+
+export type ParseArticleResult =
+  | {
+      ok: true;
+      content: z.infer<typeof articleContentSchema>;
+      animation: z.infer<typeof articleAnimationSchema>;
+    }
+  | { ok: false; problems: string[] };
+
+export function parseArticle(parts: {
+  content: unknown;
+  animation: unknown;
+}): ParseArticleResult {
+  const content = articleContentSchema.safeParse(parts.content);
+  const animation = articleAnimationSchema.safeParse(parts.animation);
+  if (!content.success || !animation.success) {
+    return {
+      ok: false,
+      problems: [
+        ...(content.success ? [] : formatIssues(content.error)),
+        ...(animation.success ? [] : formatIssues(animation.error)),
+      ],
+    };
+  }
+  return { ok: true, content: content.data, animation: animation.data };
+}
+
+export type ParseTimelineResult =
+  | {
+      ok: true;
+      content: z.infer<typeof timelineContentSchema>;
+      animation: z.infer<typeof timelineAnimationSchema>;
+    }
+  | { ok: false; problems: string[] };
+
+export function parseTimeline(parts: {
+  content: unknown;
+  animation: unknown;
+}): ParseTimelineResult {
+  const content = timelineContentSchema.safeParse(parts.content);
+  const animation = timelineAnimationSchema.safeParse(parts.animation);
+  if (!content.success || !animation.success) {
+    return {
+      ok: false,
+      problems: [
+        ...(content.success ? [] : formatIssues(content.error)),
+        ...(animation.success ? [] : formatIssues(animation.error)),
+      ],
+    };
+  }
+  return { ok: true, content: content.data, animation: animation.data };
+}
+
+export type ParseMapResult =
+  | {
+      ok: true;
+      content: z.infer<typeof mapContentSchema>;
+      animation: z.infer<typeof mapAnimationSchema>;
+    }
+  | { ok: false; problems: string[] };
+
+export function parseMap(parts: { content: unknown; animation: unknown }): ParseMapResult {
+  const content = mapContentSchema.safeParse(parts.content);
+  const animation = mapAnimationSchema.safeParse(parts.animation);
+  if (!content.success || !animation.success) {
+    return {
+      ok: false,
+      problems: [
+        ...(content.success ? [] : formatIssues(content.error)),
+        ...(animation.success ? [] : formatIssues(animation.error)),
+      ],
+    };
+  }
+  return { ok: true, content: content.data, animation: animation.data };
+}
+
+export type ParseVintageResult =
+  | {
+      ok: true;
+      content: z.infer<typeof vintageContentSchema>;
+      animation: z.infer<typeof vintageAnimationSchema>;
+    }
+  | { ok: false; problems: string[] };
+
+export function parseVintage(parts: { content: unknown; animation: unknown }): ParseVintageResult {
+  const content = vintageContentSchema.safeParse(parts.content);
+  const animation = vintageAnimationSchema.safeParse(parts.animation);
+  if (!content.success || !animation.success) {
+    return {
+      ok: false,
+      problems: [
+        ...(content.success ? [] : formatIssues(content.error)),
+        ...(animation.success ? [] : formatIssues(animation.error)),
+      ],
+    };
+  }
+  return { ok: true, content: content.data, animation: animation.data };
+}

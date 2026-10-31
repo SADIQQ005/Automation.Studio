@@ -1,0 +1,1195 @@
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AbsoluteFill, continueRender, delayRender, useCurrentFrame } from 'remotion';
+import { geoDistance, geoPath } from 'd3';
+import type { GeoProjection } from 'd3';
+import type {
+  AssetRef,
+  CanvasSettings,
+  MapLabelStyle,
+  MapProject,
+  MapRoute,
+  MapStyle,
+  MapTextPosition,
+  MapCorner,
+} from '../../core/types';
+import { parseMap } from '../../core/schema';
+import { progressAt } from '../../core/animation';
+import { isDarkColor } from '../../core/utils';
+import { movingTextureEnabled } from '../../core/background';
+import {
+  CONTINENTS,
+  countryById,
+  detailForPixelsPerDegree,
+  mapCountries,
+  mapDetailCaps,
+  mapDetailLevel,
+  mapRivers,
+} from '../../core/map/data';
+import type { SphericalCap } from '../../core/map/data';
+import type { LonLat } from '../../core/map/data';
+import {
+  cameraStateAt,
+  cameraTransform,
+  createGlobeProjection,
+  createMapProjection,
+  globeRadius,
+  globeRouteReveal,
+  globeStateAt,
+  graticulePath,
+  nearestWrap,
+  onVisibleHemisphere,
+  polylinePath,
+  project as projectPoint,
+  revealPolyline,
+  routeSegments,
+  sortedCameraKeyframes,
+  toScreen,
+  transformSegments,
+  unwrappedRouteSegments,
+  worldBounds,
+  worldOutlinePath,
+  wrapWidth,
+} from '../../core/map/geometry';
+import type { CameraTransform, GlobeState, Point, RevealedPolyline } from '../../core/map/geometry';
+import { entranceAt, exitFactorAt, pulseAt, visibilityAt } from '../../core/map/timing';
+import {
+  choroplethFills,
+  choroplethLegend,
+  formatChoroplethValue,
+  parseChoropleth,
+} from '../../core/map/choropleth';
+import { mapReliefAsset, validateMap } from '../../core/map/validate';
+import { reprojectEquirectangular } from '../../core/map/relief';
+import { hashSeed, spreadShapes } from '../../core/map/spread';
+import { BackgroundLayer } from '../background/BackgroundLayer';
+
+const ANTARCTICA = 'ATA';
+const LABEL_GAP = 10;
+const EDGE_MARGIN = 72;
+/** Upper bound on the reprojected flat relief image, so large fills stay within memory. */
+const MAX_RELIEF_PIXELS = 16_000_000;
+
+interface CountryShape {
+  id: string;
+  d: string;
+  colorGroup: number;
+  continent: string;
+  labelPoint: LonLat;
+}
+
+interface MapGeometry {
+  projection: GeoProjection;
+  outline: string;
+  countries: CountryShape[];
+  landPath: string;
+  borders: string;
+  coast: string;
+}
+
+/**
+ * A path context that writes rounded coordinates and drops points that land
+ * within a fraction of a pixel of the previous one, so a whole globe of
+ * outlines stays a compact string.
+ */
+class ThinPath {
+  private parts: string[] = [];
+  private lastX = Number.NaN;
+  private lastY = Number.NaN;
+  private pendingX = Number.NaN;
+  private pendingY = Number.NaN;
+  constructor(private readonly minStep: number) {}
+  moveTo(x: number, y: number) {
+    this.flushPending();
+    this.parts.push(`M${x.toFixed(1)},${y.toFixed(1)}`);
+    this.lastX = x;
+    this.lastY = y;
+  }
+  lineTo(x: number, y: number) {
+    if (Math.abs(x - this.lastX) < this.minStep && Math.abs(y - this.lastY) < this.minStep) {
+      this.pendingX = x;
+      this.pendingY = y;
+      return;
+    }
+    this.parts.push(`L${x.toFixed(1)},${y.toFixed(1)}`);
+    this.lastX = x;
+    this.lastY = y;
+    this.pendingX = Number.NaN;
+  }
+  closePath() {
+    this.flushPending();
+    this.parts.push('Z');
+  }
+  arc() {}
+  rect() {}
+  private flushPending() {
+    if (!Number.isNaN(this.pendingX)) {
+      this.parts.push(`L${this.pendingX.toFixed(1)},${this.pendingY.toFixed(1)}`);
+      this.pendingX = Number.NaN;
+    }
+  }
+  result(): string {
+    this.flushPending();
+    const out = this.parts.join('');
+    this.parts = [];
+    return out;
+  }
+}
+
+/**
+ * Country paths, borders and coastline for one projection. `detail` picks a
+ * simplified level (in degrees) and `thin` drops sub-pixel steps; both are
+ * used for the globe, which is rebuilt every frame as it turns.
+ */
+function buildGeometry(
+  projection: GeoProjection,
+  style: MapStyle,
+  canvas: CanvasSettings,
+  detail = 0,
+  thin = 0,
+  view: { center: LonLat; angle: number } | null = null,
+): MapGeometry {
+  // On the globe, anything wholly behind the horizon or outside the frame is skipped.
+  const inView = (cap: SphericalCap | undefined): boolean =>
+    !view || !cap || geoDistance(view.center, cap.center) - cap.radius < view.angle;
+  const { showAntarctica } = style;
+  const thinner = thin > 0 ? new ThinPath(thin) : null;
+  const plain = geoPath(projection);
+  const thinPath = thinner ? geoPath(projection, thinner as unknown as CanvasRenderingContext2D) : null;
+  const path = (object: Parameters<typeof plain>[0]): string => {
+    if (!thinPath || !thinner) return plain(object) ?? '';
+    thinPath(object);
+    return thinner.result();
+  };
+  const level = mapDetailLevel(detail);
+  const caps = view ? mapDetailCaps(level) : null;
+  const meta = new Map(mapCountries().map((country) => [country.id, country]));
+  const countries: CountryShape[] = level.countries
+    .filter((country, index) => (showAntarctica || country.id !== ANTARCTICA) && inView(caps?.countries[index]))
+    .map((country) => {
+      const info = meta.get(country.id)!;
+      return {
+        id: country.id,
+        d: path({ type: 'MultiPolygon', coordinates: country.polygons }),
+        colorGroup: info.colorGroup,
+        continent: info.continent,
+        labelPoint: info.labelPoint,
+      };
+    });
+  const lines = level;
+  const borders = path({
+    type: 'MultiLineString',
+    coordinates: lines.borders
+      .filter(
+        (border, index) =>
+          (showAntarctica || !border.countries.includes(ANTARCTICA)) && inView(caps?.borders[index]),
+      )
+      .map((border) => border.line),
+  });
+  const coast = path({
+    type: 'MultiLineString',
+    coordinates: lines.coast
+      .filter((line, index) => (showAntarctica || line.countryId !== ANTARCTICA) && inView(caps?.coast[index]))
+      .map((line) => line.line),
+  });
+  return {
+    projection,
+    outline: worldOutlinePath(style, projection, canvas),
+    countries,
+    landPath: countries.map((country) => country.d).join(''),
+    borders,
+    coast,
+  };
+}
+
+function landFill(style: MapStyle, country: CountryShape): string {
+  const palette = style.colors.landPalette;
+  if (style.landColorMode === 'single' || palette.length === 0) return style.colors.land;
+  if (style.landColorMode === 'political') {
+    return palette[(Math.max(1, country.colorGroup) - 1) % palette.length];
+  }
+  const index = Math.max(0, (CONTINENTS as readonly string[]).indexOf(country.continent));
+  return palette[index % palette.length];
+}
+
+/* ------------------------------ Relief ------------------------------ */
+
+const sourceCache = new Map<string, Promise<ImageData>>();
+
+function loadReliefSource(asset: AssetRef): Promise<ImageData> {
+  const key = `${asset.id}|${asset.bytes}`;
+  const cached = sourceCache.get(key);
+  if (cached) return cached;
+  const job = new Promise<ImageData>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d');
+      if (!context) {
+        reject(new Error('No 2D canvas is available to draw the relief image.'));
+        return;
+      }
+      context.drawImage(image, 0, 0);
+      resolve(context.getImageData(0, 0, canvas.width, canvas.height));
+    };
+    image.onerror = () => reject(new Error('The relief image could not be decoded.'));
+    image.src = asset.dataUrl ?? '';
+  });
+  sourceCache.set(key, job);
+  job.catch(() => sourceCache.delete(key));
+  return job;
+}
+
+const flatReliefCache = new Map<string, Promise<string>>();
+
+/**
+ * A flat map's relief: reprojected once over the whole world rectangle, so the
+ * camera can move anywhere without re-sampling, then drawn as an image.
+ */
+const FlatReliefLayer: React.FC<{
+  asset: AssetRef;
+  projection: GeoProjection;
+  bounds: [Point, Point];
+  quality: number;
+  style: MapStyle;
+  clipId: string;
+  cacheKey: string;
+}> = ({ asset, projection, bounds, quality, style, clipId, cacheKey }) => {
+  const [href, setHref] = useState<string | null>(null);
+  const [handle] = useState(() => delayRender('Reprojecting the relief image'));
+  const [loaded, setLoaded] = useState(false);
+  const [[x0, y0], [x1, y1]] = bounds;
+  const width = x1 - x0;
+  const height = y1 - y0;
+  const scale = Math.min(quality, Math.sqrt(MAX_RELIEF_PIXELS / Math.max(1, width * height)));
+
+  useEffect(() => {
+    let active = true;
+    let job = flatReliefCache.get(cacheKey);
+    if (!job) {
+      job = loadReliefSource(asset).then((source) => {
+        const outWidth = Math.max(1, Math.round(width * scale));
+        const outHeight = Math.max(1, Math.round(height * scale));
+        const reprojected = reprojectEquirectangular(source, projection, outWidth, outHeight, scale, x0, y0);
+        const canvas = document.createElement('canvas');
+        canvas.width = outWidth;
+        canvas.height = outHeight;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('No 2D canvas is available to draw the relief image.');
+        context.putImageData(reprojected, 0, 0);
+        return canvas.toDataURL('image/png');
+      });
+      flatReliefCache.set(cacheKey, job);
+      job.catch(() => flatReliefCache.delete(cacheKey));
+    }
+    job
+      .then((url) => {
+        if (active) setHref(url);
+      })
+      .catch(() => {
+        if (active) continueRender(handle);
+      });
+    return () => {
+      active = false;
+    };
+    // The cache key captures every input that changes the reprojected image.
+  }, [cacheKey]);
+
+  useEffect(() => {
+    if (loaded) continueRender(handle);
+  }, [loaded, handle]);
+
+  if (!href) return null;
+  return (
+    <image
+      href={href}
+      x={x0}
+      y={y0}
+      width={width}
+      height={height}
+      preserveAspectRatio="none"
+      clipPath={`url(#${clipId})`}
+      opacity={style.reliefOpacity}
+      onLoad={() => setLoaded(true)}
+      style={{
+        filter: `brightness(${style.reliefBrightness}) contrast(${style.reliefContrast}) saturate(${style.reliefSaturation})`,
+      }}
+    />
+  );
+};
+
+/**
+ * The globe's relief, re-sampled for the visible hemisphere on every frame
+ * because the globe turns. Drawn into a canvas behind the vector layers.
+ */
+const GlobeReliefLayer: React.FC<{
+  asset: AssetRef;
+  projection: GeoProjection;
+  canvas: CanvasSettings;
+  style: MapStyle;
+  frameKey: string;
+}> = ({ asset, projection, canvas, style, frameKey }) => {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const [source, setSource] = useState<ImageData | null>(null);
+  const [handle] = useState(() => delayRender('Loading the relief image'));
+
+  useEffect(() => {
+    let active = true;
+    loadReliefSource(asset)
+      .then((data) => {
+        if (active) setSource(data);
+      })
+      .catch(() => continueRender(handle));
+    return () => {
+      active = false;
+    };
+  }, [asset, handle]);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || !source) return;
+    const context = element.getContext('2d');
+    if (!context) return;
+    context.putImageData(
+      reprojectEquirectangular(source, projection, canvas.width, canvas.height, 1),
+      0,
+      0,
+    );
+    continueRender(handle);
+    // frameKey changes whenever the globe turns or zooms.
+  }, [source, frameKey, canvas.width, canvas.height]);
+
+  return (
+    <canvas
+      ref={ref}
+      width={canvas.width}
+      height={canvas.height}
+      style={{
+        position: 'absolute',
+        inset: 0,
+        width: canvas.width,
+        height: canvas.height,
+        opacity: style.reliefOpacity,
+        filter: `brightness(${style.reliefBrightness}) contrast(${style.reliefContrast}) saturate(${style.reliefSaturation})`,
+      }}
+    />
+  );
+};
+const labelAnchor = (
+  position: MapLabelStyle['position'],
+): { textAnchor: 'start' | 'middle' | 'end'; baseline: 'middle' | 'auto' | 'hanging' } => {
+  switch (position) {
+    case 'left':
+      return { textAnchor: 'end', baseline: 'middle' };
+    case 'top':
+      return { textAnchor: 'middle', baseline: 'auto' };
+    case 'bottom':
+      return { textAnchor: 'middle', baseline: 'hanging' };
+    case 'center':
+      return { textAnchor: 'middle', baseline: 'middle' };
+    case 'right':
+    default:
+      return { textAnchor: 'start', baseline: 'middle' };
+  }
+};
+
+const MapLabel: React.FC<{
+  at: Point;
+  text: string;
+  style: MapLabelStyle;
+  gap: number;
+  fallbackColor: string;
+  haloColor: string;
+  fontFamily: string;
+  opacity: number;
+}> = ({ at, text, style, gap, fallbackColor, haloColor, fontFamily, opacity }) => {
+  if (opacity <= 0.001 || text.trim().length === 0) return null;
+  const { textAnchor, baseline } = labelAnchor(style.position);
+  const dx = style.position === 'right' ? gap : style.position === 'left' ? -gap : 0;
+  const dy = style.position === 'top' ? -gap : style.position === 'bottom' ? gap : 0;
+  return (
+    <text
+      x={at[0] + dx + style.offsetX}
+      y={at[1] + dy + style.offsetY}
+      textAnchor={textAnchor}
+      dominantBaseline={baseline}
+      fontFamily={fontFamily}
+      fontSize={style.size}
+      fontWeight={style.weight}
+      fill={style.color ?? fallbackColor}
+      stroke={style.halo ? haloColor : 'none'}
+      strokeWidth={style.halo ? Math.max(2, style.size * 0.16) : 0}
+      strokeLinejoin="round"
+      paintOrder="stroke"
+      opacity={opacity}
+      style={{ textTransform: style.uppercase ? 'uppercase' : 'none', letterSpacing: style.uppercase ? '0.06em' : 0 }}
+    >
+      {text}
+    </text>
+  );
+};
+
+function markerShape(shape: string, size: number, color: string, strokeColor: string): React.ReactNode {
+  const r = size / 2;
+  switch (shape) {
+    case 'ring':
+      return <circle r={r} fill="none" stroke={color} strokeWidth={Math.max(2, size * 0.22)} />;
+    case 'square':
+      return <rect x={-r} y={-r} width={size} height={size} fill={color} stroke={strokeColor} strokeWidth={Math.max(1.5, size * 0.12)} />;
+    case 'pin':
+      return (
+        <g transform={`translate(0, ${-size * 1.1})`}>
+          <path
+            d={`M0,${size * 1.1} C${-size * 0.15},${size * 0.55} ${-r},${size * 0.35} ${-r},0 A${r},${r} 0 1 1 ${r},0 C${r},${size * 0.35} ${size * 0.15},${size * 0.55} 0,${size * 1.1}Z`}
+            fill={color}
+            stroke={strokeColor}
+            strokeWidth={Math.max(1.5, size * 0.1)}
+          />
+          <circle r={r * 0.38} fill={strokeColor} />
+        </g>
+      );
+    case 'dot':
+    default:
+      return <circle r={r} fill={color} stroke={strokeColor} strokeWidth={Math.max(1.5, size * 0.16)} />;
+  }
+}
+
+const cornerPosition = (corner: MapCorner | MapTextPosition, canvas: CanvasSettings) => {
+  const top = corner.startsWith('top');
+  const align = corner.endsWith('left') ? 'left' : corner.endsWith('right') ? 'right' : 'center';
+  return {
+    top,
+    align,
+    x: align === 'left' ? EDGE_MARGIN : align === 'right' ? canvas.width - EDGE_MARGIN : canvas.width / 2,
+    y: top ? EDGE_MARGIN : canvas.height - EDGE_MARGIN,
+  } as const;
+};
+
+export const MapScene: React.FC<{ project: MapProject }> = ({ project }) => {
+  const frame = useCurrentFrame();
+  const parsed = parseMap(project);
+  if (!parsed.ok) {
+    throw new Error(`This map cannot be rendered: ${parsed.problems.join('; ')}`);
+  }
+  const issues = validateMap({
+    content: project.content,
+    animation: project.animation,
+    canvas: project.canvas,
+    assets: project.assets,
+  });
+  const errors = issues.filter((issue) => issue.severity === 'error');
+  if (errors.length > 0) {
+    throw new Error(`This map cannot be rendered: ${errors.map((issue) => issue.message).join(' ')}`);
+  }
+
+  return <MapView project={project} frame={frame} />;
+};
+
+/** Everything the layers need to know about the camera on this frame. */
+interface FrameView {
+  geometry: MapGeometry;
+  transform: CameraTransform;
+  /** Repeat width of a filling map, so it can be drawn three times side by side. */
+  wrap: number | null;
+  zoom: number;
+  screen: (lon: number, lat: number) => Point | null;
+  revealRoute: (route: MapRoute, index: number, progress: number) => RevealedPolyline;
+  globe: GlobeState | null;
+}
+
+const IDENTITY: CameraTransform = { k: 1, tx: 0, ty: 0 };
+
+function useFrameView(project: MapProject, frame: number): FrameView {
+  const { canvas, content } = project;
+  const { style, camera } = content;
+  const isGlobe = style.shape === 'globe';
+  const flatKey = `${style.shape}|${style.projection}|${style.centralMeridian}|${style.showAntarctica}|${canvas.width}x${canvas.height}`;
+
+  const flat = useMemo(() => {
+    if (isGlobe) return null;
+    const projection = createMapProjection(style, canvas);
+    return {
+      geometry: buildGeometry(projection, style, canvas),
+      bounds: worldBounds(style, projection),
+      wrap: wrapWidth(style, projection),
+    };
+    // flatKey captures every style field the flat geometry depends on.
+  }, [isGlobe, flatKey]);
+
+  const flatRoutes = useMemo(() => {
+    if (!flat) return [];
+    const { projection } = flat.geometry;
+    return content.routes.map((route) =>
+      flat.wrap ? unwrappedRouteSegments(route, projection, flat.wrap) : routeSegments(route, projection),
+    );
+  }, [flat, content.routes]);
+
+  const globeState = isGlobe ? globeStateAt(frame, camera, style) : null;
+  const globeKey = globeState
+    ? `${globeState.lon.toFixed(4)}|${globeState.lat.toFixed(4)}|${globeState.zoom.toFixed(5)}|${style.globeSize}|${style.showAntarctica}|${canvas.width}x${canvas.height}`
+    : '';
+  const globeGeometry = useMemo(() => {
+    if (!globeState) return null;
+    const radius = globeRadius(style, canvas, globeState.zoom);
+    const detail = detailForPixelsPerDegree((radius * Math.PI) / 180);
+    // How far from the centre of view (in radians) the frame's corners reach on the globe.
+    const reach = Math.hypot(canvas.width, canvas.height) / 2 + 64;
+    const angle = reach >= radius ? Math.PI / 2 : Math.asin(reach / radius);
+    return buildGeometry(createGlobeProjection(style, canvas, globeState), style, canvas, detail, 0.75, {
+      center: [globeState.lon, globeState.lat],
+      angle: Math.min(Math.PI / 2, angle) + 0.02,
+    });
+    // globeKey captures the globe's rotation, size and the layers it draws.
+  }, [globeKey]);
+
+  if (globeState && globeGeometry) {
+    const { projection } = globeGeometry;
+    return {
+      geometry: globeGeometry,
+      transform: IDENTITY,
+      wrap: null,
+      zoom: globeState.zoom,
+      globe: globeState,
+      screen: (lon, lat) => (onVisibleHemisphere(globeState, lon, lat) ? projectPoint(projection, lon, lat) : null),
+      revealRoute: (route, _index, progress) => globeRouteReveal(route, projection, globeState, progress),
+    };
+  }
+
+  const base = flat!;
+  const state = cameraStateAt(frame, camera, base.geometry.projection, canvas, {
+    wrap: base.wrap,
+    bounds: style.shape === 'fill' ? base.bounds : null,
+  });
+  const transform = cameraTransform(state, canvas);
+  return {
+    geometry: base.geometry,
+    transform,
+    wrap: base.wrap,
+    zoom: state.zoom,
+    globe: null,
+    screen: (lon, lat) => {
+      const point = projectPoint(base.geometry.projection, lon, lat);
+      if (!point) return null;
+      return toScreen([nearestWrap(point[0], state.cx, base.wrap), point[1]], transform);
+    },
+    revealRoute: (_route, index, progress) => {
+      let segments = flatRoutes[index] ?? [];
+      if (base.wrap && segments.length > 0 && segments[0].length > 0) {
+        const middle = segments[0][Math.floor(segments[0].length / 2)];
+        const shift = nearestWrap(middle[0], state.cx, base.wrap) - middle[0];
+        if (shift !== 0) segments = segments.map((segment) => segment.map(([x, y]) => [x + shift, y] as Point));
+      }
+      return revealPolyline(transformSegments(segments, transform), progress);
+    },
+  };
+}
+
+const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, frame }) => {
+  const { canvas, content, animation, theme, background } = project;
+  const { style, camera, choropleth, text } = content;
+  const colors = style.colors;
+  const view = useFrameView(project, frame);
+  const { geometry, transform, screen } = view;
+  const { projection } = geometry;
+  const isGlobe = view.globe !== null;
+  const displayFont = theme.typography.display;
+  const bodyFont = theme.typography.body;
+  const clipId = `map-outline-${project.id}`.replace(/[^a-zA-Z0-9_-]/g, '-');
+
+  const graticule = useMemo(
+    () => (style.showGraticule ? graticulePath(projection, style.graticuleStep) : ''),
+    // For the globe the projection changes as it turns, so this follows it.
+    [projection, style.showGraticule, style.graticuleStep],
+  );
+  const rivers = useMemo(() => {
+    if (!style.showRivers) return '';
+    const lines = mapRivers()
+      .filter((river) => river.rank <= style.riverDetail)
+      .flatMap((river) => river.lines);
+    return geoPath(projection)({ type: 'MultiLineString', coordinates: lines }) ?? '';
+  }, [projection, style.showRivers, style.riverDetail]);
+  const choroplethParse = useMemo(
+    () => (choropleth.enabled ? parseChoropleth(choropleth.rawInput) : null),
+    [choropleth.enabled, choropleth.rawInput],
+  );
+  const fills = useMemo(
+    () => (choroplethParse ? choroplethFills(choroplethParse, choropleth) : []),
+    [choroplethParse, choropleth],
+  );
+  const legend = useMemo(
+    () => (choroplethParse && choropleth.showLegend ? choroplethLegend(choroplethParse, choropleth) : null),
+    [choroplethParse, choropleth],
+  );
+
+  const layerId = `map-layer-${project.id}`.replace(/[^a-zA-Z0-9_-]/g, '-');
+  const shadeId = `${layerId}-shade`;
+  const glowId = `${layerId}-glow`;
+
+  const relief = style.mode === 'relief' ? mapReliefAsset(content, project.assets) : null;
+  const maxZoom = camera.enabled
+    ? Math.max(1, ...sortedCameraKeyframes(camera).map((keyframe) => keyframe.zoom))
+    : Math.max(1, camera.keyframes[0]?.zoom ?? 1);
+  const reliefQuality = Math.min(2.5, Math.max(1, Math.ceil(maxZoom * 4) / 4));
+  const flatBounds: [Point, Point] | null = isGlobe ? null : worldBounds(style, projection);
+  const reliefKey = relief
+    ? `${relief.id}|${relief.bytes}|${style.shape}|${style.projection}|${style.centralMeridian}|${style.showAntarctica}|${canvas.width}x${canvas.height}|${reliefQuality}`
+    : '';
+  const globeRadiusPx = view.globe ? globeRadius(style, canvas, view.globe.zoom) : 0;
+
+  const intro = animation.intro.durationInFrames > 0 ? progressAt(frame, animation.intro) : 1;
+  const textIn = animation.text.durationInFrames > 0 ? progressAt(frame, animation.text) : 1;
+
+  const highlightStates = content.highlights
+    .filter((highlight) => highlight.enabled)
+    .map((highlight) => ({
+      highlight,
+      countries: highlight.countryIds.map((id, index) => {
+        const offset = index * Math.max(0, highlight.staggerFrames);
+        const progress = entranceAt(frame, highlight.timing, offset);
+        const exit = exitFactorAt(frame, highlight.exitFrame, highlight.exitDuration, highlight.timing);
+        // A spreading fill is solid where it has reached; a fading one is see-through until done.
+        const visible =
+          highlight.reveal === 'spread'
+            ? progress > 0
+              ? Math.min(1, progress * 3) * exit
+              : 0
+            : visibilityAt(frame, highlight.timing, highlight.exitFrame, highlight.exitDuration, offset);
+        return { id, visible, progress, exit };
+      }),
+    }));
+
+  // Spreads are clipped in the same coordinates the country is drawn in.
+  const boundsPath = useMemo(() => geoPath(projection), [projection]);
+  const spreadFor = (
+    highlight: (typeof content.highlights)[number],
+    id: string,
+    progress: number,
+  ): { clip: string; front: string } | null => {
+    const country = countryById(id);
+    if (!country) return null;
+    const [[bx0, by0], [bx1, by1]] = boundsPath.bounds({ type: 'MultiPolygon', coordinates: country.polygons });
+    if (!Number.isFinite(bx0 + by0 + bx1 + by1)) return null;
+    const place = highlight.spreadOrigin ?? { lon: country.labelPoint[0], lat: country.labelPoint[1] };
+    const raw = projectPoint(projection, place.lon, place.lat) ?? [(bx0 + bx1) / 2, (by0 + by1) / 2];
+    const origin: Point = [nearestWrap(raw[0], (bx0 + bx1) / 2, view.wrap), raw[1]];
+    return spreadShapes({
+      shape: highlight.spreadShape,
+      origin,
+      bounds: [
+        [bx0, by0],
+        [bx1, by1],
+      ],
+      progress,
+      angle: highlight.spreadAngle,
+      roughness: highlight.spreadRoughness,
+      seed: hashSeed(`${highlight.id}|${id}`),
+    });
+  };
+  const safeId = (text: string) => text.replace(/[^a-zA-Z0-9_-]/g, '-');
+  const dim = Math.max(
+    0,
+    ...highlightStates.map(
+      (state) => state.highlight.dimOthers * Math.max(0, ...state.countries.map((country) => country.visible)),
+    ),
+  );
+  const countryShapes = new Map(geometry.countries.map((country) => [country.id, country]));
+  const reliefMode = style.mode === 'relief' && relief !== null;
+  const landOpacity = reliefMode ? style.reliefLandTint : style.landOpacity;
+  const strokeProps = { vectorEffect: 'non-scaling-stroke' as const, fill: 'none', strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
+  const choroplethBase = choropleth.enabled ? entranceAt(frame, choropleth.timing) : 0;
+  const sceneBackground = colors.background;
+
+  const titlePos = cornerPosition(text.position, canvas);
+  const textColor = text.color ?? (isDarkColor(text.panel ? text.panelColor : sceneBackground) ? '#F5F3EE' : theme.colors.ink);
+  const titleLines = [
+    text.showTitle && text.title.trim() ? { key: 'title', value: text.title, size: text.titleSize, weight: 700, font: displayFont, opacity: 1 } : null,
+    text.showSubtitle && text.subtitle.trim() ? { key: 'subtitle', value: text.subtitle, size: text.subtitleSize, weight: 500, font: bodyFont, opacity: 0.78 } : null,
+  ].filter((line): line is NonNullable<typeof line> => line !== null);
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: sceneBackground, fontFamily: bodyFont }}>
+      {isGlobe && reliefMode && relief ? (
+        <div style={{ position: 'absolute', inset: 0, opacity: intro }}>
+          <GlobeReliefLayer
+            asset={relief}
+            projection={projection}
+            canvas={canvas}
+            style={style}
+            frameKey={`${view.globe?.lon}|${view.globe?.lat}|${view.globe?.zoom}`}
+          />
+        </div>
+      ) : null}
+      <svg width={canvas.width} height={canvas.height} viewBox={`0 0 ${canvas.width} ${canvas.height}`} style={{ display: 'block', position: 'absolute', inset: 0 }}>
+        <defs>
+          <clipPath id={clipId}>
+            <path d={geometry.outline} />
+          </clipPath>
+          {isGlobe ? (
+            <>
+              <radialGradient id={shadeId} cx="0.38" cy="0.32" r="0.75">
+                <stop offset="0" stopColor="#FFFFFF" stopOpacity={0.28 * style.globeShading} />
+                <stop offset="0.45" stopColor="#FFFFFF" stopOpacity={0} />
+                <stop offset="0.8" stopColor="#000000" stopOpacity={0.18 * style.globeShading} />
+                <stop offset="1" stopColor="#000000" stopOpacity={0.55 * style.globeShading} />
+              </radialGradient>
+              <filter id={glowId} x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur stdDeviation={Math.max(1, globeRadiusPx * 0.07)} />
+              </filter>
+            </>
+          ) : null}
+        </defs>
+        {isGlobe && style.globeGlow > 0 ? (
+          <circle
+            cx={canvas.width / 2}
+            cy={canvas.height / 2}
+            r={globeRadiusPx * 1.04}
+            fill={style.globeGlowColor}
+            opacity={style.globeGlow * intro}
+            filter={`url(#${glowId})`}
+          />
+        ) : null}
+        <g
+          transform={`translate(${transform.tx} ${transform.ty}) scale(${transform.k})`}
+          opacity={intro}
+        >
+          <g id={layerId}>
+          {style.showOcean && !reliefMode ? (
+            <path d={geometry.outline} fill={colors.ocean} />
+          ) : null}
+          {!isGlobe && reliefMode && relief && flatBounds ? (
+            <>
+              <path d={geometry.outline} fill={colors.background} />
+              <FlatReliefLayer
+                asset={relief}
+                projection={projection}
+                bounds={flatBounds}
+                quality={reliefQuality}
+                style={style}
+                clipId={clipId}
+                cacheKey={reliefKey}
+              />
+            </>
+          ) : null}
+          {graticule ? (
+            <path d={graticule} {...strokeProps} stroke={colors.graticule} strokeWidth={style.graticuleWidth} clipPath={`url(#${clipId})`} />
+          ) : null}
+          {landOpacity > 0 ? (
+            <g opacity={landOpacity}>
+              {geometry.countries.map((country) => (
+                <path key={country.id} d={country.d} fill={landFill(style, country)} />
+              ))}
+            </g>
+          ) : null}
+          {choropleth.enabled && choroplethBase > 0 ? (
+            <path d={geometry.landPath} fill={choropleth.noDataColor} opacity={choroplethBase} />
+          ) : null}
+          {fills.map((fill) => {
+            const shape = countryShapes.get(fill.countryId);
+            const visible = entranceAt(frame, choropleth.timing, fill.delay);
+            if (!shape || visible <= 0) return null;
+            return <path key={`ch-${fill.countryId}`} d={shape.d} fill={fill.color} opacity={visible} />;
+          })}
+          {rivers ? (
+            <path d={rivers} {...strokeProps} stroke={colors.river} strokeWidth={style.riverWidth} />
+          ) : null}
+          {dim > 0 ? <path d={geometry.landPath} fill={sceneBackground} opacity={dim * 0.85} /> : null}
+          {highlightStates.map(({ highlight, countries }) =>
+            highlight.fill
+              ? countries.map(({ id, visible, progress, exit }) => {
+                  const shape = countryShapes.get(id);
+                  if (!shape || visible <= 0) return null;
+                  if (highlight.reveal === 'spread') {
+                    const spread = progress < 1 ? spreadFor(highlight, id, progress) : null;
+                    if (progress < 1 && (!spread || !spread.clip)) return null;
+                    const clip = safeId(`${layerId}-spread-${highlight.id}-${id}`);
+                    return (
+                      <g key={`hl-${highlight.id}-${id}`}>
+                        {spread ? (
+                          <clipPath id={clip}>
+                            <path d={spread.clip} />
+                          </clipPath>
+                        ) : null}
+                        <path
+                          d={shape.d}
+                          fill={highlight.color}
+                          fillOpacity={highlight.opacity * exit}
+                          clipPath={spread ? `url(#${clip})` : undefined}
+                        />
+                      </g>
+                    );
+                  }
+                  return (
+                    <path
+                      key={`hl-${highlight.id}-${id}`}
+                      d={shape.d}
+                      fill={highlight.color}
+                      fillOpacity={highlight.opacity * visible}
+                    />
+                  );
+                })
+              : null,
+          )}
+          {style.showBorders && style.borderWidth > 0 ? (
+            <path d={geometry.borders} {...strokeProps} stroke={colors.border} strokeWidth={style.borderWidth} />
+          ) : null}
+          {style.showCoastline && style.coastlineWidth > 0 ? (
+            <path d={geometry.coast} {...strokeProps} stroke={colors.coastline} strokeWidth={style.coastlineWidth} />
+          ) : null}
+          {highlightStates.map(({ highlight, countries }) =>
+            highlight.outline
+              ? countries.map(({ id, visible }) => {
+                  const shape = countryShapes.get(id);
+                  if (!shape || visible <= 0) return null;
+                  const pulse = highlight.pulse && visible > 0.99 ? pulseAt(frame - highlight.timing.startFrame, 40) : 0;
+                  return (
+                    <path
+                      key={`hlo-${highlight.id}-${id}`}
+                      d={shape.d}
+                      {...strokeProps}
+                      stroke={highlight.outlineColor}
+                      strokeWidth={highlight.outlineWidth * (1 + pulse * 1.2)}
+                      opacity={visible}
+                    />
+                  );
+                })
+              : null,
+          )}
+          {highlightStates.map(({ highlight, countries }) =>
+            highlight.reveal === 'spread' && highlight.showFront && highlight.frontWidth > 0
+              ? countries.map(({ id, progress, exit }) => {
+                  const shape = countryShapes.get(id);
+                  if (!shape || progress <= 0 || progress >= 1) return null;
+                  const spread = spreadFor(highlight, id, progress);
+                  if (!spread || !spread.front) return null;
+                  const clip = safeId(`${layerId}-front-${highlight.id}-${id}`);
+                  return (
+                    <g key={`hlf-${highlight.id}-${id}`}>
+                      <clipPath id={clip}>
+                        <path d={shape.d} />
+                      </clipPath>
+                      <path
+                        d={spread.front}
+                        {...strokeProps}
+                        stroke={highlight.frontColor}
+                        strokeWidth={highlight.frontWidth}
+                        clipPath={`url(#${clip})`}
+                        opacity={exit}
+                      />
+                    </g>
+                  );
+                })
+              : null,
+          )}
+          </g>
+          {view.wrap ? (
+            <>
+              <use href={`#${layerId}`} transform={`translate(${-view.wrap} 0)`} />
+              <use href={`#${layerId}`} transform={`translate(${view.wrap} 0)`} />
+            </>
+          ) : null}
+          {isGlobe && style.globeShading > 0 ? (
+            // The shading belongs to the whole ball, so it eases off as the camera moves in close.
+            <path d={geometry.outline} fill={`url(#${shadeId})`} opacity={1 / Math.max(1, view.zoom)} />
+          ) : null}
+        </g>
+
+        {/* Screen-space layers: sized in output pixels whatever the zoom. */}
+        <g opacity={intro}>
+          {choropleth.enabled && choropleth.showValues
+            ? fills.map((fill) => {
+                const country = countryById(fill.countryId);
+                const at = country ? screen(country.labelPoint[0], country.labelPoint[1]) : null;
+                if (!at) return null;
+                return (
+                  <MapLabel
+                    key={`val-${fill.countryId}`}
+                    at={at}
+                    text={formatChoroplethValue(fill.value, choropleth)}
+                    style={choropleth.valueLabel}
+                    gap={LABEL_GAP}
+                    fallbackColor={colors.label}
+                    haloColor={colors.labelHalo}
+                    fontFamily={bodyFont}
+                    opacity={entranceAt(frame, choropleth.timing, fill.delay)}
+                  />
+                );
+              })
+            : null}
+
+          {content.routes.map((route, index) => {
+            if (!route.enabled) return null;
+            const progress = entranceAt(frame, route.timing);
+            const fade = exitFactorAt(frame, route.exitFrame, route.exitDuration, route.timing);
+            if (progress <= 0 || fade <= 0) return null;
+            const revealed = view.revealRoute(route, index, progress);
+            const start = screen(route.from.lon, route.from.lat);
+            const end = screen(route.to.lon, route.to.lat);
+            const dash =
+              route.dash === 'dashed'
+                ? `${route.width * 3} ${route.width * 2}`
+                : route.dash === 'dotted'
+                  ? `0.1 ${route.width * 2.2}`
+                  : undefined;
+            const tip = revealed.tip;
+            const arrived = progress >= 0.999;
+            return (
+              <g key={route.id} opacity={fade}>
+                <path
+                  d={polylinePath(revealed.segments)}
+                  fill="none"
+                  stroke={route.color}
+                  strokeWidth={route.width}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeDasharray={dash}
+                />
+                {route.showEndpoints && start ? (
+                  <circle cx={start[0]} cy={start[1]} r={route.endpointSize / 2} fill={route.color} stroke={colors.labelHalo} strokeWidth={2} />
+                ) : null}
+                {route.showEndpoints && end && arrived ? (
+                  <circle cx={end[0]} cy={end[1]} r={route.endpointSize / 2} fill={route.color} stroke={colors.labelHalo} strokeWidth={2} />
+                ) : null}
+                {route.arrowHead && tip ? (
+                  <polygon
+                    points={`0,0 ${-route.arrowSize},${route.arrowSize * 0.5} ${-route.arrowSize * 0.72},0 ${-route.arrowSize},${-route.arrowSize * 0.5}`}
+                    fill={route.color}
+                    transform={`translate(${tip[0]} ${tip[1]}) rotate(${(revealed.angle * 180) / Math.PI})`}
+                  />
+                ) : null}
+                {route.traveler && tip && !arrived ? (
+                  <circle cx={tip[0]} cy={tip[1]} r={route.travelerSize / 2} fill={route.travelerColor} stroke={colors.labelHalo} strokeWidth={2} />
+                ) : null}
+                {(route.labelEnds === 'both' || route.labelEnds === 'start') && start ? (
+                  <MapLabel at={start} text={route.from.label} style={route.label} gap={route.endpointSize / 2 + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.min(1, progress * 4)} />
+                ) : null}
+                {(route.labelEnds === 'both' || route.labelEnds === 'end') && end ? (
+                  <MapLabel at={end} text={route.to.label} style={route.label} gap={route.endpointSize / 2 + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.max(0, (progress - 0.9) * 10)} />
+                ) : null}
+              </g>
+            );
+          })}
+
+          {content.markers.map((marker) => {
+            if (!marker.enabled) return null;
+            const visible = visibilityAt(frame, marker.timing, marker.exitFrame, marker.exitDuration);
+            if (visible <= 0) return null;
+            const at = screen(marker.place.lon, marker.place.lat);
+            if (!at) return null;
+            const grow = entranceAt(frame, marker.timing);
+            const pulse = marker.pulse && grow >= 1 ? pulseAt(frame - marker.timing.startFrame - marker.timing.durationInFrames, 45) : 0;
+            return (
+              <g key={marker.id} opacity={visible}>
+                {marker.pulse && grow >= 1 ? (
+                  <circle cx={at[0]} cy={at[1]} r={(marker.size / 2) * (1 + pulse * 2.2)} fill="none" stroke={marker.color} strokeWidth={2} opacity={1 - pulse} />
+                ) : null}
+                <g transform={`translate(${at[0]} ${at[1]}) scale(${0.4 + 0.6 * grow})`}>
+                  {markerShape(marker.shape, marker.size, marker.color, colors.labelHalo)}
+                </g>
+                {marker.showLabel ? (
+                  <MapLabel
+                    at={marker.shape === 'pin' ? [at[0], at[1] - marker.size * 1.1] : at}
+                    text={marker.place.label}
+                    style={marker.label}
+                    gap={marker.size / 2 + LABEL_GAP}
+                    fallbackColor={colors.label}
+                    haloColor={colors.labelHalo}
+                    fontFamily={bodyFont}
+                    opacity={visible}
+                  />
+                ) : null}
+              </g>
+            );
+          })}
+
+          {highlightStates.map(({ highlight, countries }) => {
+            if (highlight.labelMode === 'none') return null;
+            // Fade labels in over the last 15% of zoom before the threshold.
+            const zoomGate =
+              highlight.labelMinZoom <= 0
+                ? 1
+                : Math.min(1, Math.max(0, (view.zoom - highlight.labelMinZoom * 0.85) / (highlight.labelMinZoom * 0.15)));
+            if (zoomGate <= 0) return null;
+            if (highlight.labelMode === 'custom') {
+              const first = countries[0];
+              const country = first ? countryById(first.id) : undefined;
+              const at = country ? screen(country.labelPoint[0], country.labelPoint[1]) : null;
+              if (!at || !first) return null;
+              return (
+                <MapLabel key={`hll-${highlight.id}`} at={at} text={highlight.labelText} style={highlight.label} gap={LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={first.visible * zoomGate} />
+              );
+            }
+            return countries.map(({ id, visible }) => {
+              const country = countryById(id);
+              const at = country ? screen(country.labelPoint[0], country.labelPoint[1]) : null;
+              if (!country || !at) return null;
+              return (
+                <MapLabel key={`hll-${highlight.id}-${id}`} at={at} text={country.name} style={highlight.label} gap={LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={visible * zoomGate} />
+              );
+            });
+          })}
+        </g>
+
+        {legend && choroplethBase > 0 ? (
+          <Legend
+            legend={legend}
+            title={choropleth.legendTitle}
+            corner={choropleth.legendPosition}
+            width={choropleth.legendWidth}
+            canvas={canvas}
+            ink={colors.label}
+            halo={colors.labelHalo}
+            font={bodyFont}
+            opacity={choroplethBase}
+          />
+        ) : null}
+
+        {titleLines.length > 0 || (text.showSource && text.source.trim()) ? (
+          <TitleBlock
+            lines={titleLines}
+            source={text.showSource ? text.source : ''}
+            sourceSize={text.sourceSize}
+            position={titlePos}
+            canvas={canvas}
+            color={textColor}
+            panel={text.panel}
+            panelColor={text.panelColor}
+            panelOpacity={text.panelOpacity}
+            font={bodyFont}
+            opacity={textIn}
+          />
+        ) : null}
+      </svg>
+
+      <BackgroundLayer
+        settings={background}
+        width={canvas.width}
+        height={canvas.height}
+        parts={movingTextureEnabled(background, false) ? ['moving', 'texture', 'particles', 'vignette'] : ['texture', 'particles', 'vignette']}
+        tone={isDarkColor(sceneBackground) ? 'dark' : 'light'}
+      />
+    </AbsoluteFill>
+  );
+};
+
+const Legend: React.FC<{
+  legend: NonNullable<ReturnType<typeof choroplethLegend>>;
+  title: string;
+  corner: MapCorner;
+  width: number;
+  canvas: CanvasSettings;
+  ink: string;
+  halo: string;
+  font: string;
+  opacity: number;
+}> = ({ legend, title, corner, width, canvas, ink, halo, font, opacity }) => {
+  const titleSize = 24;
+  const labelSize = 19;
+  const barHeight = 18;
+  const hasTitle = title.trim().length > 0;
+  const height = (hasTitle ? titleSize + 14 : 0) + barHeight + 10 + labelSize;
+  const pos = cornerPosition(corner, canvas);
+  const x = pos.align === 'right' ? canvas.width - EDGE_MARGIN - width : EDGE_MARGIN;
+  const y = pos.top ? EDGE_MARGIN : canvas.height - EDGE_MARGIN - height;
+  const barY = hasTitle ? titleSize + 14 : 0;
+  const gradientId = 'map-legend-gradient';
+  const blockWidth = width / Math.max(1, legend.stops.length);
+  const textProps = {
+    fontFamily: font,
+    fill: ink,
+    stroke: halo,
+    strokeWidth: 4,
+    paintOrder: 'stroke' as const,
+    strokeLinejoin: 'round' as const,
+  };
+  return (
+    <g transform={`translate(${x} ${y})`} opacity={opacity}>
+      {hasTitle ? (
+        <text x={0} y={titleSize} fontSize={titleSize} fontWeight={600} {...textProps}>
+          {title}
+        </text>
+      ) : null}
+      {legend.continuous ? (
+        <>
+          <defs>
+            <linearGradient id={gradientId} x1="0" x2="1" y1="0" y2="0">
+              {legend.stops.map((stop, index) => (
+                <stop key={index} offset={index / (legend.stops.length - 1)} stopColor={stop.color} />
+              ))}
+            </linearGradient>
+          </defs>
+          <rect x={0} y={barY} width={width} height={barHeight} fill={`url(#${gradientId})`} />
+          <text x={0} y={barY + barHeight + 10} fontSize={labelSize} dominantBaseline="hanging" {...textProps}>
+            {legend.min}
+          </text>
+          <text x={width} y={barY + barHeight + 10} fontSize={labelSize} textAnchor="end" dominantBaseline="hanging" {...textProps}>
+            {legend.max}
+          </text>
+        </>
+      ) : (
+        legend.stops.map((stop, index) => (
+          <g key={index}>
+            <rect x={index * blockWidth} y={barY} width={blockWidth - 2} height={barHeight} fill={stop.color} />
+            <text x={index * blockWidth} y={barY + barHeight + 10} fontSize={labelSize * 0.9} dominantBaseline="hanging" {...textProps}>
+              {stop.label}
+            </text>
+          </g>
+        ))
+      )}
+    </g>
+  );
+};
+
+const TitleBlock: React.FC<{
+  lines: { key: string; value: string; size: number; weight: number; font: string; opacity: number }[];
+  source: string;
+  sourceSize: number;
+  position: ReturnType<typeof cornerPosition>;
+  canvas: CanvasSettings;
+  color: string;
+  panel: boolean;
+  panelColor: string;
+  panelOpacity: number;
+  font: string;
+  opacity: number;
+}> = ({ lines, source, sourceSize, position, canvas, color, panel, panelColor, panelOpacity, font, opacity }) => {
+  const anchor = position.align === 'left' ? 'start' : position.align === 'right' ? 'end' : 'middle';
+  const gap = 12;
+  const heights = lines.map((line) => line.size * 1.15);
+  const blockHeight = heights.reduce((sum, value) => sum + value + gap, 0);
+  const startY = position.top ? position.y : position.y - blockHeight - (source.trim() ? sourceSize + 18 : 0);
+  let cursor = startY;
+  const rows = lines.map((line, index) => {
+    const y = cursor + line.size;
+    cursor += heights[index] + gap;
+    return { ...line, y };
+  });
+  const sourceY = position.top ? canvas.height - EDGE_MARGIN : cursor + sourceSize;
+  const longest = Math.max(0, ...lines.map((line) => line.value.length * line.size * 0.55));
+  const padding = 28;
+  const panelWidth = Math.min(canvas.width - EDGE_MARGIN * 2 + padding * 2, longest + padding * 2);
+  const panelX =
+    position.align === 'left'
+      ? position.x - padding
+      : position.align === 'right'
+        ? position.x - panelWidth + padding
+        : position.x - panelWidth / 2;
+  const slide = (1 - opacity) * 16;
+  return (
+    <g opacity={opacity} transform={`translate(0 ${position.top ? -slide : slide})`}>
+      {panel && lines.length > 0 ? (
+        <rect x={panelX} y={startY - padding} width={panelWidth} height={blockHeight + padding * 2 - gap} fill={panelColor} opacity={panelOpacity} rx={4} />
+      ) : null}
+      {rows.map((row) => (
+        <text key={row.key} x={position.x} y={row.y} textAnchor={anchor} fontFamily={row.font} fontSize={row.size} fontWeight={row.weight} fill={color} opacity={row.opacity}>
+          {row.value}
+        </text>
+      ))}
+      {source.trim() ? (
+        <text x={position.x} y={sourceY} textAnchor={anchor} fontFamily={font} fontSize={sourceSize} fill={color} opacity={0.6}>
+          {source}
+        </text>
+      ) : null}
+    </g>
+  );
+};

@@ -1,0 +1,102 @@
+import React from 'react';
+import { AbsoluteFill } from 'remotion';
+import type { ChartProject } from '../../core/types';
+import type { PlotLayout } from '../../core/chart/geometry';
+import { isDarkColor } from '../../core/utils';
+import { movingTextureEnabled } from '../../core/background';
+import { BackgroundLayer } from '../background/BackgroundLayer';
+
+export const ChartFrame: React.FC<{
+  project: ChartProject;
+  layout: PlotLayout;
+  entranceOpacity: number;
+  children: React.ReactNode;
+}> = ({ project, layout, entranceOpacity, children }) => {
+  const { canvas, theme, content, background } = project;
+  const colors = theme.colors;
+  const unit = content.dataset.unit;
+  const sceneBackground = background.color ?? colors.background;
+  const tone = isDarkColor(sceneBackground) ? 'dark' : 'light';
+  const showMoving = movingTextureEnabled(background, false);
+
+  return (
+    <AbsoluteFill
+      style={{
+        backgroundColor: sceneBackground,
+        fontFamily: theme.typography.body,
+        color: colors.ink,
+      }}
+    >
+      <BackgroundLayer
+        settings={background}
+        width={canvas.width}
+        height={canvas.height}
+        parts={showMoving ? ['moving', 'texture', 'particles'] : ['texture', 'particles']}
+        tone={tone}
+      />
+      <svg
+        width={canvas.width}
+        height={canvas.height}
+        viewBox={`0 0 ${canvas.width} ${canvas.height}`}
+        style={{ display: 'block' }}
+      >
+        <g opacity={entranceOpacity}>
+          <text
+            x={layout.left}
+            y={110}
+            fontFamily={theme.typography.display}
+            fontSize={62}
+            fontWeight={700}
+            letterSpacing={-1.4}
+            fill={colors.ink}
+          >
+            {content.title}
+          </text>
+          <text x={layout.left} y={164} fontSize={30} fontWeight={500} fill={colors.inkMuted}>
+            {content.subtitle}
+          </text>
+          {unit.length > 0 ? (
+            <text
+              x={layout.left}
+              y={layout.top - 30}
+              fontSize={24}
+              fontWeight={500}
+              fill={colors.inkMuted}
+            >
+              {unit}
+            </text>
+          ) : null}
+        </g>
+
+        {children}
+
+        <g opacity={entranceOpacity}>
+          {content.xAxisLabel.length > 0 && project.content.chartType !== 'pie' ? (
+            <text
+              x={layout.centerX}
+              y={layout.bottom + 104}
+              fontSize={24}
+              fontWeight={500}
+              textAnchor="middle"
+              fill={colors.inkMuted}
+            >
+              {content.xAxisLabel}
+            </text>
+          ) : null}
+          {content.showSource && content.sourceText.trim().length > 0 ? (
+            <text x={layout.left} y={layout.height - 44} fontSize={22} fill={colors.inkMuted}>
+              {`Source: ${content.sourceText}`}
+            </text>
+          ) : null}
+        </g>
+      </svg>
+      <BackgroundLayer
+        settings={background}
+        width={canvas.width}
+        height={canvas.height}
+        parts={['vignette']}
+        tone={tone}
+      />
+    </AbsoluteFill>
+  );
+};

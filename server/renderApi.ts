@@ -1,0 +1,407 @@
+import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { bundle } from '@remotion/bundler';
+import {
+  makeCancelSignal,
+  renderMedia,
+  renderStill,
+  selectComposition,
+  type CancelSignal,
+} from '@remotion/renderer';
+import { CHROME_MODE, RENDER_ENTRY, compositionIdFor } from '../src/core/render';
+import { isTerminalStatus, type RenderUpdate } from '../src/core/renderJob';
+import { validateRenderRequest } from './validateRenderRequest';
+import { diskSpaceProblemFor } from './diskSpace';
+import type { Project } from '../src/core/types';
+
+const projectRoot = process.cwd();
+const BASE = '/api/render';
+
+interface RenderJob {
+  id: string;
+  update: RenderUpdate;
+  cancelSignal: CancelSignal;
+  cancel: () => void;
+  cancelled: boolean;
+  subscribers: Set<ServerResponse>;
+  outputLocation: string | null;
+  browserLogs: string[];
+}
+
+const jobs = new Map<string, RenderJob>();
+let serveUrlPromise: Promise<string> | null = null;
+
+const initialUpdate = (): RenderUpdate => ({
+  status: 'bundling',
+  stage: 'Waiting for the composition bundle',
+  overallProgress: 0,
+  renderedFrames: 0,
+  encodedFrames: 0,
+  totalFrames: 0,
+  outputPath: null,
+  error: null,
+});
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(payload),
+  });
+  res.end(payload);
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buffer = chunk as Buffer;
+    size += buffer.length;
+    // Projects embed their images (map relief images can be several megabytes).
+    if (size > 96 * 1024 * 1024) {
+      throw new Error('The project payload is larger than the 96 MB limit.');
+    }
+    chunks.push(buffer);
+  }
+  if (chunks.length === 0) return null;
+  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+}
+
+function broadcast(job: RenderJob): void {
+  const payload = `data: ${JSON.stringify(job.update)}\n\n`;
+  for (const subscriber of job.subscribers) {
+    subscriber.write(payload);
+  }
+}
+
+function patch(job: RenderJob, update: Partial<RenderUpdate>): void {
+  job.update = { ...job.update, ...update };
+  broadcast(job);
+}
+
+function closeSubscribers(job: RenderJob): void {
+  for (const subscriber of job.subscribers) {
+    subscriber.end();
+  }
+  job.subscribers.clear();
+}
+
+function describeError(error: unknown, browserLogs: string[]): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const detail = browserLogs.slice(-4).join('\n');
+  return detail.length > 0 ? `${message}\n\nBrowser log:\n${detail}` : message;
+}
+
+function getServeUrl(onProgress: (percent: number) => void): Promise<string> {
+  if (serveUrlPromise === null) {
+    serveUrlPromise = bundle({
+      entryPoint: path.resolve(projectRoot, RENDER_ENTRY),
+      publicDir: null,
+      onProgress,
+    }).catch((error: unknown) => {
+      serveUrlPromise = null;
+      throw error;
+    });
+  }
+  return serveUrlPromise;
+}
+
+/** The origin the renderer's browser uses to reach imported videos on this dev server. */
+function mediaOriginFor(req: IncomingMessage): string {
+  return `http://${req.headers.host ?? 'localhost:3000'}`;
+}
+
+async function runRender(
+  job: RenderJob,
+  project: Project,
+  outputLocation: string,
+  mediaOrigin: string,
+): Promise<void> {
+  try {
+    patch(job, { status: 'bundling', stage: 'Building the composition bundle' });
+
+    const serveUrl = await getServeUrl((percent) => {
+      patch(job, {
+        status: 'bundling',
+        stage: `Building the composition bundle (${Math.round(percent)}%)`,
+        overallProgress: 0.02 + (percent / 100) * 0.08,
+      });
+    });
+
+    const inputProps = { project, mediaOrigin };
+    const composition = await selectComposition({
+      serveUrl,
+      id: compositionIdFor(project),
+      inputProps,
+      chromeMode: CHROME_MODE,
+    });
+
+    const { canvas } = project;
+    const totalFrames = canvas.durationInFrames;
+
+    patch(job, {
+      status: 'rendering',
+      stage: `Rendering frame 0 of ${totalFrames}`,
+      totalFrames,
+      overallProgress: 0.1,
+    });
+
+    await renderMedia({
+      composition: {
+        ...composition,
+        durationInFrames: totalFrames,
+        fps: canvas.fps,
+        width: canvas.width,
+        height: canvas.height,
+      },
+      serveUrl,
+      codec: 'h264',
+      pixelFormat: 'yuv420p',
+      colorSpace: 'bt709',
+      outputLocation,
+      inputProps,
+      overwrite: true,
+      chromeMode: CHROME_MODE,
+      cancelSignal: job.cancelSignal,
+      logLevel: 'warn',
+      onBrowserLog: (log) => {
+        if (log.type !== 'error' && log.type !== 'warning') return;
+        job.browserLogs.push(`${log.type}: ${log.text}`);
+        if (job.browserLogs.length > 20) job.browserLogs.shift();
+      },
+      onProgress: ({ renderedFrames, encodedFrames, stitchStage }) => {
+        const renderShare = totalFrames > 0 ? Math.min(1, renderedFrames / totalFrames) : 0;
+        const encodeShare = totalFrames > 0 ? Math.min(1, encodedFrames / totalFrames) : 0;
+        const muxing = stitchStage === 'muxing';
+        const status = muxing
+          ? 'stitching'
+          : renderedFrames < totalFrames
+            ? 'rendering'
+            : 'encoding';
+        const stage = muxing
+          ? 'Writing the MP4 container'
+          : status === 'rendering'
+            ? `Rendering frame ${Math.min(renderedFrames + 1, totalFrames)} of ${totalFrames}`
+            : `Encoding frame ${Math.min(encodedFrames, totalFrames)} of ${totalFrames}`;
+        patch(job, {
+          status,
+          stage,
+          renderedFrames,
+          encodedFrames,
+          totalFrames,
+          overallProgress: 0.1 + 0.9 * (0.65 * renderShare + 0.3 * encodeShare + (muxing ? 0.05 : 0)),
+        });
+      },
+    });
+
+    if (!fs.existsSync(outputLocation)) {
+      throw new Error('The renderer finished but no file was written.');
+    }
+    const { size } = fs.statSync(outputLocation);
+    if (size <= 0) {
+      throw new Error('The renderer wrote an empty file.');
+    }
+
+    patch(job, {
+      status: 'done',
+      stage: 'Render complete',
+      overallProgress: 1,
+      outputPath: path.relative(projectRoot, outputLocation),
+      error: null,
+    });
+  } catch (error) {
+    if (job.cancelled) {
+      patch(job, { status: 'cancelled', stage: 'Render cancelled', error: null });
+    } else {
+      patch(job, {
+        status: 'failed',
+        stage: 'Render failed',
+        error: describeError(error, job.browserLogs),
+      });
+    }
+  } finally {
+    closeSubscribers(job);
+  }
+}
+
+function startRenderJob(project: Project, outputLocation: string, mediaOrigin: string): RenderJob {
+  const { cancelSignal, cancel } = makeCancelSignal();
+  const job: RenderJob = {
+    id: randomUUID(),
+    update: initialUpdate(),
+    cancelSignal,
+    cancel,
+    cancelled: false,
+    subscribers: new Set(),
+    outputLocation,
+    browserLogs: [],
+  };
+  jobs.set(job.id, job);
+  void runRender(job, project, outputLocation, mediaOrigin);
+  return job;
+}
+
+function validateRequest(input: unknown): { project: Project; outputLocation: string } | string {
+  const result = validateRenderRequest(input, projectRoot);
+  if (!result.ok) return result.error;
+  return { project: result.project, outputLocation: result.outputLocation };
+}
+
+function revealInFinder(target: string): void {
+  const args = process.platform === 'darwin' ? ['-R', target] : [path.dirname(target)];
+  const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
+  const child = spawn(command, args, { stdio: 'ignore', detached: true });
+  child.unref();
+}
+
+export async function handleRenderRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<boolean> {
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  if (!url.pathname.startsWith(BASE)) return false;
+
+  const rest = url.pathname.slice(BASE.length).replace(/^\//, '');
+  const [first, second] = rest.split('/');
+
+  if (first === 'health' && req.method === 'GET') {
+    sendJson(res, 200, { available: true, chromeMode: CHROME_MODE });
+    return true;
+  }
+
+  if (first === '' && req.method === 'POST') {
+    let body: unknown;
+    try {
+      body = await readJsonBody(req);
+    } catch (error) {
+      sendJson(res, 400, { error: error instanceof Error ? error.message : 'Unreadable request body.' });
+      return true;
+    }
+    const validated = validateRequest(body);
+    if (typeof validated === 'string') {
+      sendJson(res, 400, { error: validated });
+      return true;
+    }
+    try {
+      fs.mkdirSync(path.dirname(validated.outputLocation), { recursive: true });
+    } catch (error) {
+      sendJson(res, 400, {
+        error: `The output directory could not be created: ${error instanceof Error ? error.message : String(error)}`,
+      });
+      return true;
+    }
+    const spaceProblem = diskSpaceProblemFor(
+      path.dirname(validated.outputLocation),
+      validated.project.canvas.width,
+      validated.project.canvas.height,
+      validated.project.canvas.durationInFrames,
+    );
+    if (spaceProblem !== null) {
+      sendJson(res, 400, { error: spaceProblem });
+      return true;
+    }
+    const job = startRenderJob(validated.project, validated.outputLocation, mediaOriginFor(req));
+    sendJson(res, 202, { jobId: job.id });
+    return true;
+  }
+
+  if (first === 'still' && req.method === 'POST') {
+    // A single frame as a PNG, written next to where the MP4 would go.
+    let body: unknown;
+    try {
+      body = await readJsonBody(req);
+    } catch (error) {
+      sendJson(res, 400, { error: error instanceof Error ? error.message : 'Unreadable request body.' });
+      return true;
+    }
+    const validated = validateRequest(body);
+    if (typeof validated === 'string') {
+      sendJson(res, 400, { error: validated });
+      return true;
+    }
+    const requested = (body as { frame?: unknown }).frame;
+    const total = validated.project.canvas.durationInFrames;
+    const frame = typeof requested === 'number' && Number.isFinite(requested) ? Math.max(0, Math.min(total - 1, Math.round(requested))) : 0;
+    const output = validated.outputLocation.replace(/\.mp4$/i, '') + `-frame-${frame}.png`;
+    try {
+      fs.mkdirSync(path.dirname(output), { recursive: true });
+      const serveUrl = await getServeUrl(() => undefined);
+      const inputProps = { project: validated.project, mediaOrigin: mediaOriginFor(req) };
+      const composition = await selectComposition({
+        serveUrl,
+        id: compositionIdFor(validated.project),
+        inputProps,
+        chromeMode: CHROME_MODE,
+      });
+      const { canvas } = validated.project;
+      await renderStill({
+        composition: { ...composition, durationInFrames: total, fps: canvas.fps, width: canvas.width, height: canvas.height },
+        serveUrl,
+        output,
+        frame,
+        inputProps,
+        imageFormat: 'png',
+        overwrite: true,
+        chromeMode: CHROME_MODE,
+      });
+      if (!fs.existsSync(output) || fs.statSync(output).size <= 0) throw new Error('No image was written.');
+      revealInFinder(output);
+      sendJson(res, 200, { outputPath: path.relative(projectRoot, output) });
+    } catch (error) {
+      sendJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+    }
+    return true;
+  }
+
+  const job = first !== undefined ? jobs.get(first) : undefined;
+  if (job === undefined) {
+    sendJson(res, 404, { error: 'No render job with that id.' });
+    return true;
+  }
+
+  if (second === 'events' && req.method === 'GET') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-store',
+      Connection: 'keep-alive',
+    });
+    res.write(`data: ${JSON.stringify(job.update)}\n\n`);
+    if (isTerminalStatus(job.update.status)) {
+      res.end();
+      return true;
+    }
+    job.subscribers.add(res);
+    req.on('close', () => {
+      job.subscribers.delete(res);
+    });
+    return true;
+  }
+
+  if (second === 'cancel' && req.method === 'POST') {
+    if (!isTerminalStatus(job.update.status)) {
+      job.cancelled = true;
+      job.cancel();
+      patch(job, { status: 'cancelled', stage: 'Cancelling the render', error: null });
+      closeSubscribers(job);
+    }
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  if (second === 'reveal' && req.method === 'POST') {
+    if (job.outputLocation === null || job.update.status !== 'done') {
+      sendJson(res, 409, { error: 'That render has not produced a file yet.' });
+      return true;
+    }
+    revealInFinder(job.outputLocation);
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  sendJson(res, 404, { error: `No render endpoint at ${url.pathname}.` });
+  return true;
+}

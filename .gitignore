@@ -1,0 +1,11 @@
+node_modules/
+dist/
+out/
+.remotion/
+
+render-props.json
+
+*.log
+npm-debug.log*
+.DS_Store
+.vite/

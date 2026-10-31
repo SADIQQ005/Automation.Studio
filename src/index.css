@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", "Inter", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif";
+}
+
+:root {
+  color-scheme: light;
+
+  --studio-bg: #f7f5f0;
+  --studio-surface: #fcfbf8;
+  --studio-ink: #202020;
+  --studio-ink-muted: #6b6862;
+  --studio-accent: #d97736;
+  --studio-border: #e4dfd5;
+  --studio-grid: #dedad0;
+  --studio-danger: #a63d2f;
+  --studio-warning: #8a6a2b;
+}
+
+html,
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: var(--studio-bg);
+  color: var(--studio-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+#root {
+  width: 100%;
+  height: 100vh;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+input,
+select,
+textarea {
+  font-family: inherit;
+}
