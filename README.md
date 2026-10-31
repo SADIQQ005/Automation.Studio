@@ -84,6 +84,19 @@ breaks set the rhythm, and empty lines still take a beat. The typewriter types t
 then fades the subtitle and footnote in. Highlight bar and animated underline draw under a title and
 fall back to a plain fade when the card has no title.
 
+**Counter tag** turns the title into a number that counts up on a printed cream tag with a dotted,
+offset red shadow, over a field of scattered dashes — the look of a hand-made explainer. Type the
+final figure as the title (`$1,000,000,000,000`, `£4.5bn`, `12 400 km`, `€1.234,56`): the symbol,
+grouping and decimals are copied from it, or switch off "Count to the number in the title" and
+type the number, symbols and format yourself. The count runs over the preset's start frame and
+duration with its easing, spins the last digits while it is moving fast, and can keep climbing at a
+set amount per second once it lands, like a debt clock. The **Counter tag** panel sets the start
+value, entrance (pop, slide up, drop, fade, cut), position and tilt, typeface, size, weight,
+narrowness, letter spacing and colours, tag padding and printed roughness, shadow colour, offset and
+dot density, and the dashes' colour, number, length, thickness and hand-drawn shiver. "Use the teal
+background" sets the background it was designed on. A subtitle or description, if the card form
+includes one, sits centred under the tag.
+
 ## Move a still photograph
 
 Switch to **Picture Animation** in the top bar. The left panel holds the source image:

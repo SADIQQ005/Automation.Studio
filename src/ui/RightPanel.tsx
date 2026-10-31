@@ -41,6 +41,7 @@ import { RenderControls } from './RenderControls';
 import { ChartAnnotationsEditor } from './ChartAnnotationsEditor';
 import { TimelineAnimationPanel, TimelineColorOverrides } from './TimelineEditor';
 import { MapAnimationPanel, MapStylePanel, MapTextLayoutPanel } from './MapEditor';
+import { CounterTagPanel } from './CounterTagEditor';
 import { VintageAnimationPanel, VintageLookPanel, VintageStillExport, VintageTitlePanel } from './VintageEditor';
 import { validateMapAnimation } from '../core/map/validate';
 import {
@@ -179,6 +180,11 @@ const TextAnimationEditor: React.FC<{
         onChange={(holdFrames) => onChange({ holdFrames })}
       />
 
+      {animation.preset === 'counter-tag' ? (
+        <p className="mt-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+          The duration is how long the count takes. The tag, shadow and dashes are set in Counter tag below.
+        </p>
+      ) : (
       <div className="mt-3 border-t border-[var(--studio-border)] pt-2">
         <ToggleRow
           label="Animate sections separately"
@@ -213,7 +219,7 @@ const TextAnimationEditor: React.FC<{
                   <SelectField
                     label="Animation"
                     value={section.preset}
-                    options={TEXT_PRESET_OPTIONS}
+                    options={TEXT_PRESET_OPTIONS.filter((option) => option.value !== 'counter-tag')}
                     onChange={(value) =>
                       setSection(kind, { preset: value as TextCardAnimation['preset'] })
                     }
@@ -237,6 +243,7 @@ const TextAnimationEditor: React.FC<{
             })
           : null}
       </div>
+      )}
     </div>
   );
 };
@@ -920,6 +927,12 @@ export const RightPanel: React.FC = () => {
           hint={`${(project.content.annotations ?? []).length} added`}
         >
           <ChartAnnotationsEditor project={project} />
+        </PanelSection>
+      ) : null}
+
+      {isTextCardModule && project.animation.preset === 'counter-tag' ? (
+        <PanelSection title="Counter tag" hint={project.animation.counter?.keepCounting ? 'Keeps counting' : 'Lands'}>
+          <CounterTagPanel project={project} />
         </PanelSection>
       ) : null}
 

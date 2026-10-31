@@ -3,10 +3,10 @@ import { TEXT_PRESET_OPTIONS, staggeredProgress, tailFade, typewriterCharCount }
 import type { TextAnimationPreset } from '../types';
 
 describe('TEXT_PRESET_OPTIONS', () => {
-  it('lists all seven presets once with a label and description', () => {
-    expect(TEXT_PRESET_OPTIONS).toHaveLength(7);
+  it('lists all eight presets once with a label and description', () => {
+    expect(TEXT_PRESET_OPTIONS).toHaveLength(8);
     const values = TEXT_PRESET_OPTIONS.map((option) => option.value);
-    expect(new Set(values).size).toBe(7);
+    expect(new Set(values).size).toBe(8);
     const expected: TextAnimationPreset[] = [
       'fade-in',
       'slide-in',
@@ -15,6 +15,7 @@ describe('TEXT_PRESET_OPTIONS', () => {
       'word-by-word',
       'typewriter',
       'highlight-bar',
+      'counter-tag',
     ];
     expect([...values].sort()).toEqual([...expected].sort());
     for (const option of TEXT_PRESET_OPTIONS) {

@@ -42,6 +42,12 @@ export const TEXT_PRESET_OPTIONS: TextPresetOption[] = [
     label: 'Highlight bar',
     description: 'An accent bar sweeps behind the title as the card appears.',
   },
+  {
+    value: 'counter-tag',
+    label: 'Counter tag',
+    description:
+      'The title is a number that counts up on a printed tag with a dotted offset shadow, over scattered dashes. Write the final number as the title, e.g. $1,000,000,000,000.',
+  },
 ];
 
 export const DEFAULT_TEXT_PRESET: TextAnimationPreset = 'fade-in';

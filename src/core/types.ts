@@ -44,7 +44,73 @@ export type TextAnimationPreset =
   | 'line-by-line'
   | 'word-by-word'
   | 'typewriter'
-  | 'highlight-bar';
+  | 'highlight-bar'
+  | 'counter-tag';
+
+/** How the counting number groups its thousands. */
+export type CounterSeparator = 'comma' | 'dot' | 'space' | 'none';
+
+/** How the number tag arrives on screen. */
+export type CounterEntrance = 'pop' | 'slide-up' | 'drop' | 'fade' | 'none';
+
+/**
+ * The counting number on a printed tag: a cream label with a stippled offset
+ * shadow over a field of scattered dashes, the number rolling up to its value.
+ */
+export interface TextCounterSettings {
+  /** Read the final number, its symbol and decimals from the title. */
+  useTitle: boolean;
+  /** The final number when not read from the title. */
+  to: number;
+  prefix: string;
+  suffix: string;
+  decimals: number;
+  /** The number the count starts from. */
+  from: number;
+  separator: CounterSeparator;
+  /** Spin the low digits while a fast count is running, instead of showing 000. */
+  scramble: boolean;
+  /** Keep climbing after the count lands, like a debt clock. */
+  keepCounting: boolean;
+  /** How much it climbs each second once the count has landed. */
+  perSecond: number;
+  entrance: CounterEntrance;
+  entranceFrames: number;
+  /** Where the tag's centre sits, 0 to 1 across and down the frame. */
+  x: number;
+  y: number;
+  fontFamily: string;
+  fontWeight: number;
+  fontSize: number;
+  /** Horizontal squeeze of the digits for a condensed poster look, 0.5 to 1. */
+  squeeze: number;
+  letterSpacing: number;
+  textColor: string;
+  tagColor: string;
+  paddingX: number;
+  paddingY: number;
+  /** The tag stays the width of the final number so it does not grow while counting. */
+  fixedWidth: boolean;
+  tilt: number;
+  shadowColor: string;
+  shadowOffsetX: number;
+  shadowOffsetY: number;
+  /** Density of the printed dots on the shadow, 0 to 1. */
+  stipple: number;
+  stippleColor: string;
+  /** Printed roughness on the tag and digits, 0 to 1. */
+  roughness: number;
+  confetti: boolean;
+  confettiColor: string;
+  confettiCount: number;
+  confettiLength: number;
+  confettiThickness: number;
+  /** How much the dashes shiver from drawing to drawing, 0 to 1. */
+  confettiBoil: number;
+  /** How many times a second the dashes are redrawn. */
+  confettiBoilRate: number;
+  seed: number;
+}
 
 export type TextPartKind = 'title' | 'subtitle' | 'body' | 'footnote';
 
@@ -82,6 +148,8 @@ export interface TextCardAnimation {
   holdFrames: number;
   scope: 'block' | 'per-section';
   sections?: Partial<Record<TextPartKind, TextCardSectionAnimation>>;
+  /** Settings for the counter tag preset; filled in with defaults when missing. */
+  counter?: TextCounterSettings;
 }
 
 

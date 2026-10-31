@@ -438,3 +438,12 @@ errors.
 - [x] Configurable retro title text (show/hide, two lines, top/bottom, serif/sans, decoration,
       backing shade/band, on-film or steady, fade in/out timing scaled with clip length)
 - [x] Render payload limit raised from 8 MB to 96 MB (map relief images could exceed 8 MB)
+
+## Text card — Counter tag preset — DONE
+
+- [x] `counter-tag` text animation: the title counts up on a printed tag with a stippled offset
+      shadow over seeded scattered dashes (`src/core/text/counter.ts`, `src/engine/text/CounterTag.tsx`)
+- [x] Title parsing for symbols, grouping (comma/dot/space) and decimals; manual number mode
+- [x] Eased count with low-digit spin, optional keep-counting rate, five entrances
+- [x] Every style value configurable in the Counter tag panel; settings default in for older projects
+- [x] Tests: `src/core/text/counter.test.ts`

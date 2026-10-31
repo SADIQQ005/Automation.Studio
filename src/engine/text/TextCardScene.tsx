@@ -19,6 +19,8 @@ import { withAdaptiveTheme } from '../../core/colors';
 import { movingTextureEnabled } from '../../core/background';
 import { highlightWashFill, highlightWashGradient } from '../../core/highlight';
 import { BackgroundLayer } from '../background/BackgroundLayer';
+import { CounterTag } from './CounterTag';
+import { defaultTextCounter } from '../../core/text/counter';
 import { clamp, lerp, progressAt } from '../animation';
 
 type PartKind = 'title' | 'subtitle' | 'body' | 'footnote';
@@ -182,6 +184,7 @@ const TextCardView: React.FC<{ project: TextCardProject }> = ({ project }) => {
   };
 
   const perSection = (animation.scope ?? 'block') === 'per-section';
+  const isCounter = preset === 'counter-tag';
 
   const containerStyle: React.CSSProperties = perSection
     ? blockStyle
@@ -487,10 +490,26 @@ const TextCardView: React.FC<{ project: TextCardProject }> = ({ project }) => {
         tone={isDarkColor(sceneBackground) ? 'dark' : 'light'}
       />
       {textureDefs}
-      <div style={containerStyle}>
-        {rulesNode}
-        {renderBody()}
-      </div>
+      {isCounter && titlePart ? (
+        <CounterTag
+          title={titlePart.text}
+          counter={animation.counter ?? defaultTextCounter()}
+          timing={{ startFrame: animation.startFrame, durationInFrames: animation.durationInFrames, easing: animation.easing }}
+          canvas={canvas}
+          caption={
+            parts.length > 1 ? (
+              <div style={{ fontFamily: layout.fontFamily, fontSize: base, lineHeight: layout.lineHeight }}>
+                {parts.filter((part) => part.kind !== 'title').map(staticNode)}
+              </div>
+            ) : null
+          }
+        />
+      ) : (
+        <div style={containerStyle}>
+          {rulesNode}
+          {renderBody()}
+        </div>
+      )}
       <BackgroundLayer
         settings={project.background}
         width={canvas.width}

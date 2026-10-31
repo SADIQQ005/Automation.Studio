@@ -21,6 +21,7 @@ import {
   VINTAGE_PLAYBACK_MIN,
 } from './vintage/defaults';
 import { defaultVintageLook } from './vintage/presets';
+import { defaultTextCounter } from './text/counter';
 import type { ChartContent, Project } from './types';
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Expected a #rrggbb colour.');
@@ -62,7 +63,52 @@ export const textAnimationPresetSchema = z.enum([
   'word-by-word',
   'typewriter',
   'highlight-bar',
+  'counter-tag',
 ]);
+
+const counterDefaults = defaultTextCounter();
+
+export const textCounterSchema = z.object({
+  useTitle: z.boolean().default(counterDefaults.useTitle),
+  to: z.number().finite().default(counterDefaults.to),
+  prefix: z.string().max(12).default(counterDefaults.prefix),
+  suffix: z.string().max(12).default(counterDefaults.suffix),
+  decimals: z.number().int().min(0).max(6).default(counterDefaults.decimals),
+  from: z.number().finite().default(counterDefaults.from),
+  separator: z.enum(['comma', 'dot', 'space', 'none']).default(counterDefaults.separator),
+  scramble: z.boolean().default(counterDefaults.scramble),
+  keepCounting: z.boolean().default(counterDefaults.keepCounting),
+  perSecond: z.number().finite().default(counterDefaults.perSecond),
+  entrance: z.enum(['pop', 'slide-up', 'drop', 'fade', 'none']).default(counterDefaults.entrance),
+  entranceFrames: z.number().int().min(0).default(counterDefaults.entranceFrames),
+  x: z.number().min(0).max(1).default(counterDefaults.x),
+  y: z.number().min(0).max(1).default(counterDefaults.y),
+  fontFamily: z.string().min(1).default(counterDefaults.fontFamily),
+  fontWeight: z.number().int().min(100).max(900).default(counterDefaults.fontWeight),
+  fontSize: z.number().min(8).max(600).default(counterDefaults.fontSize),
+  squeeze: z.number().min(0.4).max(1.2).default(counterDefaults.squeeze),
+  letterSpacing: z.number().min(-20).max(60).default(counterDefaults.letterSpacing),
+  textColor: hexColor.default(counterDefaults.textColor),
+  tagColor: hexColor.default(counterDefaults.tagColor),
+  paddingX: z.number().min(0).max(400).default(counterDefaults.paddingX),
+  paddingY: z.number().min(0).max(400).default(counterDefaults.paddingY),
+  fixedWidth: z.boolean().default(counterDefaults.fixedWidth),
+  tilt: z.number().min(-30).max(30).default(counterDefaults.tilt),
+  shadowColor: hexColor.default(counterDefaults.shadowColor),
+  shadowOffsetX: z.number().min(-200).max(200).default(counterDefaults.shadowOffsetX),
+  shadowOffsetY: z.number().min(-200).max(200).default(counterDefaults.shadowOffsetY),
+  stipple: z.number().min(0).max(1).default(counterDefaults.stipple),
+  stippleColor: hexColor.default(counterDefaults.stippleColor),
+  roughness: z.number().min(0).max(1).default(counterDefaults.roughness),
+  confetti: z.boolean().default(counterDefaults.confetti),
+  confettiColor: hexColor.default(counterDefaults.confettiColor),
+  confettiCount: z.number().int().min(0).max(2000).default(counterDefaults.confettiCount),
+  confettiLength: z.number().min(1).max(200).default(counterDefaults.confettiLength),
+  confettiThickness: z.number().min(0.5).max(60).default(counterDefaults.confettiThickness),
+  confettiBoil: z.number().min(0).max(1).default(counterDefaults.confettiBoil),
+  confettiBoilRate: z.number().min(0).max(60).default(counterDefaults.confettiBoilRate),
+  seed: z.number().int().default(counterDefaults.seed),
+});
 
 export const textCardSectionAnimationSchema = z.object({
   enabled: z.boolean().default(true),
@@ -104,6 +150,7 @@ export const textCardAnimationSchema = z.object({
   sections: z
     .record(z.string(), textCardSectionAnimationSchema.partial())
     .optional(),
+  counter: textCounterSchema.default(() => defaultTextCounter()),
 });
 
 export const themeSchema = z.object({
