@@ -807,7 +807,7 @@ export const MotionView: React.FC<{ project: MotionProject }> = ({ project }) =>
 
   return (
     <AbsoluteFill style={{ backgroundColor: sceneBackground, overflow: 'hidden' }}>
-      <BackgroundLayer settings={background} width={canvas.width} height={canvas.height} parts={['paper', 'margin', 'texture', 'particles']} tone={tone} />
+      <BackgroundLayer settings={background} width={canvas.width} height={canvas.height} parts={['paper', 'texture', 'particles']} tone={tone} />
       {content.echo.enabled && content.echo.opacity > 0 ? (
         <AbsoluteFill
           style={{

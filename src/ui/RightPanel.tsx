@@ -866,7 +866,6 @@ export const RightPanel: React.FC = () => {
           onChange={(value) => updateBackground({ ruled: value })}
           hint="Faint notebook lines across the page"
         />
-        <ToggleRow label="Red margin line (Motion Graphics)" checked={project.background.margin ?? false} onChange={(margin) => updateBackground({ margin })} />
         <button
           type="button"
           onClick={() => updateBackground({ ...DEFAULT_BACKGROUND })}

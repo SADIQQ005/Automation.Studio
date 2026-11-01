@@ -503,11 +503,11 @@ export interface BackgroundSettings {
   glow?: number;
   /** Faint ruled lines across the page, like a notebook, 0 (none) to 100. */
   ruled?: number;
-  /** A red margin line down the left of the page. */
+  /** No longer drawn (the red margin line was removed); kept so older files still open. */
   margin?: boolean;
 }
 
-/** The studio background every section starts with: the Marginal Notes page — warm paper white, faint ruled lines and a red margin. */
+/** The studio background every section starts with: the Marginal Notes page — warm paper white, faint ruled lines. */
 export const STUDIO_BACKGROUND_COLOR = '#FCFBF8';
 
 export const DEFAULT_BACKGROUND: BackgroundSettings = {
@@ -519,7 +519,7 @@ export const DEFAULT_BACKGROUND: BackgroundSettings = {
   vignette: 5,
   glow: 40,
   ruled: 11,
-  margin: true,
+  margin: false,
   movingTextureStyle: 'dotted-motion',
   movingTextureOpacity: 30,
   movingTextureSpeed: 30,

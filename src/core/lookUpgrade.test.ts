@@ -27,7 +27,7 @@ describe('moving older work onto the Marginal Notes look', () => {
     expect(needsLookUpgrade(before)).toBe(true);
     const after = upgradeLook(before) as MotionProject;
     expect(after.background.ruled).toBeGreaterThan(0);
-    expect(after.background.margin).toBe(true);
+    expect(after.background.margin).toBe(false);
     expect(after.background.color).toBe('#FCFBF8');
     expect(after.background.texture).toBe(10);
     expect(after.theme.id).toBe('marginal-notes');

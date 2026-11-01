@@ -284,9 +284,9 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <b>Pictures</b> — <span className="font-mono">image NAME</span> (or <span className="font-mono">icon NAME</span> for a small one).
           </div>
           <div>
-            <b>Page</b> — <span className="font-mono">section 3</span> (red §3 in the margin), <span className="font-mono">kicker "Chapter three · …"</span>,{' '}
+            <b>Page</b> — <span className="font-mono">section 3</span> (red §3 at the top left), <span className="font-mono">kicker "Chapter three · …"</span>,{' '}
             <span className="font-mono">title "Why factories are leaving *Germany*"</span> (starred words get a red-pen underline),{' '}
-            <span className="font-mono">note "costs went up first"</span> (red italic, in the margin), <span className="font-mono">source "Destatis, 2025"</span> (footnote).
+            <span className="font-mono">note "costs went up first"</span> (red italic, at the left edge), <span className="font-mono">source "Destatis, 2025"</span> (footnote).
           </div>
           <div>
             <b>Words</b> — <span className="font-mono">tag "…"</span> (highlighter), <span className="font-mono">label "…" "caption"</span> (small caps),{' '}
@@ -310,7 +310,7 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <span className="font-mono">float, pulse, drift, still</span>; look: <span className="font-mono">disc, gray, shadow, no blend, serif, condensed, colour #C8402B</span>; arrows:{' '}
             <span className="font-mono">pen, route, thin, bold, dashed, straight, curve 0.4, dots</span>; numbers: <span className="font-mono">count</span>; names: <span className="font-mono">as NAME</span>, <span className="font-mono">icon NAME</span>; <span className="font-mono">keep</span> stays through clears.
           </div>
-          <div>Anything without a place is laid out for you: titles sit top left by the margin, pictures share a row across the page, words sit under the picture before them, notes go in the margin beside it, callouts stack, stat cards form a grid.</div>
+          <div>Anything without a place is laid out for you: titles sit top left, pictures share a row across the page, words sit under the picture before them, notes go at the left edge beside it, callouts stack, stat cards form a grid.</div>
         </div>
       </details>
       <TextAreaField label="Beats" value={script} rows={10} onChange={setScript} />

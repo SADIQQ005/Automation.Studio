@@ -46,7 +46,7 @@
       "vignette": 5,
       "glow": 40,
       "ruled": 11,
-      "margin": true,
+      "margin": false,
       "movingTextureStyle": "dotted-motion",
       "movingTextureOpacity": 30,
       "movingTextureSpeed": 30

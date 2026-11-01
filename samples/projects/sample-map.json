@@ -380,7 +380,7 @@
       "movingTextureOpacity": 30,
       "movingTextureSpeed": 30,
       "ruled": 11,
-      "margin": true
+      "margin": false
     }
   }
 }
