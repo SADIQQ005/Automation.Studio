@@ -17,6 +17,8 @@ const RENDERABLE_TYPES: CompositionType[] = [
   'timeline',
   'map',
   'vintage',
+  'motion',
+  'screenshot',
 ];
 
 export function validateRenderRequest(input: unknown, projectRoot: string): RenderRequestValidation {

@@ -250,6 +250,42 @@ export const VintageScene: React.FC<{ project: VintageProject; mediaOrigin?: str
     source = <Img src={asset.dataUrl ?? ''} style={{ width: '100%', height: '100%', display: 'block' }} />;
   }
 
+  // "Show all" with a blurred fill: the same picture, covering and softly out of focus, behind the whole one.
+  const showsGaps = rect.width < local.width - 1 || rect.height < local.height - 1;
+  let fill: React.ReactNode = null;
+  if (content.fillBehind === 'blur' && showsGaps) {
+    const cover = mediaRect('cover', local, asset.width ?? canvas.width, asset.height ?? canvas.height, zoom, content.focusX, content.focusY);
+    let copy: React.ReactNode;
+    if (content.sourceKind === 'video') {
+      const isRendering = getRemotionEnvironment().isRendering;
+      const origin = mediaOrigin ?? (isRendering ? DEFAULT_MEDIA_ORIGIN : null);
+      const src = mediaUrl(asset.relativePath, origin) ?? '';
+      const available = vintageVideoFrames(content, canvas.fps) ?? canvas.durationInFrames;
+      copy = (
+        <Freeze frame={Math.min(film.sourceFrame, available - 1)} active={look.filmRate > 0 || frame >= available}>
+          <OffthreadVideo src={src} trimBefore={Math.round(content.trimStart * canvas.fps)} playbackRate={content.playbackRate} muted style={{ width: '100%', height: '100%', objectFit: 'fill' }} />
+        </Freeze>
+      );
+    } else {
+      copy = <Img src={asset.dataUrl ?? ''} style={{ width: '100%', height: '100%', display: 'block' }} />;
+    }
+    fill = (
+      <div
+        style={{
+          position: 'absolute',
+          left: cover.x,
+          top: cover.y,
+          width: cover.width,
+          height: cover.height,
+          transform: 'scale(1.12)',
+          filter: `${pictureFilter(look, flicker)} blur(${Math.round(Math.max(local.width, local.height) / 40)}px) brightness(0.62)`,
+        }}
+      >
+        {copy}
+      </div>
+    );
+  }
+
   const fadeLevel = Math.round(clamp(look.fade, 0, 1) * 110);
   const titleOpacity = textOpacityAt(frame, content.text);
   const title = <VintageTitle text={content.text} width={area.width} height={area.height} opacity={titleOpacity} />;
@@ -273,6 +309,7 @@ export const VintageScene: React.FC<{ project: VintageProject; mediaOrigin?: str
         }}
       >
         <div style={{ position: 'absolute', inset: 0, transform: `translate(${weave.x.toFixed(2)}px, ${weave.y.toFixed(2)}px)` }}>
+          {fill}
           <div
             style={{
               position: 'absolute',

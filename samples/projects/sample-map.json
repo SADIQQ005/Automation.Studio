@@ -224,7 +224,7 @@
       "routes": [
         {
           "id": "rt-rotterdam",
-          "name": "Shanghai → Rotterdam",
+          "name": "Shanghai \u2192 Rotterdam",
           "from": {
             "label": "Shanghai",
             "lon": 121.47,
@@ -269,7 +269,7 @@
         },
         {
           "id": "rt-lagos",
-          "name": "Shanghai → Lagos",
+          "name": "Shanghai \u2192 Lagos",
           "from": {
             "label": "Shanghai",
             "lon": 121.47,
@@ -369,11 +369,13 @@
       }
     },
     "background": {
-      "texture": 6,
-      "textureStyle": "paper",
+      "color": "#E5E1DA",
+      "texture": 10,
+      "textureStyle": "film",
       "particles": 0,
       "particleSpeed": 35,
-      "vignette": 12,
+      "vignette": 16,
+      "glow": 60,
       "movingTextureStyle": "dotted-motion",
       "movingTextureOpacity": 30,
       "movingTextureSpeed": 30

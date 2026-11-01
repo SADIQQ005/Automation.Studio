@@ -47,7 +47,7 @@ describe('sample project files', () => {
 
 describe('parseProject', () => {
   it('rejects an unknown composition type', () => {
-    const result = parseProject({ ...SAMPLE_PROJECTS.line, compositionType: 'screenshot' });
+    const result = parseProject({ ...SAMPLE_PROJECTS.line, compositionType: 'hologram' });
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.problems.join(' ')).toContain('compositionType');

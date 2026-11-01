@@ -101,11 +101,16 @@
       }
     },
     "background": {
-      "texture": 20,
+      "color": "#E5E1DA",
+      "texture": 10,
       "textureStyle": "film",
-      "particles": 12,
+      "particles": 0,
       "particleSpeed": 35,
-      "vignette": 30
+      "vignette": 16,
+      "glow": 60,
+      "movingTextureStyle": "dotted-motion",
+      "movingTextureOpacity": 30,
+      "movingTextureSpeed": 30
     }
   }
 }

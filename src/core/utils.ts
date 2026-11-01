@@ -268,6 +268,10 @@ export function withScaledDuration(project: Project, targetFrames: number): Proj
     frame: scaleFrame(keyframe.frame),
   });
   const nextCanvas = { ...project.canvas, durationInFrames: targetFrames };
+  // Motion graphics and screenshots are timed in seconds against the narration, so nothing stretches.
+  if (project.compositionType === 'motion' || project.compositionType === 'screenshot') {
+    return { ...project, canvas: nextCanvas };
+  }
   if (project.compositionType === 'chart') {
     return {
       ...project,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Film, FolderOpen, Globe, Image, LineChart, Newspaper, Palette, Timer, Type } from 'lucide-react';
+import { Eraser, Film, FolderOpen, Globe, Image, LineChart, Palette, Sparkles, Timer } from 'lucide-react';
 import { useWorkspace } from '../core/store';
 import { COMPOSITION_LABEL } from '../core/types';
 import type { CompositionType } from '../core/types';
@@ -7,13 +7,13 @@ import { durationInSeconds, formatSeconds } from '../core/utils';
 import { cn } from '../core/utils';
 
 const MODULES: { id: CompositionType; icon: React.ElementType }[] = [
+  { id: 'motion', icon: Sparkles },
   { id: 'chart', icon: LineChart },
-  { id: 'text-card', icon: Type },
-  { id: 'article', icon: Newspaper },
   { id: 'picture', icon: Image },
   { id: 'timeline', icon: Timer },
   { id: 'map', icon: Globe },
   { id: 'vintage', icon: Film },
+  { id: 'screenshot', icon: Eraser },
 ];
 
 export const TopBar: React.FC = () => {

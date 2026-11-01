@@ -176,7 +176,25 @@ const phaseBars = (project: Project): TimelineBar[] => {
     return bars;
   }
 
-  const { animation } = project;
+  if (project.compositionType === 'motion') {
+    const fps = project.canvas.fps;
+    return project.content.elements
+      .filter((element) => element.enabled)
+      .map((element) => ({
+        key: element.id,
+        left: Math.round(element.enterAt * fps),
+        width: Math.max(1, Math.round(((element.exitAt ?? project.canvas.durationInFrames / fps) - element.enterAt) * fps)),
+        color: 'var(--studio-accent)',
+        opacity: 0.35,
+      }));
+  }
+
+  if (project.compositionType === 'screenshot') {
+    return [{ key: 'page', left: 0, width: project.canvas.durationInFrames, color: 'var(--studio-accent)', opacity: 0.5 }];
+  }
+
+  if (!('entrance' in project.animation)) return [];
+  const animation = project.animation;
   return [
     ...(['entrance', 'reveal', 'emphasis'] as const).map((part) => ({
       key: part,
@@ -289,7 +307,17 @@ const phaseLabel = (project: Project): string => {
     if (content.choropleth.enabled) parts.push('data map on');
     return parts.join(' · ');
   }
-  const { animation } = project;
+  if (project.compositionType === 'motion') {
+    const { content } = project;
+    const kinds = new Map<string, number>();
+    for (const element of content.elements) kinds.set(element.kind, (kinds.get(element.kind) ?? 0) + 1);
+    return [`${content.elements.length} elements`, ...[...kinds.entries()].map(([kind, count]) => `${count} ${kind}`), `${content.camera.length} camera moves`].join(' · ');
+  }
+  if (project.compositionType === 'screenshot') {
+    return project.content.cleanedAssetId ? 'Cleaned to white' : project.content.sourceAssetId ? 'Not cleaned yet' : 'No screenshot';
+  }
+  if (!('entrance' in project.animation)) return '';
+  const animation = project.animation;
   return `${startEndLabel('Entrance', animation.entrance)} · ${startEndLabel(
     'Reveal',
     animation.reveal,

@@ -50,6 +50,8 @@ import {
 } from './MapEditor';
 import { VintageMaterial } from './VintageEditor';
 import { MapStoryPanel } from './MapStoryEditor';
+import { MotionAssetsPanel, MotionElementsPanel, MotionStoryPanel } from './MotionEditor';
+import { ScreenshotMaterial } from './ScreenshotEditor';
 import { ChartMomentsPanel } from './ChartLookEditor';
 import {
   ColorField,
@@ -1422,7 +1424,11 @@ export const LeftPanel: React.FC = () => {
   const isTimelineModule = module === 'timeline' && project.compositionType === 'timeline';
   const isMapModule = module === 'map' && project.compositionType === 'map';
   const isVintageModule = module === 'vintage' && project.compositionType === 'vintage';
+  const isMotionModule = module === 'motion' && project.compositionType === 'motion';
+  const isScreenshotModule = module === 'screenshot' && project.compositionType === 'screenshot';
   const isEditable =
+    isMotionModule ||
+    isScreenshotModule ||
     isVintageModule ||
     isChartModule ||
     isTextCardModule ||
@@ -1448,10 +1454,25 @@ export const LeftPanel: React.FC = () => {
           <MapMaterial project={project} />
         ) : isVintageModule ? (
           <VintageMaterial project={project} />
+        ) : isMotionModule ? (
+          <MotionAssetsPanel project={project} />
+        ) : isScreenshotModule ? (
+          <ScreenshotMaterial project={project} />
         ) : (
           <Notice>This module has no editable material.</Notice>
         )}
       </PanelSection>
+
+      {isMotionModule ? (
+        <>
+          <PanelSection title="Story (follow the narration)" hint="Beats">
+            <MotionStoryPanel project={project} />
+          </PanelSection>
+          <PanelSection title="Elements" hint={`${project.content.elements.length} on screen`}>
+            <MotionElementsPanel project={project} />
+          </PanelSection>
+        </>
+      ) : null}
 
       {isMapModule ? (
         <>

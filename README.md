@@ -7,6 +7,12 @@ It is a conventional graphics and rendering tool, not an AI video generator. Eve
 generated programmatically from your own source material with deterministic frame-based
 rendering, and finished clips are exported as MP4 for use in DaVinci Resolve.
 
+Sections: Motion Graphics, Chart, Picture Animation, Timeline Animation, Map Animation, Vintage
+Film and Clean Screenshot. Text Card and Article & Newspaper were retired from the app (their
+code and old project files remain readable). Every section starts on the same studio background —
+warm grey paper, lit softly in the middle with slightly darker edges — and the Background panel's
+"Use the studio background" brings any project back to it.
+
 Status: **Phase 6 of 6 complete.** See `PROJECT_SPEC.md` for the specification and `TASKS.md`
 for the phase-by-phase checklist. Chart Studio renders line, bar and pie charts from pasted or
 imported data, Text Card Studio sets and animates typographic cards from eight presets, Picture
@@ -78,42 +84,40 @@ the list (kind, category, series, label, start and let-go time, draw and let-go 
 to fade the rest, push-in, label side and colour). Times are in seconds so they match the
 narration, and are never stretched when the clip length changes.
 
-## Make a text card
+## Motion Graphics
 
-Switch to **Text Card** in the top bar. The left panel holds the card's text:
+**Motion Graphics** (first tab) builds explainer scenes from your own pictures, icons and vectors:
+pictures and sketches (white paper blends into the background), orange tags, underlined labels,
+headings, caption boxes, big numbers and stat cards that count up, bold or thin curved arrows,
+weaving flow ribbons from several sources to one target, dotted pin lines, soft circles behind
+things, a faded echo of the scene behind it, and camera push-ins. Every element has its own place,
+size, rotation, colours, entrance (fade, rise, drop, slide, pop, zoom, wipe, draw, typewriter,
+blur), exit, easing and on-screen motion (float, pulse, slow push-in), all timed in seconds so
+they match the narration and never stretch when the clip length changes.
 
-1. Fill in a **Title**, **Subtitle**, **Body** and **Footnote**. The body is multiline and keeps
-   the line breaks you type exactly, so you control where lines fall.
-2. List **Emphasised phrases** one per line. Every occurrence in the card's text picks up the
-   accent colour and a heavier weight.
-3. Set the typography and layout in the **Typography** section: bundled font family, size, weight,
-   alignment, line height, letter spacing, maximum width, block position, background and accent
-   colour, and whether the accent bar and rules are drawn.
+1. **Input material** — upload your pictures (PNG, JPEG, WebP, GIF or SVG, several at once).
+   Their names are how beats refer to them.
+2. **Story (follow the narration)** — one beat per line, e.g.
+   `0:00 image factory | center | pop | disc`, `0:01.5 tag "German industry" | below factory`,
+   `0:04 arrow factory -> battery`, `0:09 stat "4.2 MILLION" "Scientists & engineers" | icon engineer`,
+   `0:12 flow railway, factory, wind -> approved`, `0:14 pins "Underinvestment" "Bureaucracy"`,
+   `0:16 focus battery | zoom 1.4`, `0:19 wide`, `0:20 clear`. "What the story understands"
+   lists every command and setting. Anything without a place is laid out automatically. Build
+   replaces only what an earlier build made, and can set the clip length.
+3. **Elements** — everything built (or added by hand) is listed back to front; open one to edit
+   it, reorder, duplicate, hide or delete.
+4. **Scene** (right panel, Animation) — accent, ink, card and muted colours; the echo layer;
+   slow push across the clip; camera moves (arrive-at time, centre, zoom); fade up and down.
 
-Text cards use two bundled, self-hosted fonts — Inter Variable and Source Serif 4 Variable, both
-SIL OFL — so a render never depends on a webfont request.
+## Clean a screenshot
 
-## Animate the text card
-
-The right panel exposes the eight presets: fade in, slide in, mask reveal, line-by-line,
-word-by-word, typewriter, highlight bar and animated underline. Each has its own start frame,
-duration, easing and hold. Line-by-line and word-by-word work from the text you wrote: manual line
-breaks set the rhythm, and empty lines still take a beat. The typewriter types the title and body,
-then fades the subtitle and footnote in. Highlight bar and animated underline draw under a title and
-fall back to a plain fade when the card has no title.
-
-**Counter tag** turns the title into a number that counts up on a printed cream tag with a dotted,
-offset red shadow, over a field of scattered dashes — the look of a hand-made explainer. Type the
-final figure as the title (`$1,000,000,000,000`, `£4.5bn`, `12 400 km`, `€1.234,56`): the symbol,
-grouping and decimals are copied from it, or switch off "Count to the number in the title" and
-type the number, symbols and format yourself. The count runs over the preset's start frame and
-duration with its easing, spins the last digits while it is moving fast, and can keep climbing at a
-set amount per second once it lands, like a debt clock. The **Counter tag** panel sets the start
-value, entrance (pop, slide up, drop, fade, cut), position and tilt, typeface, size, weight,
-narrowness, letter spacing and colours, tag padding and printed roughness, shadow colour, offset and
-dot density, and the dashes' colour, number, length, thickness and hand-drawn shiver. "Use the teal
-background" sets the background it was designed on. A subtitle or description, if the card form
-includes one, sits centred under the tag.
+**Clean Screenshot** turns a screenshot's page colour — cream, grey, blue, any colour — white.
+The page colour is found from the image's edges (or picked), anything within the tolerance turns
+white with a soft edge so letters stay smooth, pale boxes of any colour can go white too, the
+remaining text can be darkened or made black only, and the result re-cleans as you move the
+sliders. **Save PNG** downloads the white version; **To Motion Graphics** adds it to that section's
+pictures. As a clip, the page sits on the whole-white frame or on the studio background as a sheet
+of paper with a shadow, with fit, margin and a slow push-in towards a focus point.
 
 ## Move a still photograph
 
@@ -142,33 +146,6 @@ what the image can carry raises a warning instead of rendering a soft frame.
 Validated errors (missing image, malformed focus or treatments, a move that falls outside the
 clip) block the preview and the export; advisory warnings (high zoom, unseen duplicate keyframes,
 heavy treatments) are listed but do not block.
-
-## Annotate a document page
-
-Switch to **Article** in the top bar. The left panel holds the page:
-
-1. Import a **PNG**, **JPEG** or **PDF** (up to 40 MB). Images are read in the browser and
-   embedded into the project exactly as imported — the pixels are never regenerated or
-   re-typeset. A PDF is rasterised in the browser through pdf.js; if it has more than one page a
-   page picker appears so you choose which page to embed. Nothing is uploaded and the original
-   file is never modified.
-2. The **Page rendering** control chooses how the page is shown. **Source page** (the default)
-   shows the imported pixels untouched. **Re-typeset** — only when you select it — reveals a text
-   box where you can paste your own editorial layout; nothing is transcribed or rewritten from
-   the imported page.
-3. Draw on the page from the stage toolbar: **Freehand underline**, **Circle**, **Rectangle**,
-   **Arrow** and **Highlight band**. Marks are stored in normalized document coordinates inside
-   the same camera transform as the page, so they stay glued to the page through every camera
-   move. The **Select** tool picks a mark on the stage; the right panel lists every mark with its
-   colour, stroke width, opacity, timing (start frame, duration, easing) and a **persist after**
-   flag. Strokes reveal progressively along their path, arrow heads land at the end of the
-   reveal, and non-persisting marks fade out.
-4. The camera is the same clamped document camera as Picture Studio: push in, pull back, pan, tilt
-   or custom keyframes, always covering the frame.
-
-Blocking validation (no page, malformed marks) pauses the preview and withholds the export, just
-like the other modules. The article sample renders with `npm run render:samples` and checks that
-the page content, the marks and their progressive reveal actually reach the MP4.
 
 ## Animate a map
 
@@ -260,6 +237,9 @@ and render videos; the project file stores the path, not the video itself.
   a focus point; for stills a slow push in; for videos a start point, playback speed (silent films
   often ran a little fast), and whether to keep the original sound and at what volume.
 - **Fades** — up from black at the start and down to black at the end.
+- **Full screen** — "Full screen, whole picture (no crop)" fills the frame with no film bars or
+  rounded corners and shows the whole picture or video; with "Show all", the space around it can
+  be a blurred copy of the picture instead of black.
 
 Every effect is driven by the frame number with a fixed seed, so the preview and the MP4 match and
 re-rendering gives the same grain and scratches. **Render MP4** exports the clip; **Save this frame

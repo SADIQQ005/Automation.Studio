@@ -42,7 +42,10 @@ import { ChartAnnotationsEditor } from './ChartAnnotationsEditor';
 import { TimelineAnimationPanel, TimelineColorOverrides } from './TimelineEditor';
 import { MapAnimationPanel, MapStylePanel, MapTextLayoutPanel } from './MapEditor';
 import { CounterTagPanel } from './CounterTagEditor';
+import { DEFAULT_BACKGROUND } from '../core/types';
 import { ChartLookPanel } from './ChartLookEditor';
+import { MotionScenePanel } from './MotionEditor';
+import { ScreenshotFramingPanel } from './ScreenshotEditor';
 import { resolvedLook } from '../core/chart/look';
 import { VintageAnimationPanel, VintageLookPanel, VintageStillExport, VintageTitlePanel } from './VintageEditor';
 import { validateMapAnimation } from '../core/map/validate';
@@ -671,7 +674,11 @@ export const RightPanel: React.FC = () => {
   const isTimelineModule = module === 'timeline' && project.compositionType === 'timeline';
   const isMapModule = module === 'map' && project.compositionType === 'map';
   const isVintageModule = module === 'vintage' && project.compositionType === 'vintage';
+  const isMotionModule = module === 'motion' && project.compositionType === 'motion';
+  const isScreenshotModule = module === 'screenshot' && project.compositionType === 'screenshot';
   const isRenderable =
+    isMotionModule ||
+    isScreenshotModule ||
     isVintageModule ||
     isChartModule ||
     isTextCardModule ||
@@ -843,6 +850,21 @@ export const RightPanel: React.FC = () => {
           onChange={(value) => updateBackground({ vignette: value })}
           hint="Edge darkening"
         />
+        <SliderField
+          label="Centre light"
+          value={project.background.glow ?? 0}
+          min={0}
+          max={100}
+          onChange={(value) => updateBackground({ glow: value })}
+          hint="A soft light in the middle, like a lit studio wall"
+        />
+        <button
+          type="button"
+          onClick={() => updateBackground({ ...DEFAULT_BACKGROUND })}
+          className="mb-3 text-[12px] font-medium text-[var(--studio-accent)] hover:underline"
+        >
+          Use the studio background (the default everywhere)
+        </button>
         <ColorField
           label="Background colour"
           value={
@@ -902,6 +924,10 @@ export const RightPanel: React.FC = () => {
           <MapAnimationPanel project={project} />
         ) : isVintageModule ? (
           <VintageAnimationPanel project={project} />
+        ) : isMotionModule ? (
+          <MotionScenePanel project={project} />
+        ) : isScreenshotModule ? (
+          <ScreenshotFramingPanel project={project} />
         ) : (
           <Notice tone="pending">
             {COMPOSITION_LABEL[module]} gets its motion in Phase {MODULE_PHASE[module]}. The timing

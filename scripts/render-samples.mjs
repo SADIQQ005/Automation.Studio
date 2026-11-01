@@ -39,12 +39,12 @@ const SAMPLES = [
   { key: 'line', composition: 'ChartScene', stem: 'sample-line-chart', check: 'chart' },
   { key: 'bar', composition: 'ChartScene', stem: 'sample-bar-chart', check: 'chart' },
   { key: 'pie', composition: 'ChartScene', stem: 'sample-pie-chart', check: 'chart' },
-  { key: 'text', composition: 'TextCardScene', stem: 'sample-text-card', check: 'text' },
   { key: 'picture', composition: 'PictureScene', stem: 'sample-picture', check: 'picture' },
-  { key: 'article', composition: 'ArticleScene', stem: 'sample-article', check: 'article' },
   { key: 'timeline', composition: 'TimelineScene', stem: 'sample-timeline', check: 'timeline' },
   { key: 'map', composition: 'MapScene', stem: 'sample-map', check: 'map' },
   { key: 'vintage', composition: 'VintageScene', stem: 'sample-vintage', check: 'vintage' },
+  { key: 'motion', composition: 'MotionScene', stem: 'sample-motion', check: 'scene' },
+  { key: 'screenshot', composition: 'ScreenshotScene', stem: 'sample-screenshot', check: 'scene' },
 ];
 
 const names = SAMPLES.map((sample) => sample.key);
@@ -60,7 +60,27 @@ for (const type of only) {
 
 fs.mkdirSync(path.join(root, 'out'), { recursive: true });
 
+/** A scene with pictures and text: something must be drawn, and more of it once things have entered. */
+const SCENE_TIMES = [
+  { seconds: 0.05, label: 't=0.05s opening' },
+  { seconds: 2.5, label: 't=2.5s building' },
+  { seconds: 5.5, label: 't=5.5s full' },
+];
+const evaluateSceneRender = (rows) => {
+  const failures = [];
+  const [first, , last] = rows;
+  if (!(last.drawn > first.drawn)) failures.push(`Expected more on screen later in the clip (drawn ${first.drawn.toFixed(2)}% -> ${last.drawn.toFixed(2)}%).`);
+  if (!(last.drawn > 1)) failures.push('Expected pictures or text on screen by 5.5 seconds.');
+  return failures;
+};
+
 const CHECKS = {
+  scene: {
+    times: SCENE_TIMES,
+    analyse: analyseRender,
+    evaluate: evaluateSceneRender,
+    print: printRows,
+  },
   chart: {
     times: DEFAULT_SAMPLE_TIMES,
     analyse: analyseRender,

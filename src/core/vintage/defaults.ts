@@ -16,6 +16,7 @@ export function defaultVintageContent(): VintageContent {
     zoomEnd: 1.08,
     focusX: 0.5,
     focusY: 0.5,
+    fillBehind: 'black',
     look: defaultVintageLook(),
     text: defaultVintageText(),
   };

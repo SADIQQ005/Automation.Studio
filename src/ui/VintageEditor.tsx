@@ -40,7 +40,7 @@ const percent = (value: number) => Math.round(value * 100);
 /* ------------------------------------------------------------------ */
 
 export const VintageMaterial: React.FC<{ project: VintageProject }> = ({ project }) => {
-  const { importVintageAsset, clearVintageAsset, updateVintageContent, setDurationInFrames, vintageIssues } = useWorkspace();
+  const { importVintageAsset, clearVintageAsset, updateVintageContent, updateVintageLook, setDurationInFrames, vintageIssues } = useWorkspace();
   const { content, canvas } = project;
   const imageInput = useRef<HTMLInputElement | null>(null);
   const videoInput = useRef<HTMLInputElement | null>(null);
@@ -135,6 +135,27 @@ export const VintageMaterial: React.FC<{ project: VintageProject }> = ({ project
         ]}
         onChange={(fit) => updateVintageContent({ fit })}
       />
+      {content.fit === 'contain' ? (
+        <SegmentedControl
+          label="Around the picture"
+          value={content.fillBehind}
+          options={[
+            { value: 'blur', label: 'Blurred copy' },
+            { value: 'black', label: 'Black' },
+          ]}
+          onChange={(fillBehind) => updateVintageContent({ fillBehind })}
+        />
+      ) : null}
+      <button
+        type="button"
+        className={cn(button, 'mb-3 w-full')}
+        onClick={() => {
+          updateVintageContent({ aspect: 'full', fit: 'contain', fillBehind: 'blur' });
+          updateVintageLook({ cornerRadius: 0, edgeSoftness: 0 });
+        }}
+      >
+        Full screen, whole picture (no crop)
+      </button>
 
       {content.sourceKind === 'video' ? (
         <>

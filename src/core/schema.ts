@@ -24,6 +24,8 @@ import {
 import { defaultVintageLook } from './vintage/presets';
 import { defaultTextCounter } from './text/counter';
 import { defaultChartLook } from './chart/look';
+import { MOTION_ELEMENT_DEFAULTS, defaultMotionContent } from './motion/defaults';
+import { defaultScreenshotContent } from './screenshot/clean';
 import type { ChartContent, Project } from './types';
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Expected a #rrggbb colour.');
@@ -454,6 +456,7 @@ export const backgroundSettingsSchema = z.object({
   movingTextureStyle: movingTextureStyleSchema.default('dotted-motion'),
   movingTextureOpacity: z.number().min(0).max(100).default(30),
   movingTextureSpeed: z.number().min(0).max(100).default(30),
+  glow: z.number().min(0).max(100).optional(),
 });
 
 export const timelineEntrySchema = z.object({
@@ -826,6 +829,7 @@ export const vintageContentSchema = z.object({
   zoomEnd: z.number().min(0.5).max(5).default(vintageDefaults.zoomEnd),
   focusX: z.number().min(0).max(1).default(0.5),
   focusY: z.number().min(0).max(1).default(0.5),
+  fillBehind: z.enum(['black', 'blur']).default('black'),
   look: vintageLookSchema.default(() => defaultVintageLook()),
   text: vintageTextSchema.default(() => defaultVintageText()),
 });
@@ -833,6 +837,142 @@ export const vintageContentSchema = z.object({
 export const vintageAnimationSchema = z.object({
   fadeInFrames: z.number().int().min(0).default(defaultVintageAnimation().fadeInFrames),
   fadeOutFrames: z.number().int().min(0).default(defaultVintageAnimation().fadeOutFrames),
+});
+
+const motionBase = MOTION_ELEMENT_DEFAULTS;
+const motionAnchorSchema = z.object({
+  elementId: z.string().nullable().default(null),
+  side: z.enum(['auto', 'center', 'top', 'bottom', 'left', 'right']).default('auto'),
+  x: z.number().default(0),
+  y: z.number().default(0),
+});
+const motionEnterSchema = z.enum(['none', 'fade', 'rise', 'drop', 'from-left', 'from-right', 'pop', 'zoom', 'wipe', 'draw', 'type', 'blur']);
+const motionExitSchema = z.enum(['none', 'fade', 'sink', 'to-left', 'to-right', 'shrink', 'blur']);
+
+export const motionElementSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().default(''),
+  kind: z.enum(['image', 'text', 'stat', 'arrow', 'flow', 'line', 'shape']),
+  enabled: z.boolean().default(true),
+  x: z.number().default(motionBase.x),
+  y: z.number().default(motionBase.y),
+  width: z.number().min(0).max(20000).default(motionBase.width),
+  height: z.number().min(0).max(20000).default(motionBase.height),
+  rotation: z.number().min(-360).max(360).default(0),
+  opacity: z.number().min(0).max(1).default(1),
+  enter: motionEnterSchema.default(motionBase.enter),
+  enterAt: z.number().min(0).default(motionBase.enterAt),
+  enterDuration: z.number().min(0).max(60).default(motionBase.enterDuration),
+  exit: motionExitSchema.default(motionBase.exit),
+  exitAt: z.number().min(0).nullable().default(null),
+  exitDuration: z.number().min(0).max(60).default(motionBase.exitDuration),
+  easing: easingNameSchema.default(motionBase.easing),
+  loop: z.enum(['none', 'float', 'pulse', 'drift']).default('none'),
+  loopAmount: z.number().min(0).max(5).default(motionBase.loopAmount),
+  assetId: z.string().nullable().default(null),
+  fit: z.enum(['contain', 'cover']).default('contain'),
+  blendWhite: z.boolean().default(motionBase.blendWhite),
+  grayscale: z.number().min(0).max(1).default(0),
+  cornerRadius: z.number().min(0).max(2000).default(0),
+  shadow: z.boolean().default(false),
+  disc: z.boolean().default(false),
+  discColor: hexColor.nullable().default(null),
+  discScale: z.number().min(0.1).max(4).default(motionBase.discScale),
+  text: z.string().default(''),
+  subtext: z.string().default(''),
+  note: z.string().default(''),
+  textStyle: z.enum(['plain', 'heading', 'tag', 'label', 'caption', 'number']).default('plain'),
+  font: z.enum(['sans', 'serif', 'condensed']).default('sans'),
+  fontSize: z.number().min(4).max(600).default(motionBase.fontSize),
+  fontWeight: z.number().int().min(100).max(900).default(motionBase.fontWeight),
+  color: hexColor.nullable().default(null),
+  fill: hexColor.nullable().default(null),
+  align: z.enum(['left', 'center', 'right']).default('center'),
+  uppercase: z.boolean().default(false),
+  letterSpacing: z.number().min(-20).max(60).default(0),
+  countUp: z.boolean().default(false),
+  iconAssetId: z.string().nullable().default(null),
+  from: motionAnchorSchema.default(() => ({ ...motionBase.from })),
+  to: motionAnchorSchema.default(() => ({ ...motionBase.to })),
+  sources: z.array(motionAnchorSchema).default([]),
+  curve: z.number().min(-1).max(1).default(motionBase.curve),
+  arrowStyle: z.enum(['bold', 'thin', 'dashed']).default('bold'),
+  strokeWidth: z.number().min(0.5).max(200).default(motionBase.strokeWidth),
+  strokeColor: hexColor.nullable().default(null),
+  head: z.boolean().default(true),
+  waviness: z.number().min(0).max(1).default(motionBase.waviness),
+  dotStart: z.boolean().default(false),
+  dotEnd: z.boolean().default(false),
+  shape: z.enum(['disc', 'ring', 'rect', 'rounded']).default('disc'),
+  softness: z.number().min(0).max(300).default(0),
+});
+
+const motionDefaults = defaultMotionContent();
+
+export const motionContentSchema = z.object({
+  elements: z.array(motionElementSchema).default([]),
+  camera: z
+    .array(z.object({ id: z.string().min(1), at: z.number().min(0), x: z.number(), y: z.number(), zoom: z.number().min(0.2).max(20) }))
+    .default([]),
+  cameraEasing: easingNameSchema.default(motionDefaults.cameraEasing),
+  drift: z.number().min(0).max(0.3).default(motionDefaults.drift),
+  echo: z
+    .object({
+      enabled: z.boolean().default(motionDefaults.echo.enabled),
+      opacity: z.number().min(0).max(1).default(motionDefaults.echo.opacity),
+      blur: z.number().min(0).max(80).default(motionDefaults.echo.blur),
+      scale: z.number().min(1).max(3).default(motionDefaults.echo.scale),
+    })
+    .default(() => ({ ...motionDefaults.echo })),
+  palette: z
+    .object({
+      accent: hexColor.default(motionDefaults.palette.accent),
+      ink: hexColor.default(motionDefaults.palette.ink),
+      muted: hexColor.default(motionDefaults.palette.muted),
+      onAccent: hexColor.default(motionDefaults.palette.onAccent),
+      card: hexColor.default(motionDefaults.palette.card),
+    })
+    .default(() => ({ ...motionDefaults.palette })),
+  story: z.string().default(''),
+  storyEnter: motionEnterSchema.default(motionDefaults.storyEnter),
+  storyEnterSeconds: z.number().min(0).max(20).default(motionDefaults.storyEnterSeconds),
+});
+
+export const motionAnimationSchema = z.object({
+  fadeIn: z.number().min(0).max(30).default(0.3),
+  fadeOut: z.number().min(0).max(30).default(0.4),
+});
+
+const screenshotDefaults = defaultScreenshotContent();
+
+export const screenshotContentSchema = z.object({
+  sourceAssetId: z.string().nullable().default(null),
+  cleanedAssetId: z.string().nullable().default(null),
+  clean: z
+    .object({
+      autoDetect: z.boolean().default(screenshotDefaults.clean.autoDetect),
+      backgroundColor: hexColor.default(screenshotDefaults.clean.backgroundColor),
+      tolerance: z.number().min(0).max(100).default(screenshotDefaults.clean.tolerance),
+      feather: z.number().min(0).max(100).default(screenshotDefaults.clean.feather),
+      whitenLight: z.boolean().default(screenshotDefaults.clean.whitenLight),
+      lightThreshold: z.number().min(0).max(100).default(screenshotDefaults.clean.lightThreshold),
+      darkenText: z.number().min(0).max(1).default(screenshotDefaults.clean.darkenText),
+      grayscale: z.boolean().default(screenshotDefaults.clean.grayscale),
+    })
+    .default(() => ({ ...screenshotDefaults.clean })),
+  fit: z.enum(['contain', 'cover', 'width']).default(screenshotDefaults.fit),
+  padding: z.number().min(0).max(800).default(screenshotDefaults.padding),
+  shadow: z.boolean().default(screenshotDefaults.shadow),
+  whiteFrame: z.boolean().default(screenshotDefaults.whiteFrame),
+  zoomStart: z.number().min(0.2).max(10).default(screenshotDefaults.zoomStart),
+  zoomEnd: z.number().min(0.2).max(10).default(screenshotDefaults.zoomEnd),
+  focusX: z.number().min(0).max(1).default(screenshotDefaults.focusX),
+  focusY: z.number().min(0).max(1).default(screenshotDefaults.focusY),
+});
+
+export const screenshotAnimationSchema = z.object({
+  fadeIn: z.number().min(0).max(30).default(0.3),
+  fadeOut: z.number().min(0).max(30).default(0.3),
 });
 
 const projectCommonShape = {
@@ -847,6 +987,18 @@ const projectCommonShape = {
 };
 
 export const projectSchema = z.discriminatedUnion('compositionType', [
+  z.object({
+    ...projectCommonShape,
+    compositionType: z.literal('motion'),
+    content: motionContentSchema,
+    animation: motionAnimationSchema.default(() => ({ fadeIn: 0.3, fadeOut: 0.4 })),
+  }),
+  z.object({
+    ...projectCommonShape,
+    compositionType: z.literal('screenshot'),
+    content: screenshotContentSchema,
+    animation: screenshotAnimationSchema.default(() => ({ fadeIn: 0.3, fadeOut: 0.3 })),
+  }),
   z.object({
     ...projectCommonShape,
     compositionType: z.literal('chart'),

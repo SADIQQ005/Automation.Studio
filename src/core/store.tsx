@@ -30,6 +30,8 @@ import type {
   MapAnimation,
   MapContent,
   MapStyle,
+  MotionProject,
+  ScreenshotProject,
   VintageAnimation,
   VintageContent,
   VintageLook,
@@ -43,6 +45,8 @@ import {
   SAMPLE_TIMELINE_PROJECT,
   SAMPLE_MAP_PROJECT,
   SAMPLE_VINTAGE_PROJECT,
+  SAMPLE_MOTION_PROJECT,
+  SAMPLE_SCREENSHOT_PROJECT,
 } from './project';
 import type { VintageIssue } from './vintage/validate';
 import { validateVintage } from './vintage/validate';
@@ -135,6 +139,10 @@ interface WorkspaceValue {
   setTimelineEntries: (entries: TimelineEntry[]) => void;
   updateMapContent: (patch: Partial<MapContent>) => void;
   updateMapStyle: (patch: Partial<MapStyle>) => void;
+  /** Changes the Motion Graphics project. */
+  updateMotion: (updater: (current: MotionProject) => MotionProject) => void;
+  /** Changes the Clean Screenshot project. */
+  updateScreenshot: (updater: (current: ScreenshotProject) => ScreenshotProject) => void;
   /** Writes a built story into the map, optionally setting the clip length without rescaling any timing. */
   applyMapStory: (patch: Partial<MapContent>, durationInFrames: number | null) => void;
   setMapAnimation: (patch: Partial<MapAnimation>) => void;
@@ -153,15 +161,8 @@ interface WorkspaceValue {
 const WorkspaceContext = createContext<WorkspaceValue | undefined>(undefined);
 
 const VIEW_IDS: ViewId[] = ['editor', 'projects', 'themes'];
-const COMPOSITION_TYPES: CompositionType[] = [
-  'chart',
-  'text-card',
-  'article',
-  'picture',
-  'timeline',
-  'map',
-  'vintage',
-];
+/** The sections in the app. Text Card and Article were retired; their old project files still open. */
+const COMPOSITION_TYPES: CompositionType[] = ['chart', 'motion', 'picture', 'timeline', 'map', 'vintage', 'screenshot'];
 
 function isViewId(value: string | undefined): value is ViewId {
   return value !== undefined && (VIEW_IDS as string[]).includes(value);
@@ -200,6 +201,12 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
   const [vintageProject, setVintageProject] = useState<Project>(
     () => restored?.vintage ?? SAMPLE_VINTAGE_PROJECT,
   );
+  const [motionProject, setMotionProject] = useState<Project>(
+    () => restored?.motion ?? SAMPLE_MOTION_PROJECT,
+  );
+  const [screenshotProject, setScreenshotProject] = useState<Project>(
+    () => restored?.screenshot ?? SAMPLE_SCREENSHOT_PROJECT,
+  );
   const [articleTool, setArticleTool] = useState<AnnotationTool>('select');
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
 
@@ -215,6 +222,8 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         timeline: timelineProject,
         map: mapProject,
         vintage: vintageProject,
+        motion: motionProject,
+        screenshot: screenshotProject,
       });
     }, 400);
     return () => clearTimeout(timer);
@@ -228,6 +237,8 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     timelineProject,
     mapProject,
     vintageProject,
+    motionProject,
+    screenshotProject,
   ]);
 
   const selectView = useCallback((next: ViewId) => setView(next), []);
@@ -251,6 +262,10 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         setMapProject(project);
       } else if (project.compositionType === 'vintage') {
         setVintageProject(project);
+      } else if (project.compositionType === 'motion') {
+        setMotionProject(project);
+      } else if (project.compositionType === 'screenshot') {
+        setScreenshotProject(project);
       } else {
         setChartProject(project);
       }
@@ -275,6 +290,10 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         setMapProject((current) => updater(current));
       } else if (module === 'vintage') {
         setVintageProject((current) => updater(current));
+      } else if (module === 'motion') {
+        setMotionProject((current) => updater(current));
+      } else if (module === 'screenshot') {
+        setScreenshotProject((current) => updater(current));
       } else {
         setChartProject((current) => updater(current));
       }
@@ -289,6 +308,8 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     setTimelineProject((current) => ({ ...current, theme }));
     setMapProject((current) => ({ ...current, theme }));
     setVintageProject((current) => ({ ...current, theme }));
+    setMotionProject((current) => ({ ...current, theme }));
+    setScreenshotProject((current) => ({ ...current, theme }));
     setTextCardProject((current) => {
       if (current.compositionType !== 'text-card') return current;
       return {
@@ -793,6 +814,14 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     });
   }, []);
 
+  const updateMotion = useCallback((updater: (current: MotionProject) => MotionProject) => {
+    setMotionProject((current) => (current.compositionType === 'motion' ? updater(current) : current));
+  }, []);
+
+  const updateScreenshot = useCallback((updater: (current: ScreenshotProject) => ScreenshotProject) => {
+    setScreenshotProject((current) => (current.compositionType === 'screenshot' ? updater(current) : current));
+  }, []);
+
   const applyMapStory = useCallback((patch: Partial<MapContent>, durationInFrames: number | null) => {
     setMapProject((current) => {
       if (current.compositionType !== 'map') return current;
@@ -1020,7 +1049,11 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
               ? mapProject
               : module === 'vintage'
                 ? vintageProject
-                : chartProject;
+                : module === 'motion'
+                  ? motionProject
+                  : module === 'screenshot'
+                    ? screenshotProject
+                    : chartProject;
 
   const resolvedProject = useMemo<Project>(() => {
     if (project.compositionType !== 'chart' || chartAnalysis === null) return project;
@@ -1086,6 +1119,8 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       updateMapContent,
       updateMapStyle,
       applyMapStory,
+      updateMotion,
+      updateScreenshot,
       setMapAnimation,
       importMapReliefAsset,
       clearMapReliefAsset,
@@ -1156,6 +1191,8 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       updateMapContent,
       updateMapStyle,
       applyMapStory,
+      updateMotion,
+      updateScreenshot,
       setMapAnimation,
       importMapReliefAsset,
       clearMapReliefAsset,

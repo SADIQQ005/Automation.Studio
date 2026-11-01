@@ -1,0 +1,785 @@
+import React, { useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, Copy, Image as ImageIcon, Play, Plus, Trash2, Upload } from 'lucide-react';
+import { useWorkspace } from '../core/store';
+import type {
+  AssetRef,
+  EasingName,
+  MotionAnchor,
+  MotionElement,
+  MotionElementKind,
+  MotionEnter,
+  MotionExit,
+  MotionProject,
+} from '../core/types';
+import { EASING_OPTIONS } from '../core/animation';
+import { anchorAt, anchorTo, defaultMotionPalette, motionId, newCameraKey, newMotionElement } from '../core/motion/defaults';
+import { importMotionAsset } from '../core/motion/importAsset';
+import { buildMotionStory, withoutStoryElements } from '../core/motion/story';
+import { lastMotionSecond } from '../core/motion/animate';
+import { cn } from '../core/utils';
+import {
+  ColorField,
+  Notice,
+  NumberField,
+  SegmentedControl,
+  SelectField,
+  SliderField,
+  TextAreaField,
+  TextField,
+  ToggleRow,
+} from './primitives';
+
+const finite = (value: number, fallback: number) => (Number.isFinite(value) ? value : fallback);
+const isHex = (value: string) => /^#[0-9a-fA-F]{6}$/.test(value);
+
+const button =
+  'flex items-center justify-center gap-1.5 rounded-sm border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)] disabled:opacity-50';
+const iconButton = 'text-[var(--studio-ink-muted)] transition-colors hover:text-[var(--studio-ink)] disabled:opacity-30';
+
+const SubHeading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="mb-2 mt-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--studio-ink-muted)] first:mt-0">
+    {children}
+  </div>
+);
+
+/** A colour that can be left on the palette's automatic choice. */
+const OptionalColor: React.FC<{ label: string; value: string | null; automatic: string; onChange: (value: string | null) => void }> = ({
+  label,
+  value,
+  automatic,
+  onChange,
+}) => (
+  <div>
+    <ColorField label={label} value={value ?? automatic} onChange={(next) => isHex(next) && onChange(next.toUpperCase())} />
+    {value ? (
+      <button type="button" className="-mt-2 mb-2 text-[11px] text-[var(--studio-accent)] underline decoration-dotted" onClick={() => onChange(null)}>
+        Use the palette colour
+      </button>
+    ) : null}
+  </div>
+);
+
+const KIND_LABEL: Record<MotionElementKind, string> = {
+  image: 'Picture',
+  text: 'Text',
+  stat: 'Stat card',
+  arrow: 'Arrow',
+  flow: 'Flow ribbons',
+  line: 'Line',
+  shape: 'Shape',
+};
+
+const ENTER_OPTIONS: { value: MotionEnter; label: string }[] = [
+  { value: 'fade', label: 'Fade' },
+  { value: 'rise', label: 'Rise up' },
+  { value: 'drop', label: 'Drop down' },
+  { value: 'from-left', label: 'Slide from left' },
+  { value: 'from-right', label: 'Slide from right' },
+  { value: 'pop', label: 'Pop' },
+  { value: 'zoom', label: 'Zoom in' },
+  { value: 'wipe', label: 'Wipe' },
+  { value: 'draw', label: 'Draw on (lines)' },
+  { value: 'type', label: 'Typewriter (text)' },
+  { value: 'blur', label: 'Blur in' },
+  { value: 'none', label: 'Cut' },
+];
+
+const EXIT_OPTIONS: { value: MotionExit; label: string }[] = [
+  { value: 'fade', label: 'Fade' },
+  { value: 'sink', label: 'Sink' },
+  { value: 'to-left', label: 'Slide left' },
+  { value: 'to-right', label: 'Slide right' },
+  { value: 'shrink', label: 'Shrink' },
+  { value: 'blur', label: 'Blur out' },
+  { value: 'none', label: 'Cut' },
+];
+
+const EXAMPLE_STORY = `0:00 image factory | center | zoom | disc
+0:01.5 tag "German industry" | above factory
+0:03 image coins | left | size 300
+0:03.5 label "High labour costs" | below coins
+0:05 arrow coins -> factory | thin
+0:07 image battery | right | size 420
+0:07.5 arrow factory -> battery
+0:08.5 tag "Electric era" | below battery
+0:10 focus battery | zoom 1.4
+0:12 wide
+0:13 clear
+0:13.5 stat "4.2 MILLION" "Scientists & engineers" "Largest workforce in the EU" | icon factory
+0:14 stat "63.5%" "Public debt to GDP" "Lowest in the G7"
+0:17 clear
+0:17.5 pins "Underinvestment" "Weak digitalisation" "Bureaucracy"`;
+
+/* ------------------------------------------------------------------ */
+/* Assets                                                              */
+/* ------------------------------------------------------------------ */
+
+/** The pictures, icons and vectors this video uses; beats refer to them by name. */
+export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ project }) => {
+  const { updateMotion } = useWorkspace();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [problems, setProblems] = useState<string[]>([]);
+  const images = project.assets.filter((asset) => asset.kind === 'image');
+  const used = new Set(project.content.elements.flatMap((element) => [element.assetId, element.iconAssetId]));
+
+  const importFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setBusy(true);
+    const added: AssetRef[] = [];
+    const errors: string[] = [];
+    for (const file of Array.from(files)) {
+      const result = await importMotionAsset(file);
+      if (result.ok) added.push(result.asset);
+      else errors.push(result.problem);
+    }
+    setProblems(errors);
+    setBusy(false);
+    if (added.length) updateMotion((current) => ({ ...current, assets: [...current.assets, ...added] }));
+  };
+
+  const rename = (id: string, name: string) =>
+    updateMotion((current) => ({ ...current, assets: current.assets.map((asset) => (asset.id === id ? { ...asset, name } : asset)) }));
+
+  return (
+    <div>
+      <p className="mb-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+        Upload the images, icons and vectors for this video (PNG, JPEG, WebP, GIF or SVG; several at once). Beats use them by name, so
+        <span className="font-mono"> factory.png</span> is <span className="font-mono">image factory</span>. Pictures on white paper blend into the
+        background automatically.
+      </p>
+      <input
+        ref={input}
+        type="file"
+        multiple
+        accept=".png,.jpg,.jpeg,.webp,.gif,.svg,image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+        className="hidden"
+        onChange={(event) => {
+          void importFiles(event.target.files);
+          event.target.value = '';
+        }}
+      />
+      <button type="button" className={cn(button, 'mb-3 w-full')} disabled={busy} onClick={() => input.current?.click()}>
+        <Upload size={13} strokeWidth={2} />
+        {busy ? 'Importing…' : 'Upload pictures'}
+      </button>
+      {problems.length ? (
+        <Notice tone="error">
+          {problems.map((problem) => (
+            <div key={problem}>{problem}</div>
+          ))}
+        </Notice>
+      ) : null}
+      <div className="grid grid-cols-2 gap-2">
+        {images.map((asset) => (
+          <div key={asset.id} className="rounded-sm border border-[var(--studio-border)] bg-[var(--studio-bg)] p-1.5">
+            <div className="mb-1 flex h-20 items-center justify-center overflow-hidden bg-white">
+              {asset.dataUrl ? <img src={asset.dataUrl} alt="" className="max-h-full max-w-full object-contain" /> : <ImageIcon size={18} />}
+            </div>
+            <input
+              className="w-full bg-transparent font-mono text-[11px] text-[var(--studio-ink)] outline-none"
+              value={asset.name}
+              aria-label="Name"
+              onChange={(event) => rename(asset.id, event.target.value)}
+            />
+            <div className="flex items-center justify-between text-[10px] text-[var(--studio-ink-muted)]">
+              <span>{used.has(asset.id) ? 'in use' : 'unused'}</span>
+              <button
+                type="button"
+                className="hover:text-[var(--studio-danger)]"
+                aria-label={`Remove ${asset.name}`}
+                onClick={() =>
+                  updateMotion((current) => ({
+                    ...current,
+                    assets: current.assets.filter((entry) => entry.id !== asset.id),
+                    content: {
+                      ...current.content,
+                      elements: current.content.elements.map((element) => ({
+                        ...element,
+                        assetId: element.assetId === asset.id ? null : element.assetId,
+                        iconAssetId: element.iconAssetId === asset.id ? null : element.iconAssetId,
+                      })),
+                    },
+                  }))
+                }
+              >
+                <Trash2 size={12} strokeWidth={2} />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {images.length === 0 ? <p className="text-[11px] text-[var(--studio-ink-muted)]">No pictures yet.</p> : null}
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* Story                                                               */
+/* ------------------------------------------------------------------ */
+
+export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project }) => {
+  const { updateMotion, setDurationKeepTiming } = useWorkspace();
+  const [script, setScript] = useState(project.content.story);
+  const [problems, setProblems] = useState<string[]>([]);
+  const [result, setResult] = useState<string | null>(null);
+  const [fit, setFit] = useState(true);
+
+  const build = () => {
+    const built = buildMotionStory(script, project.assets, project.canvas, project.content);
+    setProblems(built.problems);
+    const kept = withoutStoryElements(project.content);
+    updateMotion((current) => ({
+      ...current,
+      content: { ...current.content, story: script, elements: [...kept.elements, ...built.elements], camera: [...kept.camera, ...built.camera] },
+    }));
+    const seconds = Math.max(built.lastSecond, lastMotionSecond(kept.elements)) + 1.5;
+    if (fit) setDurationKeepTiming(Math.ceil(seconds * project.canvas.fps));
+    setResult(`Built ${built.elements.length} elements and ${built.camera.length} camera moves${fit ? `; the clip now runs ${seconds.toFixed(1)}s` : ''}.`);
+  };
+
+  return (
+    <div>
+      <p className="mb-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+        One beat per line: the time it is said, what to do, then settings after bars. Add a second time
+        (<span className="font-mono">0:04-0:09</span>) for when it leaves; <span className="font-mono">clear</span> empties the screen for
+        the next scene.
+      </p>
+      <details className="mb-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+        <summary className="cursor-pointer font-semibold text-[var(--studio-ink)]">What the story understands</summary>
+        <div className="mt-2 space-y-1.5">
+          <div>
+            <b>Pictures</b> — <span className="font-mono">image NAME</span> (or <span className="font-mono">icon NAME</span> for a small one).
+          </div>
+          <div>
+            <b>Words</b> — <span className="font-mono">tag "…"</span> (orange box), <span className="font-mono">label "…"</span> (underlined),{' '}
+            <span className="font-mono">title "…"</span>, <span className="font-mono">text "…"</span>, <span className="font-mono">number "4.2M" "subtitle"</span>,{' '}
+            <span className="font-mono">caption "Title" "Body"</span>, <span className="font-mono">stat "VALUE" "LABEL" "NOTE"</span>,{' '}
+            <span className="font-mono">pins "A" "B" "C"</span> (a row of pinned tags).
+          </div>
+          <div>
+            <b>Connections</b> — <span className="font-mono">arrow A -&gt; B</span>, <span className="font-mono">line A -&gt; B</span>,{' '}
+            <span className="font-mono">flow A, B, C -&gt; D</span> (weaving ribbons).
+          </div>
+          <div>
+            <b>Camera and scenes</b> — <span className="font-mono">focus NAME | zoom 1.4</span>, <span className="font-mono">wide</span>,{' '}
+            <span className="font-mono">hide NAME</span>, <span className="font-mono">clear</span>, <span className="font-mono">disc NAME</span>.
+          </div>
+          <div>
+            <b>Settings</b> — place: <span className="font-mono">center, left, right, top, bottom, top left…, below X, above X, left of X, right of X, at 30% 60%</span>; size:{' '}
+            <span className="font-mono">size 400, height 300, big, small</span>; entrance: <span className="font-mono">fade, rise, drop, pop, zoom, wipe, draw, type, blur, from left, from right, over 1.2</span>; while on:{' '}
+            <span className="font-mono">float, pulse, drift, still</span>; look: <span className="font-mono">disc, gray, shadow, no blend, serif, condensed, colour #D0764B</span>; arrows:{' '}
+            <span className="font-mono">thin, bold, dashed, straight, curve 0.4, dots</span>; numbers: <span className="font-mono">count</span>; names: <span className="font-mono">as NAME</span>, <span className="font-mono">icon NAME</span>; <span className="font-mono">keep</span> stays through clears.
+          </div>
+          <div>Anything without a place is laid out for you: pictures share a row, words sit under the picture before them, stat cards form a grid.</div>
+        </div>
+      </details>
+      <TextAreaField label="Beats" value={script} rows={10} onChange={setScript} />
+      {script.trim() === '' ? (
+        <button type="button" className="-mt-2 mb-3 text-[11px] text-[var(--studio-accent)] underline decoration-dotted" onClick={() => setScript(EXAMPLE_STORY)}>
+          Fill in an example
+        </button>
+      ) : null}
+      <ToggleRow label="Set the clip length from the story" checked={fit} onChange={setFit} />
+      <div className="grid grid-cols-2 gap-2">
+        <SelectField
+          label="Default entrance"
+          value={project.content.storyEnter}
+          options={ENTER_OPTIONS}
+          onChange={(value) => updateMotion((current) => ({ ...current, content: { ...current.content, storyEnter: value as MotionEnter } }))}
+        />
+        <NumberField
+          label="Entrance length (s)"
+          value={project.content.storyEnterSeconds}
+          min={0}
+          step={0.1}
+          onChange={(value) => updateMotion((current) => ({ ...current, content: { ...current.content, storyEnterSeconds: Math.max(0, finite(value, 0.6)) } }))}
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className={cn(button, 'border-[var(--studio-accent)]')} disabled={script.trim() === ''} onClick={build}>
+          <Play size={13} strokeWidth={2} />
+          Build the animation
+        </button>
+        <button
+          type="button"
+          className={button}
+          onClick={() => {
+            const kept = withoutStoryElements(project.content);
+            updateMotion((current) => ({ ...current, content: { ...current.content, ...kept } }));
+            setResult('Removed everything the story made.');
+          }}
+        >
+          Remove story items
+        </button>
+      </div>
+      <p className="mt-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+        Building replaces only what an earlier build made; elements you added by hand stay. Everything it makes appears under Elements to fine-tune.
+      </p>
+      {problems.length ? (
+        <Notice tone="error">
+          {problems.map((problem) => (
+            <div key={problem}>{problem}</div>
+          ))}
+        </Notice>
+      ) : null}
+      {result ? <Notice tone="info">{result}</Notice> : null}
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* Elements                                                            */
+/* ------------------------------------------------------------------ */
+
+const POSITION_PRESETS: { label: string; x: number; y: number }[] = [
+  { label: '↖', x: 0.2, y: 0.25 },
+  { label: '↑', x: 0.5, y: 0.22 },
+  { label: '↗', x: 0.8, y: 0.25 },
+  { label: '←', x: 0.2, y: 0.5 },
+  { label: '•', x: 0.5, y: 0.5 },
+  { label: '→', x: 0.8, y: 0.5 },
+  { label: '↙', x: 0.2, y: 0.78 },
+  { label: '↓', x: 0.5, y: 0.8 },
+  { label: '↘', x: 0.8, y: 0.78 },
+];
+
+const AnchorEditor: React.FC<{
+  label: string;
+  anchor: MotionAnchor;
+  elements: MotionElement[];
+  selfId: string;
+  onChange: (anchor: MotionAnchor) => void;
+}> = ({ label, anchor, elements, selfId, onChange }) => {
+  const options = [
+    { value: '', label: 'A point (x, y)' },
+    ...elements
+      .filter((element) => element.id !== selfId && element.kind !== 'arrow' && element.kind !== 'flow' && element.kind !== 'line')
+      .map((element) => ({ value: element.id, label: `${KIND_LABEL[element.kind]}: ${element.name || element.text || element.id}` })),
+  ];
+  return (
+    <div className="mb-2 rounded-sm border border-[var(--studio-border)] p-2">
+      <SelectField
+        label={label}
+        value={anchor.elementId ?? ''}
+        options={options}
+        onChange={(value) => onChange(value ? anchorTo(value, anchor.side) : anchorAt(anchor.x || 960, anchor.y || 540))}
+      />
+      {anchor.elementId ? (
+        <SelectField
+          label="Which side"
+          value={anchor.side}
+          options={[
+            { value: 'auto', label: 'Facing the other end' },
+            { value: 'top', label: 'Top' },
+            { value: 'bottom', label: 'Bottom' },
+            { value: 'left', label: 'Left' },
+            { value: 'right', label: 'Right' },
+            { value: 'center', label: 'Centre' },
+          ]}
+          onChange={(side) => onChange({ ...anchor, side: side as MotionAnchor['side'] })}
+        />
+      ) : null}
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField label={anchor.elementId ? 'Nudge x' : 'x (px)'} value={anchor.x} onChange={(x) => onChange({ ...anchor, x: finite(x, 0) })} />
+        <NumberField label={anchor.elementId ? 'Nudge y' : 'y (px)'} value={anchor.y} onChange={(y) => onChange({ ...anchor, y: finite(y, 0) })} />
+      </div>
+    </div>
+  );
+};
+
+const ElementFields: React.FC<{ project: MotionProject; element: MotionElement; update: (patch: Partial<MotionElement>) => void }> = ({
+  project,
+  element,
+  update,
+}) => {
+  const { palette, elements } = project.content;
+  const { width: W, height: H } = project.canvas;
+  const images = project.assets.filter((asset) => asset.kind === 'image');
+  const assetOptions = [{ value: '', label: 'None' }, ...images.map((asset) => ({ value: asset.id, label: asset.name }))];
+  const connector = element.kind === 'arrow' || element.kind === 'flow' || element.kind === 'line';
+
+  return (
+    <div>
+      <TextField label="Name (beats use it)" value={element.name} onChange={(name) => update({ name })} />
+
+      {element.kind === 'image' ? (
+        <>
+          <SelectField label="Picture" value={element.assetId ?? ''} options={assetOptions} onChange={(value) => update({ assetId: value || null })} />
+          <SegmentedControl label="Fit" value={element.fit} options={[{ value: 'contain', label: 'Whole picture' }, { value: 'cover', label: 'Fill the box' }]} onChange={(fit) => update({ fit })} />
+          <ToggleRow label="Blend white paper into the background" checked={element.blendWhite} onChange={(blendWhite) => update({ blendWhite })} />
+          <SliderField label="Black and white" value={Math.round(element.grayscale * 100)} min={0} max={100} suffix="%" onChange={(value) => update({ grayscale: value / 100 })} />
+          <NumberField label="Rounded corners (px)" value={element.cornerRadius} min={0} onChange={(cornerRadius) => update({ cornerRadius: Math.max(0, finite(cornerRadius, 0)) })} />
+          <ToggleRow label="Drop shadow" checked={element.shadow} onChange={(shadow) => update({ shadow })} />
+        </>
+      ) : null}
+
+      {element.kind === 'text' || element.kind === 'stat' ? (
+        <>
+          {element.kind === 'text' ? (
+            <SelectField
+              label="Style"
+              value={element.textStyle}
+              options={[
+                { value: 'tag', label: 'Tag (accent box)' },
+                { value: 'label', label: 'Label with a rule under it' },
+                { value: 'heading', label: 'Heading' },
+                { value: 'plain', label: 'Plain text' },
+                { value: 'caption', label: 'Caption box (title and body)' },
+                { value: 'number', label: 'Big number' },
+              ]}
+              onChange={(value) => update({ textStyle: value as MotionElement['textStyle'] })}
+            />
+          ) : null}
+          <TextAreaField label={element.kind === 'stat' ? 'Number' : 'Text'} value={element.text} rows={2} onChange={(text) => update({ text })} />
+          {element.kind === 'stat' || element.textStyle === 'caption' || element.textStyle === 'number' ? (
+            <TextAreaField label={element.kind === 'stat' ? 'Label' : 'Second line'} value={element.subtext} rows={2} onChange={(subtext) => update({ subtext })} />
+          ) : null}
+          {element.kind === 'stat' ? (
+            <>
+              <TextField label="Small note" value={element.note} onChange={(note) => update({ note })} />
+              <SelectField label="Icon" value={element.iconAssetId ?? ''} options={assetOptions} onChange={(value) => update({ iconAssetId: value || null })} />
+            </>
+          ) : null}
+          <div className="grid grid-cols-2 gap-x-3">
+            <SelectField
+              label="Typeface"
+              value={element.font}
+              options={[
+                { value: 'sans', label: 'Sans' },
+                { value: 'serif', label: 'Serif' },
+                { value: 'condensed', label: 'Condensed' },
+              ]}
+              onChange={(value) => update({ font: value as MotionElement['font'] })}
+            />
+            <NumberField label="Size (px)" value={element.fontSize} min={4} max={600} onChange={(fontSize) => update({ fontSize: Math.max(4, finite(fontSize, 40)) })} />
+            <NumberField label="Weight" value={element.fontWeight} min={100} max={900} step={100} onChange={(value) => update({ fontWeight: Math.round(Math.max(100, Math.min(900, finite(value, 600))) / 100) * 100 })} />
+            <NumberField label="Letter spacing" value={element.letterSpacing} step={0.5} onChange={(letterSpacing) => update({ letterSpacing: finite(letterSpacing, 0) })} />
+          </div>
+          <SegmentedControl
+            label="Align"
+            value={element.align}
+            options={[
+              { value: 'left', label: 'Left' },
+              { value: 'center', label: 'Centre' },
+              { value: 'right', label: 'Right' },
+            ]}
+            onChange={(align) => update({ align })}
+          />
+          <ToggleRow label="Capital letters" checked={element.uppercase} onChange={(uppercase) => update({ uppercase })} />
+          <ToggleRow label="Count the number up as it enters" checked={element.countUp} onChange={(countUp) => update({ countUp })} />
+          <OptionalColor label="Text colour" value={element.color} automatic={element.textStyle === 'tag' ? palette.onAccent : element.textStyle === 'number' || element.kind === 'stat' ? palette.accent : palette.ink} onChange={(color) => update({ color })} />
+          {element.kind === 'stat' || element.textStyle === 'tag' || element.textStyle === 'label' || element.textStyle === 'caption' ? (
+            <OptionalColor label={element.textStyle === 'label' ? 'Rule colour' : 'Box colour'} value={element.fill} automatic={element.kind === 'stat' || element.textStyle === 'caption' ? palette.card : palette.accent} onChange={(fill) => update({ fill })} />
+          ) : null}
+        </>
+      ) : null}
+
+      {element.kind === 'shape' ? (
+        <>
+          <SelectField
+            label="Shape"
+            value={element.shape}
+            options={[
+              { value: 'disc', label: 'Soft disc' },
+              { value: 'ring', label: 'Ring' },
+              { value: 'rect', label: 'Rectangle' },
+              { value: 'rounded', label: 'Rounded box' },
+            ]}
+            onChange={(value) => update({ shape: value as MotionElement['shape'] })}
+          />
+          <OptionalColor label="Colour" value={element.fill} automatic={palette.accent} onChange={(fill) => update({ fill })} />
+          <SliderField label="Soft edge" value={element.softness} min={0} max={120} suffix="px" onChange={(softness) => update({ softness })} />
+          {element.shape === 'ring' ? <NumberField label="Ring thickness" value={element.strokeWidth} min={1} onChange={(strokeWidth) => update({ strokeWidth: Math.max(1, finite(strokeWidth, 6)) })} /> : null}
+        </>
+      ) : null}
+
+      {connector ? (
+        <>
+          {element.kind === 'flow' ? (
+            <>
+              {(element.sources.length ? element.sources : [element.from]).map((source, index) => (
+                <div key={index} className="relative">
+                  <AnchorEditor
+                    label={`From ${index + 1}`}
+                    anchor={source}
+                    elements={elements}
+                    selfId={element.id}
+                    onChange={(anchor) => {
+                      const sources = [...(element.sources.length ? element.sources : [element.from])];
+                      sources[index] = anchor;
+                      update({ sources });
+                    }}
+                  />
+                  {element.sources.length > 1 ? (
+                    <button type="button" className="absolute right-2 top-2 text-[var(--studio-ink-muted)] hover:text-[var(--studio-danger)]" aria-label="Remove start" onClick={() => update({ sources: element.sources.filter((_, i) => i !== index) })}>
+                      <Trash2 size={12} strokeWidth={2} />
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+              <button type="button" className={cn(button, 'mb-2 w-full')} onClick={() => update({ sources: [...(element.sources.length ? element.sources : [element.from]), anchorAt(200, 300 + element.sources.length * 120)] })}>
+                <Plus size={13} strokeWidth={2} /> Add a starting point
+              </button>
+            </>
+          ) : (
+            <AnchorEditor label="From" anchor={element.from} elements={elements} selfId={element.id} onChange={(from) => update({ from })} />
+          )}
+          <AnchorEditor label="To" anchor={element.to} elements={elements} selfId={element.id} onChange={(to) => update({ to })} />
+          {element.kind !== 'flow' ? (
+            <SegmentedControl
+              label="Line"
+              value={element.arrowStyle}
+              options={[
+                { value: 'bold', label: 'Bold' },
+                { value: 'thin', label: 'Thin' },
+                { value: 'dashed', label: 'Dashed' },
+              ]}
+              onChange={(arrowStyle) => update({ arrowStyle, strokeWidth: arrowStyle === 'bold' ? Math.max(element.strokeWidth, 14) : Math.min(element.strokeWidth, 5) })}
+            />
+          ) : null}
+          <SliderField label="Thickness" value={element.strokeWidth} min={1} max={60} step={0.5} suffix="px" onChange={(strokeWidth) => update({ strokeWidth })} />
+          {element.kind === 'flow' ? (
+            <SliderField label="Weave" value={Math.round(element.waviness * 100)} min={0} max={100} suffix="%" onChange={(value) => update({ waviness: value / 100 })} />
+          ) : (
+            <SliderField label="Bend" value={Math.round(element.curve * 100)} min={-100} max={100} suffix="%" onChange={(value) => update({ curve: value / 100 })} />
+          )}
+          <ToggleRow label="Arrow head" checked={element.head} onChange={(head) => update({ head })} />
+          {element.kind === 'line' ? (
+            <div className="flex gap-4">
+              <ToggleRow label="Dot at start" checked={element.dotStart} onChange={(dotStart) => update({ dotStart })} />
+              <ToggleRow label="Dot at end" checked={element.dotEnd} onChange={(dotEnd) => update({ dotEnd })} />
+            </div>
+          ) : null}
+          <OptionalColor label="Colour" value={element.strokeColor} automatic={element.arrowStyle === 'bold' || element.kind === 'flow' ? palette.accent : palette.ink} onChange={(strokeColor) => update({ strokeColor })} />
+        </>
+      ) : null}
+
+      {!connector ? (
+        <>
+          <SubHeading>Place</SubHeading>
+          <div className="mb-2 grid w-28 grid-cols-3 gap-1">
+            {POSITION_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                className="h-7 rounded-sm border border-[var(--studio-border)] text-[12px] hover:border-[var(--studio-accent)]"
+                onClick={() => update({ x: Math.round(preset.x * W), y: Math.round(preset.y * H) })}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-x-3">
+            <NumberField label="Across (px)" value={element.x} onChange={(x) => update({ x: Math.round(finite(x, 960)) })} />
+            <NumberField label="Down (px)" value={element.y} onChange={(y) => update({ y: Math.round(finite(y, 540)) })} />
+            <NumberField label={element.kind === 'text' ? 'Max width' : 'Width'} value={element.width} min={1} onChange={(width) => update({ width: Math.max(1, finite(width, 400)) })} />
+            {element.kind !== 'text' ? <NumberField label="Height" value={element.height} min={1} onChange={(height) => update({ height: Math.max(1, finite(height, 300)) })} /> : <div />}
+            <NumberField label="Rotation (°)" value={element.rotation} min={-360} max={360} onChange={(rotation) => update({ rotation: finite(rotation, 0) })} />
+          </div>
+          {element.kind !== 'shape' ? (
+            <>
+              <ToggleRow label="Soft circle behind" checked={element.disc} onChange={(disc) => update({ disc })} />
+              {element.disc ? (
+                <>
+                  <SliderField label="Circle size" value={Math.round(element.discScale * 100)} min={10} max={300} suffix="%" onChange={(value) => update({ discScale: value / 100 })} />
+                  <OptionalColor label="Circle colour" value={element.discColor} automatic={palette.accent} onChange={(discColor) => update({ discColor })} />
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </>
+      ) : null}
+      <SliderField label="Opacity" value={Math.round(element.opacity * 100)} min={0} max={100} suffix="%" onChange={(value) => update({ opacity: value / 100 })} />
+
+      <SubHeading>Timing (seconds)</SubHeading>
+      <div className="grid grid-cols-2 gap-x-3">
+        <SelectField label="Comes in" value={element.enter} options={ENTER_OPTIONS} onChange={(value) => update({ enter: value as MotionEnter })} />
+        <NumberField label="At (s)" value={element.enterAt} min={0} step={0.1} onChange={(enterAt) => update({ enterAt: Math.max(0, finite(enterAt, 0)) })} />
+        <NumberField label="Taking (s)" value={element.enterDuration} min={0} step={0.1} onChange={(enterDuration) => update({ enterDuration: Math.max(0, finite(enterDuration, 0.6)) })} />
+        <SelectField label="Easing" value={element.easing} options={EASING_OPTIONS} onChange={(value) => update({ easing: value as EasingName })} />
+        <SelectField label="Leaves" value={element.exit} options={EXIT_OPTIONS} onChange={(value) => update({ exit: value as MotionExit })} />
+        <NumberField label="At (s, 0 = stays)" value={element.exitAt ?? 0} min={0} step={0.1} onChange={(value) => update({ exitAt: value > 0 ? Math.max(element.enterAt + 0.1, finite(value, element.enterAt + 3)) : null })} />
+        <NumberField label="Taking (s)" value={element.exitDuration} min={0} step={0.1} onChange={(exitDuration) => update({ exitDuration: Math.max(0, finite(exitDuration, 0.4)) })} />
+        <SelectField
+          label="While on screen"
+          value={element.loop}
+          options={[
+            { value: 'none', label: 'Still' },
+            { value: 'drift', label: 'Slow push-in' },
+            { value: 'float', label: 'Gentle float' },
+            { value: 'pulse', label: 'Pulse' },
+          ]}
+          onChange={(value) => update({ loop: value as MotionElement['loop'] })}
+        />
+      </div>
+      {element.loop !== 'none' ? (
+        <SliderField label="How much" value={Math.round(element.loopAmount * 100)} min={0} max={300} suffix="%" onChange={(value) => update({ loopAmount: value / 100 })} />
+      ) : null}
+    </div>
+  );
+};
+
+export const MotionElementsPanel: React.FC<{ project: MotionProject }> = ({ project }) => {
+  const { updateMotion } = useWorkspace();
+  const [open, setOpen] = useState<string | null>(null);
+  const elements = project.content.elements;
+  const setElements = (next: MotionElement[]) => updateMotion((current) => ({ ...current, content: { ...current.content, elements: next } }));
+  const update = (id: string, patch: Partial<MotionElement>) =>
+    updateMotion((current) => ({
+      ...current,
+      content: { ...current.content, elements: current.content.elements.map((element) => (element.id === id ? { ...element, ...patch } : element)) },
+    }));
+  const add = (kind: MotionElementKind) => {
+    const last = elements[elements.length - 1];
+    const at = last ? Math.round((last.enterAt + 1) * 10) / 10 : 0.5;
+    const element = newMotionElement(kind, { name: `${KIND_LABEL[kind].toLowerCase()} ${elements.length + 1}`, enterAt: at });
+    setElements([...elements, element]);
+    setOpen(element.id);
+  };
+
+  return (
+    <div>
+      <p className="mb-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+        Everything on screen, back to front. Open one to change its look, place and timing.
+      </p>
+      {elements.map((element, index) => {
+        const isOpen = open === element.id;
+        return (
+          <div key={element.id} className="mb-2 rounded-sm border border-[var(--studio-border)] bg-[var(--studio-bg)]">
+            <div className="flex items-center gap-2 px-2.5 py-2">
+              <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => setOpen(isOpen ? null : element.id)}>
+                {isOpen ? <ChevronUp size={13} strokeWidth={2} /> : <ChevronDown size={13} strokeWidth={2} />}
+                <span className={cn('truncate text-[12px] font-semibold', element.enabled ? 'text-[var(--studio-ink)]' : 'text-[var(--studio-ink-muted)] line-through')}>
+                  {element.name || element.text || KIND_LABEL[element.kind]}
+                </span>
+                <span className="shrink-0 text-[10px] text-[var(--studio-ink-muted)]">
+                  {KIND_LABEL[element.kind]} · {element.enterAt.toFixed(1)}s
+                </span>
+              </button>
+              <input type="checkbox" aria-label="Show" checked={element.enabled} onChange={(event) => update(element.id, { enabled: event.target.checked })} className="h-3.5 w-3.5 accent-[var(--studio-accent)]" />
+              <button type="button" className={iconButton} aria-label="Move back" disabled={index === 0} onClick={() => {
+                const next = [...elements];
+                [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                setElements(next);
+              }}>
+                <ChevronUp size={13} strokeWidth={2} />
+              </button>
+              <button type="button" className={iconButton} aria-label="Move forward" disabled={index === elements.length - 1} onClick={() => {
+                const next = [...elements];
+                [next[index + 1], next[index]] = [next[index], next[index + 1]];
+                setElements(next);
+              }}>
+                <ChevronDown size={13} strokeWidth={2} />
+              </button>
+              <button type="button" className={iconButton} aria-label="Duplicate" onClick={() => {
+                const copy = { ...element, id: motionId(element.kind), name: `${element.name} copy`, x: element.x + 40, y: element.y + 40 };
+                setElements([...elements.slice(0, index + 1), copy, ...elements.slice(index + 1)]);
+              }}>
+                <Copy size={13} strokeWidth={2} />
+              </button>
+              <button type="button" className="text-[var(--studio-ink-muted)] hover:text-[var(--studio-danger)]" aria-label="Remove" onClick={() => setElements(elements.filter((entry) => entry.id !== element.id))}>
+                <Trash2 size={13} strokeWidth={2} />
+              </button>
+            </div>
+            {isOpen ? (
+              <div className="border-t border-[var(--studio-border)] px-2.5 pb-1 pt-3">
+                <ElementFields project={project} element={element} update={(patch) => update(element.id, patch)} />
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+      <SubHeading>Add</SubHeading>
+      <div className="grid grid-cols-2 gap-2">
+        {(Object.keys(KIND_LABEL) as MotionElementKind[]).map((kind) => (
+          <button key={kind} type="button" className={button} onClick={() => add(kind)}>
+            <Plus size={13} strokeWidth={2} />
+            {KIND_LABEL[kind]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* Scene (right panel)                                                 */
+/* ------------------------------------------------------------------ */
+
+export const MotionScenePanel: React.FC<{ project: MotionProject }> = ({ project }) => {
+  const { updateMotion } = useWorkspace();
+  const { content, animation } = project;
+  const set = (patch: Partial<MotionProject['content']>) => updateMotion((current) => ({ ...current, content: { ...current.content, ...patch } }));
+  const setPalette = (patch: Partial<MotionProject['content']['palette']>) => set({ palette: { ...content.palette, ...patch } });
+  const keys = [...content.camera].sort((a, b) => a.at - b.at);
+  const setKey = (id: string, patch: Partial<(typeof keys)[number]>) => set({ camera: content.camera.map((key) => (key.id === id ? { ...key, ...patch } : key)) });
+
+  return (
+    <div>
+      <SubHeading>Colours</SubHeading>
+      <div className="grid grid-cols-2 gap-x-3">
+        <ColorField label="Accent" value={content.palette.accent} onChange={(accent) => isHex(accent) && setPalette({ accent })} />
+        <ColorField label="Ink" value={content.palette.ink} onChange={(ink) => isHex(ink) && setPalette({ ink })} />
+        <ColorField label="Muted text" value={content.palette.muted} onChange={(muted) => isHex(muted) && setPalette({ muted })} />
+        <ColorField label="Cards" value={content.palette.card} onChange={(card) => isHex(card) && setPalette({ card })} />
+        <ColorField label="Text on accent" value={content.palette.onAccent} onChange={(onAccent) => isHex(onAccent) && setPalette({ onAccent })} />
+      </div>
+      <button type="button" className="mb-3 text-[11px] text-[var(--studio-accent)] underline decoration-dotted" onClick={() => set({ palette: defaultMotionPalette() })}>
+        Back to the documentary palette
+      </button>
+
+      <SubHeading>Echo behind the scene</SubHeading>
+      <ToggleRow label="Faded, blurred copy of the scene behind it" checked={content.echo.enabled} onChange={(enabled) => set({ echo: { ...content.echo, enabled } })} />
+      {content.echo.enabled ? (
+        <>
+          <SliderField label="Strength" value={Math.round(content.echo.opacity * 100)} min={0} max={60} suffix="%" onChange={(value) => set({ echo: { ...content.echo, opacity: value / 100 } })} />
+          <SliderField label="Blur" value={content.echo.blur} min={0} max={40} suffix="px" onChange={(blur) => set({ echo: { ...content.echo, blur } })} />
+          <SliderField label="Enlarged" value={Math.round(content.echo.scale * 100)} min={100} max={250} suffix="%" onChange={(value) => set({ echo: { ...content.echo, scale: value / 100 } })} />
+        </>
+      ) : null}
+
+      <SubHeading>Camera</SubHeading>
+      <SliderField label="Slow push-in over the clip" value={Math.round(content.drift * 100)} min={0} max={20} suffix="%" onChange={(value) => set({ drift: value / 100 })} />
+      <SelectField label="Camera easing" value={content.cameraEasing} options={EASING_OPTIONS} onChange={(value) => set({ cameraEasing: value as EasingName })} />
+      <p className="mb-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">Each move arrives at its time, travelling over the 1.2 seconds before it.</p>
+      {keys.map((key) => (
+        <div key={key.id} className="mb-2 rounded-sm border border-[var(--studio-border)] bg-[var(--studio-bg)] p-2">
+          <div className="mb-1 flex justify-end">
+            <button type="button" aria-label="Remove camera move" className="text-[var(--studio-ink-muted)] hover:text-[var(--studio-danger)]" onClick={() => set({ camera: content.camera.filter((entry) => entry.id !== key.id) })}>
+              <Trash2 size={12} strokeWidth={2} />
+            </button>
+          </div>
+          <SelectField
+            label="Look at"
+            value=""
+            options={[{ value: '', label: 'Pick an element to centre on…' }, ...content.elements.filter((element) => element.kind !== 'arrow' && element.kind !== 'flow' && element.kind !== 'line').map((element) => ({ value: element.id, label: element.name || element.text || element.id }))]}
+            onChange={(id) => {
+              const element = content.elements.find((entry) => entry.id === id);
+              if (element) setKey(key.id, { x: element.x, y: element.y });
+            }}
+          />
+          <div className="grid grid-cols-2 gap-x-3">
+            <NumberField label="Arrives at (s)" value={key.at} min={0} step={0.1} onChange={(at) => setKey(key.id, { at: Math.max(0, finite(at, key.at)) })} />
+            <NumberField label="Zoom" value={key.zoom} min={0.2} max={20} step={0.05} onChange={(zoom) => setKey(key.id, { zoom: Math.max(0.2, finite(zoom, 1)) })} />
+            <NumberField label="Centre x" value={key.x} onChange={(x) => setKey(key.id, { x: finite(x, 960) })} />
+            <NumberField label="Centre y" value={key.y} onChange={(y) => setKey(key.id, { y: finite(y, 540) })} />
+          </div>
+        </div>
+      ))}
+      <button
+        type="button"
+        className={cn(button, 'w-full')}
+        onClick={() => set({ camera: [...content.camera, newCameraKey((keys[keys.length - 1]?.at ?? 0) + 2, project.canvas.width / 2, project.canvas.height / 2, 1)] })}
+      >
+        <Plus size={13} strokeWidth={2} /> Add a camera move
+      </button>
+
+      <SubHeading>Start and end</SubHeading>
+      <div className="grid grid-cols-2 gap-x-3">
+        <NumberField label="Fade up (s)" value={animation.fadeIn} min={0} step={0.1} onChange={(fadeIn) => updateMotion((current) => ({ ...current, animation: { ...current.animation, fadeIn: Math.max(0, finite(fadeIn, 0.3)) } }))} />
+        <NumberField label="Fade down (s)" value={animation.fadeOut} min={0} step={0.1} onChange={(fadeOut) => updateMotion((current) => ({ ...current, animation: { ...current.animation, fadeOut: Math.max(0, finite(fadeOut, 0.4)) } }))} />
+      </div>
+    </div>
+  );
+};

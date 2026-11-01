@@ -7,7 +7,9 @@ export type CompositionType =
   | 'picture'
   | 'timeline'
   | 'map'
-  | 'vintage';
+  | 'vintage'
+  | 'motion'
+  | 'screenshot';
 
 export interface CanvasSettings {
   width: number;
@@ -497,14 +499,21 @@ export interface BackgroundSettings {
   movingTextureStyle: MovingTextureStyle;
   movingTextureOpacity: number;
   movingTextureSpeed: number;
+  /** A soft light in the middle of the frame, 0 to 100, like a lit studio wall. */
+  glow?: number;
 }
 
+/** The studio background every section starts with: warm grey paper, lit in the middle, edges a touch darker. */
+export const STUDIO_BACKGROUND_COLOR = '#E5E1DA';
+
 export const DEFAULT_BACKGROUND: BackgroundSettings = {
-  texture: 20,
+  color: STUDIO_BACKGROUND_COLOR,
+  texture: 10,
   textureStyle: 'film',
-  particles: 12,
+  particles: 0,
   particleSpeed: 35,
-  vignette: 30,
+  vignette: 16,
+  glow: 60,
   movingTextureStyle: 'dotted-motion',
   movingTextureOpacity: 30,
   movingTextureSpeed: 30,
@@ -983,6 +992,8 @@ export interface VintageContent {
   zoomEnd: number;
   focusX: number;
   focusY: number;
+  /** With "show all": fill the space around the picture with a blurred copy of it, or leave it black. */
+  fillBehind: 'black' | 'blur';
   look: VintageLook;
   text: VintageText;
 }
@@ -1049,7 +1060,244 @@ export interface VintageProject extends ProjectCommon {
   animation: VintageAnimation;
 }
 
+/* ------------------------------------------------------------------ */
+/* Motion Graphics                                                      */
+/* ------------------------------------------------------------------ */
+
+export type MotionElementKind = 'image' | 'text' | 'stat' | 'arrow' | 'flow' | 'line' | 'shape';
+
+/**
+ * How text is dressed: plain words, a bold heading, an orange tag, a label
+ * with a rule under it, a white caption box with a title and body, or a big
+ * accent-coloured number.
+ */
+export type MotionTextStyle = 'plain' | 'heading' | 'tag' | 'label' | 'caption' | 'number';
+
+export type MotionFont = 'sans' | 'serif' | 'condensed';
+
+export type MotionEnter =
+  | 'none'
+  | 'fade'
+  | 'rise'
+  | 'drop'
+  | 'from-left'
+  | 'from-right'
+  | 'pop'
+  | 'zoom'
+  | 'wipe'
+  | 'draw'
+  | 'type'
+  | 'blur';
+
+export type MotionExit = 'none' | 'fade' | 'sink' | 'to-left' | 'to-right' | 'shrink' | 'blur';
+
+/** Movement while on screen: none, a gentle float, a soft pulse, or a slow push-in. */
+export type MotionLoop = 'none' | 'float' | 'pulse' | 'drift';
+
+export type MotionAnchorSide = 'auto' | 'center' | 'top' | 'bottom' | 'left' | 'right';
+
+export type MotionArrowStyle = 'bold' | 'thin' | 'dashed';
+
+export type MotionShape = 'disc' | 'ring' | 'rect' | 'rounded';
+
+/** One end of an arrow, flow or line: an element's edge, or a fixed point in the frame. */
+export interface MotionAnchor {
+  elementId: string | null;
+  side: MotionAnchorSide;
+  /** Used when no element is chosen (frame pixels), and as a nudge from the element's edge otherwise. */
+  x: number;
+  y: number;
+}
+
+/**
+ * One thing on screen. Every kind shares placement and timing; the rest of
+ * the fields are used by the kinds that need them and ignored by the others.
+ */
+export interface MotionElement {
+  id: string;
+  /** The name beats refer to, e.g. "factory". */
+  name: string;
+  kind: MotionElementKind;
+  enabled: boolean;
+  /** Centre of the element, in frame pixels. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  opacity: number;
+  /** Seconds, matching the narration. */
+  enter: MotionEnter;
+  enterAt: number;
+  enterDuration: number;
+  exit: MotionExit;
+  exitAt: number | null;
+  exitDuration: number;
+  easing: EasingName;
+  loop: MotionLoop;
+  loopAmount: number;
+
+  /* image */
+  assetId: string | null;
+  fit: 'contain' | 'cover';
+  /** Multiply the picture onto the background so white paper behind a sketch disappears. */
+  blendWhite: boolean;
+  /** 0 keeps colour, 1 is black and white. */
+  grayscale: number;
+  cornerRadius: number;
+  shadow: boolean;
+  /** A soft accent-coloured circle behind the element. */
+  disc: boolean;
+  discColor: string | null;
+  discScale: number;
+
+  /* text and stat */
+  text: string;
+  subtext: string;
+  note: string;
+  textStyle: MotionTextStyle;
+  font: MotionFont;
+  fontSize: number;
+  fontWeight: number;
+  color: string | null;
+  fill: string | null;
+  align: 'left' | 'center' | 'right';
+  uppercase: boolean;
+  letterSpacing: number;
+  /** Count any number in the text up from zero as it enters. */
+  countUp: boolean;
+  iconAssetId: string | null;
+
+  /* arrow, flow and line */
+  from: MotionAnchor;
+  to: MotionAnchor;
+  /** Flow: where each ribbon starts. */
+  sources: MotionAnchor[];
+  /** How much an arrow bends, -1 to 1. */
+  curve: number;
+  arrowStyle: MotionArrowStyle;
+  strokeWidth: number;
+  strokeColor: string | null;
+  head: boolean;
+  /** How much flow ribbons weave, 0 to 1. */
+  waviness: number;
+  dotStart: boolean;
+  dotEnd: boolean;
+
+  /* shape */
+  shape: MotionShape;
+  /** Blur of a shape's edge, in pixels. */
+  softness: number;
+}
+
+export interface MotionCameraKey {
+  id: string;
+  at: number;
+  /** The point at the centre of the frame, in frame pixels. */
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface MotionPalette {
+  accent: string;
+  ink: string;
+  muted: string;
+  /** Text on tags and accent fills. */
+  onAccent: string;
+  /** Fill of caption boxes and stat cards. */
+  card: string;
+}
+
+export interface MotionEcho {
+  /** A faded, blurred, enlarged copy of the scene behind it, as in documentary explainers. */
+  enabled: boolean;
+  opacity: number;
+  blur: number;
+  scale: number;
+}
+
+export interface MotionContent {
+  elements: MotionElement[];
+  camera: MotionCameraKey[];
+  cameraEasing: EasingName;
+  /** A slow push-in across the whole clip, 0 (none) to 0.2. */
+  drift: number;
+  echo: MotionEcho;
+  palette: MotionPalette;
+  /** The beats last typed in the Story box. */
+  story: string;
+  /** Entrance and length a beat gets when it does not say. */
+  storyEnter: MotionEnter;
+  storyEnterSeconds: number;
+}
+
+export interface MotionAnimation {
+  /** Seconds to fade up from the background at the start, and down at the end. */
+  fadeIn: number;
+  fadeOut: number;
+}
+
+export interface MotionProject extends ProjectCommon {
+  compositionType: 'motion';
+  content: MotionContent;
+  animation: MotionAnimation;
+}
+
+/* ------------------------------------------------------------------ */
+/* Clean Screenshot                                                     */
+/* ------------------------------------------------------------------ */
+
+export interface ScreenshotClean {
+  /** Detect the background colour from the image's edges, or use the picked colour. */
+  autoDetect: boolean;
+  backgroundColor: string;
+  /** How far a colour can be from the background and still turn white, 0 to 100. */
+  tolerance: number;
+  /** A soft blend over this much further distance, so letter edges stay smooth, 0 to 100. */
+  feather: number;
+  /** Also whiten any very light pixel, whatever its colour (pale panels and boxes). */
+  whitenLight: boolean;
+  lightThreshold: number;
+  /** Darken the remaining text towards black, 0 to 1. */
+  darkenText: number;
+  /** Remove all colour from what remains. */
+  grayscale: boolean;
+}
+
+export interface ScreenshotContent {
+  /** The original screenshot. */
+  sourceAssetId: string | null;
+  /** The whitened result, regenerated whenever the settings change. */
+  cleanedAssetId: string | null;
+  clean: ScreenshotClean;
+  /** How the cleaned page sits in the frame. */
+  fit: 'contain' | 'cover' | 'width';
+  padding: number;
+  /** A soft shadow under the page so it reads as paper on the background. */
+  shadow: boolean;
+  /** Fill the whole frame with white, or sit the page on the shared background. */
+  whiteFrame: boolean;
+  zoomStart: number;
+  zoomEnd: number;
+  focusX: number;
+  focusY: number;
+}
+
+export interface ScreenshotAnimation {
+  fadeIn: number;
+  fadeOut: number;
+}
+
+export interface ScreenshotProject extends ProjectCommon {
+  compositionType: 'screenshot';
+  content: ScreenshotContent;
+  animation: ScreenshotAnimation;
+}
+
 export type Project =
+  | MotionProject
+  | ScreenshotProject
   | VintageProject
   | ChartProject
   | TextCardProject
@@ -1066,6 +1314,8 @@ export const COMPOSITION_LABEL: Record<CompositionType, string> = {
   timeline: 'Timeline Animation Studio',
   map: 'Map Animation Studio',
   vintage: 'Vintage Film Studio',
+  motion: 'Motion Graphics Studio',
+  screenshot: 'Clean Screenshot Studio',
 };
 
 export const MODULE_PHASE: Record<CompositionType, number> = {
@@ -1076,4 +1326,6 @@ export const MODULE_PHASE: Record<CompositionType, number> = {
   timeline: 7,
   map: 8,
   vintage: 9,
+  motion: 10,
+  screenshot: 10,
 };

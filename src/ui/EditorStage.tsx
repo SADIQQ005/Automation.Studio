@@ -9,6 +9,8 @@ import { ArticleScene } from '../engine/articles/ArticleScene';
 import { TimelineScene } from '../engine/timeline/TimelineScene';
 import { MapScene } from '../engine/maps/MapScene';
 import { VintageScene } from '../engine/vintage/VintageScene';
+import { MotionScene } from '../engine/motion/MotionScene';
+import { ScreenshotScene } from '../engine/screenshot/ScreenshotScene';
 import { IssueList } from './IssueList';
 import { ModulePlaceholder } from './ModulePlaceholder';
 import { Notice } from './primitives';
@@ -60,6 +62,12 @@ const MapPreview: React.FC<{ project: Project }> = ({ project }) =>
 const VintagePreview: React.FC<{ project: Project }> = ({ project }) =>
   project.compositionType === 'vintage' ? <VintageScene project={project} /> : null;
 
+const MotionPreview: React.FC<{ project: Project }> = ({ project }) =>
+  project.compositionType === 'motion' ? <MotionScene project={project} /> : null;
+
+const ScreenshotPreview: React.FC<{ project: Project }> = ({ project }) =>
+  project.compositionType === 'screenshot' ? <ScreenshotScene project={project} /> : null;
+
 const PlayerError: React.FC<{ error: Error }> = ({ error }) => (
   <div
     style={{
@@ -98,7 +106,11 @@ export const EditorStage: React.FC = () => {
   const isTimelineModule = module === 'timeline' && project.compositionType === 'timeline';
   const isMapModule = module === 'map' && project.compositionType === 'map';
   const isVintageModule = module === 'vintage' && project.compositionType === 'vintage';
+  const isMotionModule = module === 'motion' && project.compositionType === 'motion';
+  const isScreenshotModule = module === 'screenshot' && project.compositionType === 'screenshot';
   const isRenderableModule =
+    isMotionModule ||
+    isScreenshotModule ||
     isVintageModule ||
     isChartModule ||
     isTextCardModule ||
@@ -220,7 +232,11 @@ export const EditorStage: React.FC = () => {
             ? MapPreview
             : isVintageModule
               ? VintagePreview
-              : ChartPreview;
+              : isMotionModule
+                ? MotionPreview
+                : isScreenshotModule
+                  ? ScreenshotPreview
+                  : ChartPreview;
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-[var(--studio-bg)]">

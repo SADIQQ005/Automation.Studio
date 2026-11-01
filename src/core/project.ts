@@ -7,6 +7,8 @@ import articleSample from '../../samples/projects/sample-article.json';
 import timelineSample from '../../samples/projects/sample-timeline.json';
 import mapSample from '../../samples/projects/sample-map.json';
 import vintageSample from '../../samples/projects/sample-vintage.json';
+import motionSample from '../../samples/projects/sample-motion.json';
+import screenshotSample from '../../samples/projects/sample-screenshot.json';
 import type {
   ArticleProject,
   ChartProject,
@@ -17,6 +19,8 @@ import type {
   TimelineProject,
   MapProject,
   VintageProject,
+  MotionProject,
+  ScreenshotProject,
 } from './types';
 import { parseProject } from './schema';
 
@@ -97,4 +101,16 @@ export const SAMPLE_VINTAGE_PROJECT = loadSample<VintageProject>(
   vintageSample,
   'samples/projects/sample-vintage.json',
   'vintage',
+);
+
+export const SAMPLE_MOTION_PROJECT = loadSample<MotionProject>(
+  motionSample,
+  'samples/projects/sample-motion.json',
+  'motion',
+);
+
+export const SAMPLE_SCREENSHOT_PROJECT = loadSample<ScreenshotProject>(
+  screenshotSample,
+  'samples/projects/sample-screenshot.json',
+  'screenshot',
 );

@@ -92,6 +92,8 @@ export interface PersistedWorkspace {
   timeline: Project | null;
   map: Project | null;
   vintage: Project | null;
+  motion?: Project | null;
+  screenshot?: Project | null;
 }
 
 export function saveWorkspace(workspace: PersistedWorkspace): void {
@@ -146,5 +148,7 @@ export function loadWorkspace(): PersistedWorkspace | null {
     timeline: readProject('timeline'),
     map: readProject('map'),
     vintage: readProject('vintage'),
+    motion: readProject('motion'),
+    screenshot: readProject('screenshot'),
   };
 }

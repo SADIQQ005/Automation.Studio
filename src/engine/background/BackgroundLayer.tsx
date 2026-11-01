@@ -222,8 +222,10 @@ export const BackgroundLayer: React.FC<{
   const showParticles = parts.includes('particles') && settings.particles > 0;
   const showVignette = parts.includes('vignette') && settings.vignette > 0;
   const showMoving = parts.includes('moving') && settings.movingTextureOpacity > 0;
+  const glow = Math.max(0, Math.min(100, settings.glow ?? 0)) / 100;
+  const showGlow = parts.includes('texture') && glow > 0;
 
-  if (!showTexture && !showParticles && !showVignette && !showMoving) return null;
+  if (!showTexture && !showParticles && !showVignette && !showMoving && !showGlow) return null;
 
   const intensity = curve(settings.texture / 100);
   const imageTexture = imageTextureFor(settings.textureStyle ?? 'film');
@@ -255,6 +257,13 @@ export const BackgroundLayer: React.FC<{
 
   return (
     <AbsoluteFill style={{ pointerEvents: 'none', overflow: 'hidden' }}>
+      {showGlow ? (
+        <AbsoluteFill
+          style={{
+            background: `radial-gradient(ellipse 70% 75% at 50% 46%, rgba(255,255,255,${(0.75 * glow).toFixed(3)}) 0%, rgba(255,255,255,${(0.32 * glow).toFixed(3)}) 45%, rgba(255,255,255,0) 100%)`,
+          }}
+        />
+      ) : null}
       {showMoving ? (
         <MovingField
           spec={movingSpec}

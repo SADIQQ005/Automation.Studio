@@ -1,5 +1,5 @@
 import React from 'react';
-import { Film, Globe, Image, LineChart, Newspaper, Timer, Type } from 'lucide-react';
+import { Eraser, Film, Globe, Image, LineChart, Newspaper, Sparkles, Timer, Type } from 'lucide-react';
 import { COMPOSITION_LABEL, MODULE_PHASE } from '../core/types';
 import type { CompositionType } from '../core/types';
 
@@ -11,6 +11,8 @@ const MODULE_ICON: Record<CompositionType, React.ElementType> = {
   timeline: Timer,
   map: Globe,
   vintage: Film,
+  motion: Sparkles,
+  screenshot: Eraser,
 };
 
 const MODULE_COPY: Record<CompositionType, string> = {
@@ -25,6 +27,8 @@ const MODULE_COPY: Record<CompositionType, string> = {
     'The timeline module renders a real composition. If you are seeing this, the project model lost its timeline content.',
   map: 'The map module renders a real composition. If you are seeing this, the project model lost its map content.',
   vintage: 'The vintage module renders a real composition. If you are seeing this, the project model lost its content.',
+  motion: 'The motion graphics module renders a real composition. If you are seeing this, the project model lost its content.',
+  screenshot: 'The screenshot module renders a real composition. If you are seeing this, the project model lost its content.',
 };
 
 const MODULE_PLANNED: Record<CompositionType, boolean> = {
@@ -35,6 +39,8 @@ const MODULE_PLANNED: Record<CompositionType, boolean> = {
   timeline: false,
   map: false,
   vintage: false,
+  motion: false,
+  screenshot: false,
 };
 
 export const ModulePlaceholder: React.FC<{ module: CompositionType }> = ({ module }) => {

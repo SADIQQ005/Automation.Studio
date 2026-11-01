@@ -470,3 +470,20 @@ errors.
 - [x] Line reader for moments; tidy x labels on long series; end labels kept apart
 - [x] Clip length can be extended without stretching timings
 - [x] Tests: `src/core/chart/moments.test.ts`; render check accepts the newsroom series colours
+
+## Phase 10 — Motion Graphics, Clean Screenshot, shared background — DONE
+
+- [x] Text Card and Article & Newspaper removed from the app (tabs, Remotion compositions,
+      sample renders); their code stays so old project files still open
+- [x] Shared studio background (warm grey, centre light, soft edges) as the default everywhere;
+      "Use the studio background" button; `glow` background setting
+- [x] `MotionProject`: image, text (plain, heading, tag, label, caption, number), stat card,
+      arrow, flow ribbons, line, shape; enter/exit/loop animations in seconds; camera keys and
+      slow push; echo layer; palette; per-element camera placement so pictures multiply onto paper
+- [x] Story beats (`src/core/motion/story.ts`): pictures by asset name, words, stats, pins,
+      arrows, lines, flows, focus/wide, hide/clear, placement and look settings, auto layout
+- [x] Asset upload (PNG, JPEG, WebP, GIF, SVG), element editor, scene panel
+- [x] `ScreenshotProject`: page-colour detection and whitening with soft edges, pale-box
+      whitening, darken text, black only; PNG download; send to Motion Graphics; page framing
+- [x] Vintage: full screen without cropping, blurred fill around a whole picture
+- [x] Tests: `src/core/motion/motion.test.ts`; render checks for both new samples
