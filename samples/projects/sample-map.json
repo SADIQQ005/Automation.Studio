@@ -149,7 +149,7 @@
             "KOR"
           ],
           "fill": true,
-          "color": "#E2533A",
+          "color": "#F07B74",
           "opacity": 0.9,
           "reveal": "fade",
           "spreadShape": "radial",
@@ -157,7 +157,7 @@
           "spreadAngle": 0,
           "spreadRoughness": 0.5,
           "showFront": true,
-          "frontColor": "#7A1F10",
+          "frontColor": "#8E1F18",
           "frontWidth": 2.5,
           "timing": {
             "startFrame": 70,
@@ -168,7 +168,7 @@
           "exitFrame": null,
           "exitDuration": 15,
           "outline": true,
-          "outlineColor": "#A3301D",
+          "outlineColor": "#C2413A",
           "outlineWidth": 1.5,
           "dimOthers": 0,
           "pulse": false,
@@ -197,7 +197,7 @@
             "lat": 31.23
           },
           "shape": "dot",
-          "color": "#E2533A",
+          "color": "#E5554E",
           "size": 14,
           "pulse": true,
           "showLabel": true,

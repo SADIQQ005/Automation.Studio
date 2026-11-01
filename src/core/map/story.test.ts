@@ -131,7 +131,7 @@ describe('building a story', () => {
   const script = '0:00 world\n0:03 Germany\n0:06 France | spread\n0:09 Paris -> Cairo\n0:12 Cairo';
 
   it('writes camera moves that hold until each step and land after it', () => {
-    const story = { ...defaultMapStory(), steps: parseStoryScript(script).steps };
+    const story = { ...defaultMapStory(), colorMode: 'cycle' as const, steps: parseStoryScript(script).steps };
     const built = buildMapStory(contentWith('fill'), canvas, story);
     const frames = built.content.camera.keyframes.map((keyframe) => keyframe.frame);
     expect([...frames].sort((a, b) => a - b)).toEqual(frames);

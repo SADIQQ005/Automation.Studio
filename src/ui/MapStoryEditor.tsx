@@ -207,8 +207,8 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
         label="Highlight colours"
         value={story.colorMode}
         options={[
-          { value: 'cycle', label: 'Next palette colour each step' },
-          { value: 'single', label: 'All in the main colour' },
+          { value: 'single', label: 'All in the highlight colour' },
+          { value: 'cycle', label: 'A different colour each step' },
         ]}
         onChange={(colorMode) => setStory({ colorMode })}
       />

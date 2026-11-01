@@ -290,7 +290,7 @@ export function defaultMapStory(): MapStory {
     revealSeconds: 0.8,
     previous: 'fade',
     startWide: true,
-    colorMode: 'cycle',
+    colorMode: 'single',
     padding: 0.35,
     dimOthers: 0.35,
     placeZoom: 6,
