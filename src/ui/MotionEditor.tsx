@@ -12,6 +12,7 @@ import type {
   MotionProject,
 } from '../core/types';
 import { EASING_OPTIONS } from '../core/animation';
+import { DEFAULT_BACKGROUND } from '../core/types';
 import { anchorAt, anchorTo, defaultMotionPalette, motionId, newCameraKey, newMotionElement } from '../core/motion/defaults';
 import { importMotionAsset } from '../core/motion/importAsset';
 import { BUILT_IN_ICONS, iconDataUrl } from '../core/motion/icons';
@@ -95,21 +96,37 @@ const EXIT_OPTIONS: { value: MotionExit; label: string }[] = [
   { value: 'none', label: 'Cut' },
 ];
 
-const EXAMPLE_STORY = `0:00 image factory | center | zoom | disc
-0:01.5 tag "German industry" | above factory
-0:03 image coins | left | size 300
-0:03.5 label "High labour costs" | below coins
-0:05 arrow coins -> factory | thin
-0:07 image battery | right | size 420
-0:07.5 arrow factory -> battery
-0:08.5 tag "Electric era" | below battery
-0:10 focus battery | zoom 1.4
-0:12 wide
+const EXAMPLE_STORY = `0:00 section 3
+0:00.3 kicker "Chapter three · The cost squeeze"
+0:00.6 title "Why factories are leaving *Germany*"
+0:02 image coins | at 26% 50% | size 300
+0:02.6 label "Labour costs" "+38% since 2015" | below coins
+0:03.2 note "costs went up first"
+0:04 image factory | at 56% 47% | size 360
+0:04.6 arrow coins -> factory
+0:06 image battery | at 85% 50% | size 300
+0:06.6 arrow factory -> battery | pen
+0:07.4 tag "Electric era" | below battery
+0:09 circle battery
+0:10 number "€4.2 bn" "left Germany in 2025"
+0:11 source "Destatis, 2025"
 0:13 clear
-0:13.5 stat "4.2 MILLION" "Scientists & engineers" "Largest workforce in the EU" | icon factory
-0:14 stat "63.5%" "Public debt to GDP" "Lowest in the G7"
-0:17 clear
-0:17.5 pins "Underinvestment" "Weak digitalisation" "Bureaucracy"`;
+0:13.5 title "What the new plants need"
+0:14 image ship | at 26% 52% | size 300
+0:14.4 tag "Cheap energy" | below ship
+0:15 image power-plant | at 56% 52% | size 300
+0:15.4 tag "Fast permits" | below power-plant
+0:16 image electric-car | at 85% 52% | size 300
+0:16.4 tag "Big markets" | below electric-car
+0:17.5 route ship -> power-plant
+0:18 brace ship, power-plant, electric-car "Germany struggles with all three" 
+0:21 clear
+0:21.5 title "Four problems at once"
+0:22 callout "Underinvestment in roads and rail"
+0:22.8 callout "Slow digital rollout"
+0:23.6 callout "Too few skilled workers"
+0:24.4 callout "Permits that take years"
+0:25.5 note "the list is long"`;
 
 /* ------------------------------------------------------------------ */
 /* Assets                                                              */
@@ -220,7 +237,7 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
       <div className="grid grid-cols-4 gap-1.5">
         {BUILT_IN_ICONS.map((icon) => (
           <div key={icon.id} className="rounded-sm border border-[var(--studio-border)] bg-[var(--studio-bg)] p-1 text-center" title={`${icon.label} — also: ${icon.aliases.join(', ')}`}>
-            <img src={iconDataUrl(icon.id, { ink: project.content.palette.ink, accent: project.content.palette.accent, light: '#ECE9E4', mid: '#C7C2BA' }) ?? ''} alt="" className="mx-auto h-11 w-11" />
+            <img src={iconDataUrl(icon.id, { ink: project.content.palette.ink, accent: project.content.palette.highlight, light: '#EEF2F7', mid: '#BCC8D8' }) ?? ''} alt="" className="mx-auto h-11 w-11" />
             <div className="truncate font-mono text-[9px] text-[var(--studio-ink-muted)]">{icon.name}</div>
           </div>
         ))}
@@ -267,13 +284,20 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <b>Pictures</b> — <span className="font-mono">image NAME</span> (or <span className="font-mono">icon NAME</span> for a small one).
           </div>
           <div>
-            <b>Words</b> — <span className="font-mono">tag "…"</span> (orange box), <span className="font-mono">label "…"</span> (underlined),{' '}
-            <span className="font-mono">title "…"</span>, <span className="font-mono">text "…"</span>, <span className="font-mono">number "4.2M" "subtitle"</span>,{' '}
-            <span className="font-mono">caption "Title" "Body"</span>, <span className="font-mono">stat "VALUE" "LABEL" "NOTE"</span>,{' '}
-            <span className="font-mono">pins "A" "B" "C"</span> (a row of pinned tags).
+            <b>Page</b> — <span className="font-mono">section 3</span> (red §3 in the margin), <span className="font-mono">kicker "Chapter three · …"</span>,{' '}
+            <span className="font-mono">title "Why factories are leaving *Germany*"</span> (starred words get a red-pen underline),{' '}
+            <span className="font-mono">note "costs went up first"</span> (red italic, in the margin), <span className="font-mono">source "Destatis, 2025"</span> (footnote).
           </div>
           <div>
-            <b>Connections</b> — <span className="font-mono">arrow A -&gt; B</span>, <span className="font-mono">line A -&gt; B</span>,{' '}
+            <b>Words</b> — <span className="font-mono">tag "…"</span> (highlighter), <span className="font-mono">label "…" "caption"</span> (small caps),{' '}
+            <span className="font-mono">underline "…"</span>, <span className="font-mono">number "€4.2 bn" "note beside it"</span> (ledger figure),{' '}
+            <span className="font-mono">callout "…"</span> (numbered), <span className="font-mono">text "…"</span>, <span className="font-mono">caption "Title" "Body"</span>,{' '}
+            <span className="font-mono">stat "VALUE" "LABEL" "NOTE"</span>, <span className="font-mono">pins "A" "B" "C"</span>. Add <span className="font-mono">| box</span> to a tag or number for the older boxed look.
+          </div>
+          <div>
+            <b>Marks</b> — <span className="font-mono">arrow A -&gt; B</span> (dot, thin curve, small head; <span className="font-mono">| pen</span> for the red pen,{' '}
+            <span className="font-mono">| bold</span>, <span className="font-mono">| dashed</span>), <span className="font-mono">route A -&gt; B</span> (dashes with a moving token),{' '}
+            <span className="font-mono">brace A, B, C "note"</span>, <span className="font-mono">circle NAME</span>, <span className="font-mono">line A -&gt; B</span>,{' '}
             <span className="font-mono">flow A, B, C -&gt; D</span> (weaving ribbons).
           </div>
           <div>
@@ -283,10 +307,10 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
           <div>
             <b>Settings</b> — place: <span className="font-mono">center, left, right, top, bottom, top left…, below X, above X, left of X, right of X, at 30% 60%</span>; size:{' '}
             <span className="font-mono">size 400, height 300, big, small</span>; entrance: <span className="font-mono">fade, rise, drop, pop, zoom, wipe, draw, type, blur, from left, from right, over 1.2</span>; while on:{' '}
-            <span className="font-mono">float, pulse, drift, still</span>; look: <span className="font-mono">disc, gray, shadow, no blend, serif, condensed, colour #D0764B</span>; arrows:{' '}
-            <span className="font-mono">thin, bold, dashed, straight, curve 0.4, dots</span>; numbers: <span className="font-mono">count</span>; names: <span className="font-mono">as NAME</span>, <span className="font-mono">icon NAME</span>; <span className="font-mono">keep</span> stays through clears.
+            <span className="font-mono">float, pulse, drift, still</span>; look: <span className="font-mono">disc, gray, shadow, no blend, serif, condensed, colour #C8402B</span>; arrows:{' '}
+            <span className="font-mono">pen, route, thin, bold, dashed, straight, curve 0.4, dots</span>; numbers: <span className="font-mono">count</span>; names: <span className="font-mono">as NAME</span>, <span className="font-mono">icon NAME</span>; <span className="font-mono">keep</span> stays through clears.
           </div>
-          <div>Anything without a place is laid out for you: pictures share a row, words sit under the picture before them, stat cards form a grid.</div>
+          <div>Anything without a place is laid out for you: titles sit top left by the margin, pictures share a row across the page, words sit under the picture before them, notes go in the margin beside it, callouts stack, stat cards form a grid.</div>
         </div>
       </details>
       <TextAreaField label="Beats" value={script} rows={10} onChange={setScript} />
@@ -440,20 +464,35 @@ const ElementFields: React.FC<{ project: MotionProject; element: MotionElement; 
               label="Style"
               value={element.textStyle}
               options={[
-                { value: 'tag', label: 'Tag (accent box)' },
-                { value: 'label', label: 'Label with a rule under it' },
-                { value: 'heading', label: 'Heading' },
+                { value: 'highlight', label: 'Highlighter' },
+                { value: 'underline', label: 'Red-pen underline' },
+                { value: 'smallcaps', label: 'Small caps + caption' },
+                { value: 'note', label: 'Margin note (red italic)' },
+                { value: 'callout', label: 'Numbered callout' },
+                { value: 'ledger', label: 'Ledger figure (double rule)' },
+                { value: 'heading', label: 'Heading (*word* = underlined)' },
+                { value: 'kicker', label: 'Kicker (red small caps)' },
+                { value: 'section', label: 'Section mark (§3)' },
+                { value: 'footnote', label: 'Footnote / source' },
                 { value: 'plain', label: 'Plain text' },
                 { value: 'caption', label: 'Caption box (title and body)' },
-                { value: 'number', label: 'Big number' },
+                { value: 'tag', label: 'Tag (accent box)' },
+                { value: 'label', label: 'Label with a rule under it' },
+                { value: 'number', label: 'Big accent number' },
               ]}
               onChange={(value) => update({ textStyle: value as MotionElement['textStyle'] })}
             />
           ) : null}
           <TextAreaField label={element.kind === 'stat' ? 'Number' : 'Text'} value={element.text} rows={2} onChange={(text) => update({ text })} />
-          {element.kind === 'stat' || element.textStyle === 'caption' || element.textStyle === 'number' ? (
-            <TextAreaField label={element.kind === 'stat' ? 'Label' : 'Second line'} value={element.subtext} rows={2} onChange={(subtext) => update({ subtext })} />
+          {element.kind === 'stat' || ['caption', 'number', 'smallcaps', 'kicker', 'ledger', 'highlight', 'underline'].includes(element.textStyle) ? (
+            <TextAreaField
+              label={element.kind === 'stat' ? 'Label' : element.textStyle === 'ledger' ? 'Note beside it' : element.textStyle === 'highlight' || element.textStyle === 'underline' ? 'Red note under it' : 'Second line'}
+              value={element.subtext}
+              rows={2}
+              onChange={(subtext) => update({ subtext })}
+            />
           ) : null}
+          {element.textStyle === 'callout' && element.kind === 'text' ? <TextField label="Number in the circle" value={element.note} onChange={(note) => update({ note })} /> : null}
           {element.kind === 'stat' ? (
             <>
               <TextField label="Small note" value={element.note} onChange={(note) => update({ note })} />
@@ -487,9 +526,37 @@ const ElementFields: React.FC<{ project: MotionProject; element: MotionElement; 
           />
           <ToggleRow label="Capital letters" checked={element.uppercase} onChange={(uppercase) => update({ uppercase })} />
           <ToggleRow label="Count the number up as it enters" checked={element.countUp} onChange={(countUp) => update({ countUp })} />
-          <OptionalColor label="Text colour" value={element.color} automatic={element.textStyle === 'tag' ? palette.onAccent : element.textStyle === 'number' || element.kind === 'stat' ? palette.accent : palette.ink} onChange={(color) => update({ color })} />
-          {element.kind === 'stat' || element.textStyle === 'tag' || element.textStyle === 'label' || element.textStyle === 'caption' ? (
-            <OptionalColor label={element.textStyle === 'label' ? 'Rule colour' : 'Box colour'} value={element.fill} automatic={element.kind === 'stat' || element.textStyle === 'caption' ? palette.card : palette.accent} onChange={(fill) => update({ fill })} />
+          <OptionalColor
+            label="Text colour"
+            value={element.color}
+            automatic={
+              element.textStyle === 'tag'
+                ? palette.onAccent
+                : element.textStyle === 'number' || element.kind === 'stat'
+                  ? palette.accent
+                  : element.textStyle === 'note' || element.textStyle === 'kicker' || element.textStyle === 'section'
+                    ? palette.pen
+                    : element.textStyle === 'footnote'
+                      ? palette.muted
+                      : palette.ink
+            }
+            onChange={(color) => update({ color })}
+          />
+          {element.kind === 'stat' || ['tag', 'label', 'caption', 'highlight', 'underline', 'callout'].includes(element.textStyle) ? (
+            <OptionalColor
+              label={element.textStyle === 'label' ? 'Rule colour' : element.textStyle === 'highlight' ? 'Highlighter colour' : element.textStyle === 'underline' ? 'Pen colour' : element.textStyle === 'callout' ? 'Circle colour' : 'Box colour'}
+              value={element.fill}
+              automatic={
+                element.kind === 'stat' || element.textStyle === 'caption'
+                  ? palette.card
+                  : element.textStyle === 'highlight'
+                    ? palette.highlight
+                    : element.textStyle === 'underline' || element.textStyle === 'callout'
+                      ? palette.pen
+                      : palette.accent
+              }
+              onChange={(fill) => update({ fill })}
+            />
           ) : null}
         </>
       ) : null}
@@ -504,12 +571,19 @@ const ElementFields: React.FC<{ project: MotionProject; element: MotionElement; 
               { value: 'ring', label: 'Ring' },
               { value: 'rect', label: 'Rectangle' },
               { value: 'rounded', label: 'Rounded box' },
+              { value: 'pen-circle', label: 'Hand-drawn circle (red pen)' },
             ]}
             onChange={(value) => update({ shape: value as MotionElement['shape'] })}
           />
-          <OptionalColor label="Colour" value={element.fill} automatic={palette.accent} onChange={(fill) => update({ fill })} />
-          <SliderField label="Soft edge" value={element.softness} min={0} max={120} suffix="px" onChange={(softness) => update({ softness })} />
-          {element.shape === 'ring' ? <NumberField label="Ring thickness" value={element.strokeWidth} min={1} onChange={(strokeWidth) => update({ strokeWidth: Math.max(1, finite(strokeWidth, 6)) })} /> : null}
+          {element.shape === 'pen-circle' ? (
+            <OptionalColor label="Pen colour" value={element.strokeColor} automatic={palette.pen} onChange={(strokeColor) => update({ strokeColor })} />
+          ) : (
+            <>
+              <OptionalColor label="Colour" value={element.fill} automatic={palette.accent} onChange={(fill) => update({ fill })} />
+              <SliderField label="Soft edge" value={element.softness} min={0} max={120} suffix="px" onChange={(softness) => update({ softness })} />
+            </>
+          )}
+          {element.shape === 'ring' || element.shape === 'pen-circle' ? <NumberField label="Ring thickness" value={element.strokeWidth} min={1} onChange={(strokeWidth) => update({ strokeWidth: Math.max(1, finite(strokeWidth, 6)) })} /> : null}
         </>
       ) : null}
 
@@ -546,15 +620,22 @@ const ElementFields: React.FC<{ project: MotionProject; element: MotionElement; 
           )}
           <AnchorEditor label="To" anchor={element.to} elements={elements} selfId={element.id} onChange={(to) => update({ to })} />
           {element.kind !== 'flow' ? (
-            <SegmentedControl
+            <SelectField
               label="Line"
               value={element.arrowStyle}
               options={[
-                { value: 'bold', label: 'Bold' },
+                { value: 'editorial', label: 'Editorial (dot, thin curve, small head)' },
+                { value: 'pen', label: 'Red pen (tapered, hooked head)' },
+                { value: 'route', label: 'Route (dashes and a moving token)' },
+                { value: 'brace', label: 'Brace (groups things)' },
                 { value: 'thin', label: 'Thin' },
                 { value: 'dashed', label: 'Dashed' },
+                { value: 'bold', label: 'Bold' },
               ]}
-              onChange={(arrowStyle) => update({ arrowStyle, strokeWidth: arrowStyle === 'bold' ? Math.max(element.strokeWidth, 14) : Math.min(element.strokeWidth, 5) })}
+              onChange={(value) => {
+                const arrowStyle = value as MotionElement['arrowStyle'];
+                update({ arrowStyle, strokeWidth: arrowStyle === 'bold' ? Math.max(element.strokeWidth, 14) : arrowStyle === 'brace' ? 5 : Math.min(element.strokeWidth, 5) });
+              }}
             />
           ) : null}
           <SliderField label="Thickness" value={element.strokeWidth} min={1} max={60} step={0.5} suffix="px" onChange={(strokeWidth) => update({ strokeWidth })} />
@@ -570,7 +651,12 @@ const ElementFields: React.FC<{ project: MotionProject; element: MotionElement; 
               <ToggleRow label="Dot at end" checked={element.dotEnd} onChange={(dotEnd) => update({ dotEnd })} />
             </div>
           ) : null}
-          <OptionalColor label="Colour" value={element.strokeColor} automatic={element.arrowStyle === 'bold' || element.kind === 'flow' ? palette.accent : palette.ink} onChange={(strokeColor) => update({ strokeColor })} />
+          <OptionalColor
+            label="Colour"
+            value={element.strokeColor}
+            automatic={element.arrowStyle === 'pen' || element.arrowStyle === 'brace' ? palette.pen : element.arrowStyle === 'bold' && element.kind !== 'flow' ? palette.accent : palette.ink}
+            onChange={(strokeColor) => update({ strokeColor })}
+          />
         </>
       ) : null}
 
@@ -739,13 +825,25 @@ export const MotionScenePanel: React.FC<{ project: MotionProject }> = ({ project
       <SubHeading>Colours</SubHeading>
       <div className="grid grid-cols-2 gap-x-3">
         <ColorField label="Accent" value={content.palette.accent} onChange={(accent) => isHex(accent) && setPalette({ accent })} />
+        <ColorField label="Red pen" value={content.palette.pen} onChange={(pen) => isHex(pen) && setPalette({ pen })} />
+        <ColorField label="Highlighter" value={content.palette.highlight} onChange={(highlight) => isHex(highlight) && setPalette({ highlight })} />
         <ColorField label="Ink" value={content.palette.ink} onChange={(ink) => isHex(ink) && setPalette({ ink })} />
         <ColorField label="Muted text" value={content.palette.muted} onChange={(muted) => isHex(muted) && setPalette({ muted })} />
         <ColorField label="Cards" value={content.palette.card} onChange={(card) => isHex(card) && setPalette({ card })} />
         <ColorField label="Text on accent" value={content.palette.onAccent} onChange={(onAccent) => isHex(onAccent) && setPalette({ onAccent })} />
       </div>
-      <button type="button" className="mb-3 text-[11px] text-[var(--studio-accent)] underline decoration-dotted" onClick={() => set({ palette: defaultMotionPalette() })}>
-        Back to the documentary palette
+      <button
+        type="button"
+        className="mb-3 text-[11px] text-[var(--studio-accent)] underline decoration-dotted"
+        onClick={() =>
+          updateMotion((current) => ({
+            ...current,
+            background: { ...DEFAULT_BACKGROUND },
+            content: { ...current.content, palette: defaultMotionPalette(), echo: { ...current.content.echo, enabled: false } },
+          }))
+        }
+      >
+        Use the Marginal Notes look (colours, ruled page, no echo)
       </button>
 
       <SubHeading>Echo behind the scene</SubHeading>

@@ -26,6 +26,10 @@ export interface ElementState {
   typed: number;
   /** Progress of a count-up, 0 to 1. */
   count: number;
+  /** Progress of the pen marks that follow an entrance (underlines, highlighter swipes, double rules), 0 to 1. */
+  mark: number;
+  /** Seconds since the element started to enter. */
+  since: number;
 }
 
 /**
@@ -33,7 +37,7 @@ export interface ElementState {
  * all from the time in seconds so the preview and the render agree.
  */
 export function elementStateAt(element: MotionElement, t: number, clipSeconds: number): ElementState {
-  const state: ElementState = { hidden: false, opacity: 1, dx: 0, dy: 0, scale: 1, rotate: 0, blur: 0, wipe: 1, draw: 1, typed: 1, count: 1 };
+  const state: ElementState = { hidden: false, opacity: 1, dx: 0, dy: 0, scale: 1, rotate: 0, blur: 0, wipe: 1, draw: 1, typed: 1, count: 1, mark: 1, since: 0 };
   if (!element.enabled || t < element.enterAt) return { ...state, hidden: true, opacity: 0 };
   const ease = easingFn(element.easing);
   const raw = element.enterDuration <= 0 ? 1 : clamp01((t - element.enterAt) / element.enterDuration);
@@ -86,6 +90,10 @@ export function elementStateAt(element: MotionElement, t: number, clipSeconds: n
       break;
   }
   state.count = element.countUp ? p : 1;
+  state.since = t - element.enterAt;
+  // Marks are drawn once the words are mostly there, like a pen after the type.
+  const markRaw = clamp01((t - element.enterAt - element.enterDuration * 0.55) / 0.55);
+  state.mark = 1 - (1 - markRaw) ** 3;
 
   // While on screen.
   const since = t - element.enterAt;
@@ -282,6 +290,8 @@ export interface ArrowGeometry {
   head: string;
   start: Point;
   end: Point;
+  /** The curve's control point, for following the path (tokens, pen strokes). */
+  control: Point;
 }
 
 /** A gently curved arrow between two anchors, with its head along the final direction. */
@@ -307,7 +317,7 @@ export function arrowGeometry(element: MotionElement, elements: MotionElement[])
     const right = { x: endRaw.x - headSize * Math.cos(tail + spread), y: endRaw.y - headSize * Math.sin(tail + spread) };
     head = `M${f(endRaw.x)},${f(endRaw.y)} L${f(left.x)},${f(left.y)} L${f(right.x)},${f(right.y)} Z`;
   }
-  return { path, head, start, end: endRaw };
+  return { path, head, start, end: endRaw, control };
 }
 
 const f = (value: number) => value.toFixed(1);

@@ -457,6 +457,8 @@ export const backgroundSettingsSchema = z.object({
   movingTextureOpacity: z.number().min(0).max(100).default(30),
   movingTextureSpeed: z.number().min(0).max(100).default(30),
   glow: z.number().min(0).max(100).optional(),
+  ruled: z.number().min(0).max(100).optional(),
+  margin: z.boolean().optional(),
 });
 
 export const timelineEntrySchema = z.object({
@@ -881,7 +883,9 @@ export const motionElementSchema = z.object({
   text: z.string().default(''),
   subtext: z.string().default(''),
   note: z.string().default(''),
-  textStyle: z.enum(['plain', 'heading', 'tag', 'label', 'caption', 'number']).default('plain'),
+  textStyle: z
+    .enum(['plain', 'heading', 'tag', 'label', 'caption', 'number', 'highlight', 'underline', 'smallcaps', 'note', 'callout', 'ledger', 'kicker', 'section', 'footnote'])
+    .default('plain'),
   font: z.enum(['sans', 'serif', 'condensed']).default('sans'),
   fontSize: z.number().min(4).max(600).default(motionBase.fontSize),
   fontWeight: z.number().int().min(100).max(900).default(motionBase.fontWeight),
@@ -896,14 +900,14 @@ export const motionElementSchema = z.object({
   to: motionAnchorSchema.default(() => ({ ...motionBase.to })),
   sources: z.array(motionAnchorSchema).default([]),
   curve: z.number().min(-1).max(1).default(motionBase.curve),
-  arrowStyle: z.enum(['bold', 'thin', 'dashed']).default('bold'),
+  arrowStyle: z.enum(['bold', 'thin', 'dashed', 'editorial', 'pen', 'route', 'brace']).default(motionBase.arrowStyle),
   strokeWidth: z.number().min(0.5).max(200).default(motionBase.strokeWidth),
   strokeColor: hexColor.nullable().default(null),
   head: z.boolean().default(true),
   waviness: z.number().min(0).max(1).default(motionBase.waviness),
   dotStart: z.boolean().default(false),
   dotEnd: z.boolean().default(false),
-  shape: z.enum(['disc', 'ring', 'rect', 'rounded']).default('disc'),
+  shape: z.enum(['disc', 'ring', 'rect', 'rounded', 'pen-circle']).default('disc'),
   softness: z.number().min(0).max(300).default(0),
 });
 
@@ -931,6 +935,8 @@ export const motionContentSchema = z.object({
       muted: hexColor.default(motionDefaults.palette.muted),
       onAccent: hexColor.default(motionDefaults.palette.onAccent),
       card: hexColor.default(motionDefaults.palette.card),
+      highlight: hexColor.default(motionDefaults.palette.highlight),
+      pen: hexColor.default(motionDefaults.palette.pen),
     })
     .default(() => ({ ...motionDefaults.palette })),
   story: z.string().default(''),

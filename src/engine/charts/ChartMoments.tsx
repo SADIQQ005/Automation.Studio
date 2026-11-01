@@ -1,4 +1,5 @@
 import React from 'react';
+import { SERIF_FONT_STACK } from '../../core/fonts';
 import type { ChartMoment, ChartMomentSide, ThemeColors } from '../../core/types';
 import type { PlotLayout } from '../../core/chart/geometry';
 import {
@@ -112,6 +113,12 @@ export function momentPlotTransform(resolved: ResolvedMoment[], frame: number, f
 
 const LINE_BREAK = /\s*\/\/\s*|\n/;
 
+/** Where an arrow's path begins, for the dot that marks its origin. */
+const arrowStart = (path: string): { x: number; y: number } | null => {
+  const match = /^M\s*(-?[\d.]+)[ ,]\s*(-?[\d.]+)/.exec(path.trim());
+  return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
+};
+
 const Label: React.FC<{
   text: string;
   x: number;
@@ -158,15 +165,17 @@ const Label: React.FC<{
           key={index}
           x={x}
           y={y + index * lineHeight}
-          fontSize={size}
-          fontWeight={700}
+          fontSize={size * 1.08}
+          fontWeight={600}
+          fontStyle="italic"
           textAnchor={anchor}
           fill={color}
           stroke={halo}
           strokeWidth={8}
           strokeLinejoin="round"
           paintOrder="stroke"
-          fontFamily={fontFamily}
+          // Call-outs read as notes written on the chart.
+          fontFamily={SERIF_FONT_STACK}
         >
           {line}
         </text>
@@ -317,6 +326,7 @@ export const ChartMoments: React.FC<{
                 strokeDashoffset={1 - state.draw}
               />
               <path d={arrow.head} fill={color} opacity={state.draw > 0.92 ? 1 : 0} />
+              {arrowStart(arrow.path) ? <circle cx={arrowStart(arrow.path)!.x} cy={arrowStart(arrow.path)!.y} r={6} fill={color} opacity={state.draw > 0 ? 1 : 0} /> : null}
               <Label text={text} x={arrow.labelX} y={arrow.labelY} anchor={arrow.anchor} color={color} halo={colors.background} opacity={state.label} fontFamily={fontFamily} />
             </g>
           );

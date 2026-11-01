@@ -16,14 +16,19 @@ export function motionId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${counter}`;
 }
 
-/** The documentary-explainer palette: burnt orange on warm grey, near-black ink. */
+/**
+ * The Marginal Notes palette: navy ink on paper white, a red pen for marks
+ * and notes, and a yellow highlighter.
+ */
 export function defaultMotionPalette(): MotionPalette {
   return {
-    accent: '#D0764B',
-    ink: '#2A2724',
-    muted: '#6A655E',
+    accent: '#C8402B',
+    ink: '#1E2840',
+    muted: '#5C6478',
     onAccent: '#FFFFFF',
     card: '#FFFFFF',
+    highlight: '#FFDF5E',
+    pen: '#C8402B',
   };
 }
 
@@ -79,8 +84,8 @@ const BASE: Omit<MotionElement, 'id' | 'name' | 'kind'> = {
   to: anchorAt(1360, 540),
   sources: [],
   curve: 0.25,
-  arrowStyle: 'bold',
-  strokeWidth: 18,
+  arrowStyle: 'editorial',
+  strokeWidth: 4,
   strokeColor: null,
   head: true,
   waviness: 0.5,
@@ -93,7 +98,7 @@ const BASE: Omit<MotionElement, 'id' | 'name' | 'kind'> = {
 /** Sensible starting values for each kind, so a new element looks right before it is touched. */
 const KIND_DEFAULTS: Record<MotionElementKind, Partial<MotionElement>> = {
   image: { width: 520, height: 400, enter: 'fade', loop: 'drift', loopAmount: 0.3 },
-  text: { width: 760, height: 80, enter: 'rise', text: 'Your text', textStyle: 'tag', fontSize: 40, fontWeight: 700, uppercase: true, letterSpacing: 2 },
+  text: { width: 760, height: 80, enter: 'rise', text: 'Your text', textStyle: 'highlight', font: 'serif', fontSize: 44, fontWeight: 700 },
   stat: {
     width: 560,
     height: 270,
@@ -102,15 +107,16 @@ const KIND_DEFAULTS: Record<MotionElementKind, Partial<MotionElement>> = {
     subtext: 'Scientists & engineers',
     note: 'Largest workforce in the EU',
     textStyle: 'number',
+    font: 'serif',
     fontSize: 64,
     fontWeight: 700,
     align: 'left',
     countUp: true,
   },
-  arrow: { enter: 'draw', enterDuration: 0.8, width: 0, height: 0, strokeWidth: 20, curve: 0.25 },
+  arrow: { enter: 'draw', enterDuration: 0.8, width: 0, height: 0, arrowStyle: 'editorial', strokeWidth: 4, curve: 0.3 },
   flow: { enter: 'draw', enterDuration: 1.6, width: 0, height: 0, strokeWidth: 22, waviness: 0.55, head: true, curve: 0 },
   line: { enter: 'draw', enterDuration: 0.5, width: 0, height: 0, arrowStyle: 'dashed', strokeWidth: 2, head: false, dotEnd: true, curve: 0 },
-  shape: { width: 380, height: 380, enter: 'zoom', shape: 'disc', softness: 18, opacity: 0.55 },
+  shape: { width: 260, height: 150, enter: 'draw', enterDuration: 0.7, shape: 'pen-circle', strokeWidth: 6, softness: 0, opacity: 1 },
 };
 
 export function newMotionElement(kind: MotionElementKind, overrides: Partial<MotionElement> = {}): MotionElement {
@@ -137,7 +143,8 @@ export function defaultMotionContent(): MotionContent {
     camera: [],
     cameraEasing: 'ease-in-out-cubic',
     drift: 0.04,
-    echo: { enabled: true, opacity: 0.1, blur: 12, scale: 1.3 },
+    // The blurred echo belonged to the old look; it stays available but starts off.
+    echo: { enabled: false, opacity: 0.1, blur: 12, scale: 1.3 },
     palette: defaultMotionPalette(),
     story: '',
     storyEnter: 'fade',

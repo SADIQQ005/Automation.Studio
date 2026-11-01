@@ -67,6 +67,92 @@ const ENTER_WORDS: Record<string, MotionEnter> = {
   cut: 'none',
 };
 
+/** What each text word in a beat sets: the Marginal Notes styles first, the older ones on request. */
+const TEXT_COMMANDS: Record<string, MotionTextStyle> = {
+  tag: 'highlight',
+  highlight: 'highlight',
+  label: 'smallcaps',
+  smallcaps: 'smallcaps',
+  title: 'heading',
+  heading: 'heading',
+  text: 'plain',
+  number: 'ledger',
+  figure: 'ledger',
+  ledger: 'ledger',
+  caption: 'caption',
+  note: 'note',
+  kicker: 'kicker',
+  chapter: 'kicker',
+  section: 'section',
+  source: 'footnote',
+  footnote: 'footnote',
+  callout: 'callout',
+  point: 'callout',
+  underline: 'underline',
+};
+
+const TEXT_SIZES: Record<MotionTextStyle, number> = {
+  plain: 40,
+  heading: 72,
+  tag: 40,
+  label: 30,
+  caption: 32,
+  number: 96,
+  highlight: 40,
+  underline: 44,
+  smallcaps: 34,
+  note: 32,
+  callout: 38,
+  ledger: 110,
+  kicker: 28,
+  section: 76,
+  footnote: 22,
+};
+
+const TEXT_WEIGHTS: Record<MotionTextStyle, number> = {
+  plain: 500,
+  heading: 700,
+  tag: 700,
+  label: 700,
+  caption: 700,
+  number: 700,
+  highlight: 700,
+  underline: 700,
+  smallcaps: 600,
+  note: 500,
+  callout: 600,
+  ledger: 600,
+  kicker: 600,
+  section: 700,
+  footnote: 400,
+};
+
+const TEXT_WIDTHS: Partial<Record<MotionTextStyle, number>> = { caption: 460, heading: 1500, kicker: 1300, note: 210, section: 200, footnote: 900, ledger: 1200 };
+
+const TEXT_ALIGN: Partial<Record<MotionTextStyle, MotionElement['align']>> = {
+  caption: 'left',
+  heading: 'left',
+  kicker: 'left',
+  note: 'left',
+  ledger: 'left',
+  callout: 'left',
+  footnote: 'right',
+};
+
+const TEXT_ENTER: Partial<Record<MotionTextStyle, MotionEnter>> = {
+  label: 'wipe',
+  number: 'fade',
+  ledger: 'fade',
+  note: 'wipe',
+  footnote: 'fade',
+  section: 'fade',
+  kicker: 'fade',
+};
+
+/** Where the page's red margin sits on a 1920-wide frame; titles start just right of it, notes sit in it. */
+const MARGIN_X = 250;
+const TEXT_LEFT = 310;
+
 const LOOP_WORDS: Record<string, MotionLoop> = { float: 'float', pulse: 'pulse', drift: 'drift', 'push in': 'drift', still: 'none' };
 
 const POSITIONS: Record<string, [number, number]> = {
@@ -122,11 +208,21 @@ function quoted(rest: string): string[] {
 /**
  * Reads the beats and builds the scene. One beat per line:
  *
- *   0:00 image factory | center | pop | disc
- *   0:02 tag "Combustion era" | below factory
+ *   0:00 section 3
+ *   0:00 kicker "Chapter three · The cost squeeze"
+ *   0:00 title "Why factories are leaving *Germany*"   (starred words get a red-pen underline)
+ *   0:01 image factory | center | pop
+ *   0:02 tag "Combustion era" | below factory          (serif on a highlighter swipe)
+ *   0:03 note "costs went up first"                    (red italic, in the margin)
  *   0:04 image battery | right
- *   0:05 arrow factory -> battery
- *   0:07 label "High labour costs" | bottom left
+ *   0:05 arrow factory -> battery                     (editorial; add | pen for the red pen)
+ *   0:06 route port -> factory                       (dashed, with a token travelling along)
+ *   0:07 label "High labour costs" "+38% since 2015"  (small caps with a caption)
+ *   0:08 number "€4.2 bn" "left Germany in 2025"      (ledger figure, red note beside)
+ *   0:08 brace coins, factory "all three rose together"
+ *   0:08 circle battery
+ *   0:08 callout "Labour costs rose 38%"
+ *   0:08 source "Destatis, 2025"
  *   0:09 stat "4.2 MILLION" "Scientists & engineers" "Largest in the EU" | icon engineer
  *   0:12 flow railway, factory, wind -> approved
  *   0:14 pins "Underinvestment" "Weak digitalisation" "Bureaucracy"
@@ -151,6 +247,9 @@ export function buildMotionStory(
   const camera: MotionCameraKey[] = [];
   let scene = 0;
   let serial = 0;
+  let callouts = 0;
+  /** Things placed around others (braces, circles), settled once everything has a spot. */
+  const fixups: (() => void)[] = [];
   let lastImage: string | null = null;
   const id = (kind: string) => `${MOTION_STORY_PREFIX}${kind}-${(serial += 1)}`;
 
@@ -232,7 +331,7 @@ export function buildMotionStory(
       else if (curve) flags.add(`curve:${curve[1]}`);
       else if (ENTER_WORDS[key]) enter = ENTER_WORDS[key];
       else if (LOOP_WORDS[key] !== undefined) loop = LOOP_WORDS[key];
-      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head'].includes(key)) flags.add(key);
+      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route'].includes(key)) flags.add(key);
       else problems.push(`${where}: did not understand "${option}".`);
     }
 
@@ -248,7 +347,7 @@ export function buildMotionStory(
     const push = (element: MotionElement, follows: string | null = null) => {
       if (color) {
         if (element.kind === 'text' || element.kind === 'stat') {
-          if (element.textStyle === 'tag' || element.textStyle === 'label' || element.textStyle === 'caption') element.fill = color;
+          if (['tag', 'label', 'caption', 'highlight', 'underline', 'callout'].includes(element.textStyle)) element.fill = color;
           else element.color = color;
         } else element.strokeColor = color;
       }
@@ -287,35 +386,54 @@ export function buildMotionStory(
         break;
       }
       case 'tag':
+      case 'highlight':
       case 'label':
+      case 'smallcaps':
       case 'title':
       case 'heading':
       case 'text':
       case 'number':
-      case 'caption': {
+      case 'figure':
+      case 'ledger':
+      case 'caption':
+      case 'note':
+      case 'kicker':
+      case 'chapter':
+      case 'section':
+      case 'source':
+      case 'footnote':
+      case 'callout':
+      case 'point':
+      case 'underline': {
         const [first = '', second = ''] = quoted(rest);
-        const style: MotionTextStyle =
-          command === 'title' || command === 'heading' ? 'heading' : command === 'text' ? 'plain' : (command as MotionTextStyle);
+        let style = TEXT_COMMANDS[command];
+        // "box" asks for the older boxed looks: a filled tag, or a condensed accent number.
+        if (flags.has('box') && command === 'tag') style = 'tag';
+        if (flags.has('box') && command === 'number') style = 'number';
         const big = flags.has('big');
         const small = flags.has('small');
-        const sizes: Record<MotionTextStyle, number> = { tag: 40, label: 30, heading: 76, plain: 40, number: 96, caption: 32 };
-        const fontSize = Math.round(sizes[style] * (big ? 1.4 : small ? 0.75 : 1));
+        const fontSize = Math.round(TEXT_SIZES[style] * (big ? 1.4 : small ? 0.75 : 1));
+        let text = first;
+        if (style === 'footnote' && !/^source/i.test(text)) text = `Source: ${text}`;
+        if (style === 'section' && /^\d+$/.test(text.trim())) text = `§${text.trim()}`;
+        if (style === 'callout') callouts += 1;
         const element = newMotionElement('text', {
           id: id('text'),
           name: alias ?? first.slice(0, 40),
-          text: first,
+          text,
           subtext: second,
+          note: style === 'callout' ? String(callouts) : '',
           textStyle: style,
           fontSize,
-          fontWeight: style === 'plain' || style === 'caption' ? (style === 'caption' ? 700 : 500) : 700,
+          fontWeight: TEXT_WEIGHTS[style],
           uppercase: style === 'tag' || style === 'label',
           letterSpacing: style === 'tag' || style === 'label' ? 2 : style === 'heading' ? -1 : 0,
-          font: flags.has('serif') || style === 'caption' || style === 'heading' ? 'serif' : flags.has('condensed') || style === 'tag' ? 'condensed' : 'sans',
-          width: sizeWidth ?? (style === 'caption' ? 460 : style === 'heading' ? 1500 : 900),
-          align: style === 'caption' ? 'left' : 'center',
-          countUp: flags.has('count') || (style === 'number' && /\d/.test(first)),
+          font: flags.has('sans') ? 'sans' : flags.has('condensed') || style === 'tag' || style === 'number' ? 'condensed' : 'serif',
+          width: sizeWidth ?? TEXT_WIDTHS[style] ?? 900,
+          align: TEXT_ALIGN[style] ?? 'center',
+          countUp: flags.has('count') || ((style === 'number' || style === 'ledger') && /\d/.test(first)),
         });
-        push(timing(element, style === 'label' ? 'wipe' : style === 'number' ? 'fade' : style === 'heading' ? 'rise' : 'rise'), lastImage);
+        push(timing(element, TEXT_ENTER[style] ?? 'rise'), lastImage);
         break;
       }
       case 'stat':
@@ -341,26 +459,25 @@ export function buildMotionStory(
       case 'pins': {
         const texts = quoted(rest);
         const count = texts.length;
-        const slotWidth = (W * 0.92) / Math.max(1, count);
+        const pageLeft = (MARGIN_X / 1920) * W + 30;
+        const slotWidth = (W - pageLeft - W * 0.03) / Math.max(1, count);
         const longest = Math.max(1, ...texts.map((text) => text.length));
         // Long pins wrap onto two lines rather than shrinking out of sight.
         const pinSize = Math.round(Math.max(28, Math.min(38, (slotWidth - 70) / (longest * 0.66 + 0.84))));
         texts.forEach((text, index) => {
           const tagY = placement.kind === 'at' ? placement.y : H * 0.17;
-          const lineX = count === 1 && placement.kind === 'at' ? placement.x - 200 : W * 0.04 + slotWidth * index + 18;
-          const tagWidth = Math.min(slotWidth - 50, text.length * pinSize * 0.66 + pinSize * 0.84);
+          const lineX = count === 1 && placement.kind === 'at' ? placement.x - 200 : pageLeft + slotWidth * index + 18;
+          const tagWidth = Math.min(slotWidth - 50, text.length * pinSize * 0.56 + pinSize * 0.84);
           const x = Math.round(lineX + 22 + tagWidth / 2);
           const start = at + index * 0.45;
           const tag = newMotionElement('text', {
             id: id('pin'),
             name: alias && count === 1 ? alias : text.slice(0, 40),
             text,
-            textStyle: 'tag',
-            font: 'condensed',
+            textStyle: 'highlight',
+            font: 'serif',
             fontSize: pinSize,
             fontWeight: 700,
-            uppercase: true,
-            letterSpacing: 2,
             width: Math.round(slotWidth - 40),
             x,
             y: Math.round(tagY),
@@ -387,7 +504,7 @@ export function buildMotionStory(
             shape: 'disc',
             softness: 0,
             opacity: 1,
-            fill: '#1E1C1A',
+            fill: '#1E2840',
             width: 22,
             height: 22,
             x: lineX,
@@ -406,6 +523,7 @@ export function buildMotionStory(
         break;
       }
       case 'arrow':
+      case 'route':
       case 'line':
       case 'connect': {
         const ends = rest.split(/\s*(?:->|→|=>)\s*|\s+to\s+/i);
@@ -418,14 +536,27 @@ export function buildMotionStory(
         if (!from || !to) return;
         const curveFlag = [...flags].find((flag) => flag.startsWith('curve:'));
         const isLine = command === 'line';
+        // Editorial (dot, thin curve, small head) unless the beat asks for another stroke.
+        const arrowStyle =
+          command === 'route' || flags.has('route')
+            ? 'route'
+            : flags.has('pen')
+              ? 'pen'
+              : flags.has('dashed')
+                ? 'dashed'
+                : flags.has('bold')
+                  ? 'bold'
+                  : flags.has('thin') || isLine
+                    ? 'thin'
+                    : 'editorial';
         const element = newMotionElement(isLine ? 'line' : 'arrow', {
           id: id(isLine ? 'line' : 'arrow'),
           name: alias ?? `${ends[0].trim()} to ${ends[1].trim()}`,
           from,
           to,
-          arrowStyle: flags.has('dashed') ? 'dashed' : flags.has('thin') || isLine ? 'thin' : 'bold',
-          strokeWidth: flags.has('thin') || isLine ? 4 : flags.has('dashed') ? 4 : 20,
-          curve: flags.has('straight') ? 0 : curveFlag ? Number(curveFlag.slice(6)) : isLine ? 0 : 0.25,
+          arrowStyle,
+          strokeWidth: arrowStyle === 'bold' ? 20 : 4,
+          curve: flags.has('straight') ? 0 : curveFlag ? Number(curveFlag.slice(6)) : isLine ? 0 : 0.3,
           head: !isLine && !flags.has('no head'),
           dotStart: isLine && flags.has('dots'),
           dotEnd: isLine && flags.has('dots'),
@@ -456,6 +587,91 @@ export function buildMotionStory(
         });
         push(timing(element, 'draw'));
         drafts[drafts.length - 1].placement = { kind: 'at', x: 0, y: 0 };
+        break;
+      }
+      case 'brace':
+      case 'group': {
+        // brace railway, factory, wind "all three rose together"
+        const [names = '', note = ''] = (() => {
+          const quote = /"([^"]*)"|“([^”]*)”/.exec(rest);
+          return quote ? [rest.slice(0, quote.index).trim(), quote[1] ?? quote[2] ?? ''] : [rest, ''];
+        })();
+        const targets = names
+          .split(/\s*,\s*|\s+and\s+/)
+          .filter(Boolean)
+          .map((name) => {
+            const target = byName(name);
+            if (!target) problems.push(`${where}: nothing called "${name}" to group.`);
+            return target;
+          })
+          .filter((target): target is Draft => target !== null);
+        if (targets.length === 0) return;
+        const brace = newMotionElement('line', {
+          id: id('brace'),
+          name: alias ?? 'brace',
+          arrowStyle: 'brace',
+          strokeWidth: 5,
+          head: false,
+          curve: 0.3,
+          from: anchorAt(0, 0),
+          to: anchorAt(0, 0),
+        });
+        push(timing(brace, 'draw'));
+        drafts[drafts.length - 1].placement = { kind: 'at', x: 0, y: 0 };
+        let label: MotionElement | null = null;
+        if (note) {
+          label = newMotionElement('text', {
+            id: id('text'),
+            name: note.slice(0, 40),
+            text: note,
+            textStyle: 'note',
+            font: 'serif',
+            fontSize: 32,
+            fontWeight: 500,
+            width: 900,
+            align: 'center',
+            enter: 'fade',
+            enterAt: at + 0.5,
+            enterDuration: 0.5,
+            exitAt: until,
+          });
+          drafts.push({ element: label, placement: { kind: 'at', x: 0, y: 0 }, scene, follows: null, sized: true });
+        }
+        fixups.push(() => {
+          // Include the words placed under each item, so the brace sits below its labels.
+          const ids = new Set(targets.map((target) => target.element.id));
+          const under = drafts.filter((draft) => draft.element.kind === 'text' && draft.follows !== null && ids.has(draft.follows) && draft.element.enterAt <= at && draft.element.id !== label?.id);
+          const boxes = [...targets, ...under].map((target) => elementBox(target.element));
+          const x0 = Math.min(...boxes.map((box) => box.x0));
+          const x1 = Math.max(...boxes.map((box) => box.x1));
+          const y = Math.max(...boxes.map((box) => box.y1)) + 24;
+          brace.from = anchorAt(Math.round(x0), Math.round(y));
+          brace.to = anchorAt(Math.round(x1), Math.round(y));
+          if (label) {
+            label.x = Math.round((x0 + x1) / 2);
+            label.y = Math.round(y + 82);
+          }
+        });
+        break;
+      }
+      case 'circle':
+      case 'ring': {
+        const target = byName(rest);
+        if (!target) {
+          problems.push(`${where}: nothing called "${rest}" to circle.`);
+          return;
+        }
+        const ring = newMotionElement('shape', { id: id('circle'), name: alias ?? `circle ${rest.trim()}`, shape: 'pen-circle', strokeWidth: 6 });
+        push(timing(ring, 'draw'));
+        drafts[drafts.length - 1].placement = { kind: 'at', x: 0, y: 0 };
+        drafts[drafts.length - 1].sized = true;
+        fixups.push(() => {
+          const box = elementBox(target.element);
+          ring.x = Math.round((box.x0 + box.x1) / 2);
+          ring.y = Math.round((box.y0 + box.y1) / 2);
+          ring.width = Math.round((box.x1 - box.x0) * 1.1 + 30);
+          ring.height = Math.round((box.y1 - box.y0) * 1.0 + 24);
+        });
         break;
       }
       case 'disc':
@@ -502,11 +718,12 @@ export function buildMotionStory(
         break;
       }
       default:
-        problems.push(`${where}: "${command}" is not something the story knows. Try image, tag, label, title, text, number, caption, stat, pins, arrow, line, flow, focus, wide, hide or clear.`);
+        problems.push(`${where}: "${command}" is not something the story knows. Try image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear.`);
     }
   });
 
   layout(drafts, W, H);
+  for (const fixup of fixups) fixup();
 
   // Focus keys: frame the element they point at.
   const resolvedCamera = camera.map((key) => {
@@ -535,14 +752,17 @@ function layout(drafts: Draft[], W: number, H: number) {
     // Pictures without a spot share the width in a row.
     const autoImages = group.filter((draft) => draft.element.kind === 'image' && draft.placement.kind === 'auto');
     const count = autoImages.length;
+    // The page right of the red margin.
+    const pageLeft = (MARGIN_X / 1920) * W;
+    const pageWidth = W - pageLeft;
     autoImages.forEach((draft, index) => {
       const element = draft.element;
       if (!draft.sized && count > 1) {
-        const width = Math.min(element.width, (W * 0.84) / count - 40);
+        const width = Math.min(element.width, (pageWidth * 0.86) / count - 40);
         element.height = Math.round(element.height * (width / element.width));
         element.width = Math.round(width);
       }
-      element.x = Math.round((W / (count + 1)) * (index + 1));
+      element.x = Math.round(pageLeft + (pageWidth / (count + 1)) * (index + 1));
       element.y = Math.round(H * 0.46);
     });
 
@@ -555,13 +775,13 @@ function layout(drafts: Draft[], W: number, H: number) {
       const row = Math.floor(index / columns);
       const element = draft.element;
       if (!draft.sized) {
-        element.width = Math.min(element.width, (W * 0.9) / columns - 30);
+        element.width = Math.min(element.width, (pageWidth * 0.9) / columns - 30);
         element.height = Math.round(element.width * 0.48);
       }
       const gap = 30;
       const totalW = columns * element.width + (columns - 1) * gap;
       const totalH = rows * element.height + (rows - 1) * gap;
-      element.x = Math.round((W - totalW) / 2 + element.width / 2 + column * (element.width + gap));
+      element.x = Math.round(pageLeft + (pageWidth - totalW) / 2 + element.width / 2 + column * (element.width + gap));
       element.y = Math.round((H - totalH) / 2 + element.height / 2 + row * (element.height + gap));
     });
 
@@ -583,14 +803,52 @@ function layout(drafts: Draft[], W: number, H: number) {
       if (element.kind === 'image' || element.kind === 'stat') continue;
       if (element.kind === 'text') {
         const anchor = draft.follows ? drafts.find((entry) => entry.element.id === draft.follows)?.element : null;
-        if (element.textStyle === 'heading') {
-          element.x = W / 2;
-          element.y = Math.round(H * 0.14);
-        } else if (anchor && (element.textStyle === 'tag' || element.textStyle === 'label' || element.textStyle === 'caption' || element.textStyle === 'number')) {
-          placeBeside(element, anchor, 'below');
-        } else {
-          element.x = W / 2;
-          element.y = element.textStyle === 'plain' ? H / 2 : Math.round(H * 0.82);
+        const sx = W / 1920;
+        const leftAt = (width: number) => Math.round(TEXT_LEFT * sx + width / 2);
+        switch (element.textStyle) {
+          case 'heading':
+            element.x = element.align === 'left' ? leftAt(element.width) : W / 2;
+            element.y = Math.round(H * 0.16);
+            break;
+          case 'kicker':
+            element.x = leftAt(element.width);
+            element.y = Math.round(H * 0.095);
+            break;
+          case 'section':
+            element.x = Math.round((MARGIN_X / 2) * sx);
+            element.y = Math.round(H * 0.13);
+            break;
+          case 'note': {
+            // In the margin, level with the picture it talks about.
+            element.x = Math.round(36 * sx + element.width / 2);
+            element.y = anchor ? Math.round(anchor.y) : Math.round(H * 0.5);
+            break;
+          }
+          case 'footnote':
+            element.x = Math.round(W - 60 * sx - element.width / 2);
+            element.y = Math.round(H - 46 * (H / 1080));
+            break;
+          case 'plain':
+            element.x = W / 2;
+            element.y = H / 2;
+            break;
+          case 'ledger':
+            element.x = leftAt(element.width);
+            element.y = Math.round(H * 0.8);
+            break;
+          case 'callout': {
+            // Numbered points stack down the page in the order they are made.
+            const index = Math.max(0, Number(element.note) - 1);
+            element.x = leftAt(element.width);
+            element.y = Math.round(H * 0.34 + index * element.fontSize * 2.1);
+            break;
+          }
+          default:
+            if (anchor) placeBeside(element, anchor, 'below');
+            else {
+              element.x = Math.round(((MARGIN_X * sx) + W) / 2);
+              element.y = Math.round(H * 0.82);
+            }
         }
       }
     }

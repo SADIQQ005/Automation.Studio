@@ -10,7 +10,42 @@ import {
   type TextureBlend,
 } from './textures';
 
-export type BackgroundLayerPart = 'texture' | 'particles' | 'vignette' | 'moving';
+/**
+ * paper: the ruled lines of the Marginal Notes page; margin: its red margin
+ * line, for scenes laid out to keep clear of it (charts leave it out).
+ */
+export type BackgroundLayerPart = 'texture' | 'particles' | 'vignette' | 'moving' | 'paper' | 'margin';
+
+/** Where the red margin sits on a 1920-wide frame, so layouts can keep clear of it. */
+export const PAPER_MARGIN_X = 250;
+
+/** Faint notebook rules and a red margin line, scaled to the frame. */
+export const PaperLayer: React.FC<{ settings: BackgroundSettings; width: number; height: number; tone: 'light' | 'dark'; withMargin: boolean }> = ({
+  settings,
+  width,
+  height,
+  tone,
+  withMargin,
+}) => {
+  const ruled = Math.max(0, Math.min(100, settings.ruled ?? 0)) / 100;
+  const margin = withMargin && (settings.margin ?? false);
+  if (ruled <= 0 && !margin) return null;
+  const scale = height / 1080;
+  const gap = 60 * scale;
+  const first = 90 * scale;
+  const rows = Math.max(0, Math.floor((height - first) / gap) + 1);
+  const ruleColor = tone === 'dark' ? '255,255,255' : '91,125,177';
+  return (
+    <svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }}>
+      {ruled > 0
+        ? Array.from({ length: rows }, (_, index) => (
+            <rect key={index} x={0} y={first + index * gap} width={width} height={1.5 * scale} fill={`rgba(${ruleColor},${(ruled).toFixed(3)})`} />
+          ))
+        : null}
+      {margin ? <rect x={PAPER_MARGIN_X * (width / 1920)} y={0} width={3 * scale} height={height} fill="#E0563B" opacity={tone === 'dark' ? 0.55 : 0.8} /> : null}
+    </svg>
+  );
+};
 
 export { BACKGROUND_TEXTURE_OPTIONS };
 export type { BackgroundTextureOption } from './textures';
@@ -224,8 +259,10 @@ export const BackgroundLayer: React.FC<{
   const showMoving = parts.includes('moving') && settings.movingTextureOpacity > 0;
   const glow = Math.max(0, Math.min(100, settings.glow ?? 0)) / 100;
   const showGlow = parts.includes('texture') && glow > 0;
+  const withMargin = parts.includes('margin');
+  const showPaper = parts.includes('paper') && ((settings.ruled ?? 0) > 0 || (withMargin && settings.margin === true));
 
-  if (!showTexture && !showParticles && !showVignette && !showMoving && !showGlow) return null;
+  if (!showTexture && !showParticles && !showVignette && !showMoving && !showGlow && !showPaper) return null;
 
   const intensity = curve(settings.texture / 100);
   const imageTexture = imageTextureFor(settings.textureStyle ?? 'film');
@@ -264,6 +301,7 @@ export const BackgroundLayer: React.FC<{
           }}
         />
       ) : null}
+      {showPaper ? <PaperLayer settings={settings} width={width} height={height} tone={tone} withMargin={withMargin} /> : null}
       {showMoving ? (
         <MovingField
           spec={movingSpec}

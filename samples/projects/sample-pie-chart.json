@@ -11,29 +11,29 @@
       "durationInFrames": 150
     },
     "theme": {
-      "id": "documentary-warm",
-      "name": "Warm Documentary",
-      "description": "Default studio theme. Warm off-white paper with restrained orange.",
+      "id": "marginal-notes",
+      "name": "Marginal Notes",
+      "description": "Default studio theme. Navy ink on paper white, serif titles, a red pen for call-outs and a yellow highlighter.",
       "colors": {
-        "background": "#F7F5F0",
-        "surface": "#FCFBF8",
-        "ink": "#202020",
-        "inkMuted": "#6B6862",
-        "accent": "#D97736",
-        "border": "#E4DFD5",
-        "grid": "#DEDAD0",
-        "highlight": "#F2C9A6",
+        "background": "#FCFBF8",
+        "surface": "#FFFFFF",
+        "ink": "#1E2840",
+        "inkMuted": "#5C6478",
+        "accent": "#C8402B",
+        "border": "#E3E1DA",
+        "grid": "#E4E2DB",
+        "highlight": "#FFDF5E",
         "series": [
-          "#202020",
-          "#D97736",
-          "#6B6862",
-          "#4E7C7B",
-          "#A63D2F"
+          "#1E2840",
+          "#5B7DB1",
+          "#E0A526",
+          "#3F8C84",
+          "#8A5A7A"
         ]
       },
       "typography": {
-        "display": "Inter Variable, Inter, system-ui, sans-serif",
-        "body": "Inter Variable, Inter, system-ui, sans-serif",
+        "display": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif",
+        "body": "\"Inter Variable\", \"Inter\", system-ui, -apple-system, sans-serif",
         "mono": "ui-monospace, SFMono-Regular, monospace"
       }
     },
@@ -101,7 +101,7 @@
       }
     },
     "background": {
-      "color": "#F4F3F0",
+      "color": "#FCFBF8",
       "texture": 4,
       "textureStyle": "film",
       "particles": 0,
@@ -110,7 +110,9 @@
       "glow": 40,
       "movingTextureStyle": "dotted-motion",
       "movingTextureOpacity": 30,
-      "movingTextureSpeed": 30
+      "movingTextureSpeed": 30,
+      "ruled": 11,
+      "margin": true
     }
   }
 }

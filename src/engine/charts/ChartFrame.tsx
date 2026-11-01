@@ -36,7 +36,7 @@ export const ChartFrame: React.FC<{
         settings={background}
         width={canvas.width}
         height={canvas.height}
-        parts={showMoving ? ['moving', 'texture', 'particles'] : ['texture', 'particles']}
+        parts={showMoving ? ['paper', 'moving', 'texture', 'particles'] : ['paper', 'texture', 'particles']}
         tone={tone}
       />
       <svg
@@ -103,7 +103,8 @@ export const ChartFrame: React.FC<{
             </text>
           ) : null}
           {content.showSource && content.sourceText.trim().length > 0 ? (
-            <text x={layout.left} y={layout.height - 44} fontSize={22} fill={colors.inkMuted}>
+            // Set as a footnote, in the title's typeface.
+            <text x={layout.left} y={layout.height - 44} fontSize={23} fill={colors.inkMuted} fontFamily={theme.typography.display}>
               {`Source: ${content.sourceText}`}
             </text>
           ) : null}

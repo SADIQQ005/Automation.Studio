@@ -19,6 +19,14 @@ export interface ChartPalette {
  */
 export const CHART_PALETTES: ChartPalette[] = [
   {
+    id: 'marginal',
+    name: 'Marginal Notes',
+    description: 'Navy ink, slate blue, ochre and teal on paper white, with the red pen kept for call-outs. The channel look.',
+    colors: ['#1E2840', '#5B7DB1', '#E0A526', '#3F8C84', '#8A5A7A', '#9AA046', '#B98B5E', '#8A8F99'],
+    accent: '#C8402B',
+    background: '#FCFBF8',
+  },
+  {
     id: 'newsroom',
     name: 'Newsroom',
     description: 'Deep blue, sky, teal and gold on warm white, with a red accent for call-outs. The classic economics-chart look.',
@@ -76,7 +84,7 @@ export const CHART_PALETTES: ChartPalette[] = [
   },
 ];
 
-export const DEFAULT_CHART_PALETTE_ID = 'newsroom';
+export const DEFAULT_CHART_PALETTE_ID = 'marginal';
 
 export function chartPaletteById(id: string): ChartPalette | undefined {
   return CHART_PALETTES.find((palette) => palette.id === id);

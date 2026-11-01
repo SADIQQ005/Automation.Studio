@@ -858,6 +858,15 @@ export const RightPanel: React.FC = () => {
           onChange={(value) => updateBackground({ glow: value })}
           hint="A soft light in the middle, like a lit studio wall"
         />
+        <SliderField
+          label="Ruled lines"
+          value={project.background.ruled ?? 0}
+          min={0}
+          max={40}
+          onChange={(value) => updateBackground({ ruled: value })}
+          hint="Faint notebook lines across the page"
+        />
+        <ToggleRow label="Red margin line (Motion Graphics)" checked={project.background.margin ?? false} onChange={(margin) => updateBackground({ margin })} />
         <button
           type="button"
           onClick={() => updateBackground({ ...DEFAULT_BACKGROUND })}

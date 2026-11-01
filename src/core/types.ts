@@ -501,10 +501,14 @@ export interface BackgroundSettings {
   movingTextureSpeed: number;
   /** A soft light in the middle of the frame, 0 to 100, like a lit studio wall. */
   glow?: number;
+  /** Faint ruled lines across the page, like a notebook, 0 (none) to 100. */
+  ruled?: number;
+  /** A red margin line down the left of the page. */
+  margin?: boolean;
 }
 
-/** The studio background every section starts with: clean off-white with the faintest warmth, barely any grain or edge shading. */
-export const STUDIO_BACKGROUND_COLOR = '#F4F3F0';
+/** The studio background every section starts with: the Marginal Notes page — warm paper white, faint ruled lines and a red margin. */
+export const STUDIO_BACKGROUND_COLOR = '#FCFBF8';
 
 export const DEFAULT_BACKGROUND: BackgroundSettings = {
   color: STUDIO_BACKGROUND_COLOR,
@@ -514,6 +518,8 @@ export const DEFAULT_BACKGROUND: BackgroundSettings = {
   particleSpeed: 35,
   vignette: 5,
   glow: 40,
+  ruled: 11,
+  margin: true,
   movingTextureStyle: 'dotted-motion',
   movingTextureOpacity: 30,
   movingTextureSpeed: 30,
@@ -1071,7 +1077,29 @@ export type MotionElementKind = 'image' | 'text' | 'stat' | 'arrow' | 'flow' | '
  * with a rule under it, a white caption box with a title and body, or a big
  * accent-coloured number.
  */
-export type MotionTextStyle = 'plain' | 'heading' | 'tag' | 'label' | 'caption' | 'number';
+/**
+ * How a piece of text is set. The first six are the original styles; the rest
+ * are the Marginal Notes styles: a highlighter swipe, a red-pen underline,
+ * small caps with a caption, a red italic margin note, a numbered callout, a
+ * ledger figure with a double rule, a red chapter kicker, a section mark (§3)
+ * and a footnote.
+ */
+export type MotionTextStyle =
+  | 'plain'
+  | 'heading'
+  | 'tag'
+  | 'label'
+  | 'caption'
+  | 'number'
+  | 'highlight'
+  | 'underline'
+  | 'smallcaps'
+  | 'note'
+  | 'callout'
+  | 'ledger'
+  | 'kicker'
+  | 'section'
+  | 'footnote';
 
 export type MotionFont = 'sans' | 'serif' | 'condensed';
 
@@ -1096,9 +1124,16 @@ export type MotionLoop = 'none' | 'float' | 'pulse' | 'drift';
 
 export type MotionAnchorSide = 'auto' | 'center' | 'top' | 'bottom' | 'left' | 'right';
 
-export type MotionArrowStyle = 'bold' | 'thin' | 'dashed';
+/**
+ * bold/thin/dashed are the original strokes. editorial: a dot at the start, a
+ * thin curve and a small solid head. pen: a tapered red-pen stroke with an
+ * open hooked head. route: a dashed path with a token travelling along it.
+ * brace: a curly bracket from one end to the other, for grouping.
+ */
+export type MotionArrowStyle = 'bold' | 'thin' | 'dashed' | 'editorial' | 'pen' | 'route' | 'brace';
 
-export type MotionShape = 'disc' | 'ring' | 'rect' | 'rounded';
+/** pen-circle is a hand-drawn ring that draws itself around something. */
+export type MotionShape = 'disc' | 'ring' | 'rect' | 'rounded' | 'pen-circle';
 
 /** One end of an arrow, flow or line: an element's edge, or a fixed point in the frame. */
 export interface MotionAnchor {
@@ -1207,6 +1242,10 @@ export interface MotionPalette {
   onAccent: string;
   /** Fill of caption boxes and stat cards. */
   card: string;
+  /** Highlighter swipes, and the bright fill in built-in icons. */
+  highlight: string;
+  /** Red-pen marks: underlines, margin notes, pen arrows, circles, section marks. */
+  pen: string;
 }
 
 export interface MotionEcho {

@@ -1,11 +1,32 @@
 import type { ThemeSettings } from './types';
-import { SANS_FONT_STACK } from './fonts';
+import { SANS_FONT_STACK, SERIF_FONT_STACK } from './fonts';
 
 export const THEMES: ThemeSettings[] = [
   {
+    id: 'marginal-notes',
+    name: 'Marginal Notes',
+    description: 'Default studio theme. Navy ink on paper white, serif titles, a red pen for call-outs and a yellow highlighter.',
+    colors: {
+      background: '#FCFBF8',
+      surface: '#FFFFFF',
+      ink: '#1E2840',
+      inkMuted: '#5C6478',
+      accent: '#C8402B',
+      border: '#E3E1DA',
+      grid: '#E4E2DB',
+      highlight: '#FFDF5E',
+      series: ['#1E2840', '#5B7DB1', '#E0A526', '#3F8C84', '#8A5A7A'],
+    },
+    typography: {
+      display: SERIF_FONT_STACK,
+      body: SANS_FONT_STACK,
+      mono: 'ui-monospace, SFMono-Regular, monospace',
+    },
+  },
+  {
     id: 'documentary-warm',
     name: 'Warm Documentary',
-    description: 'Default studio theme. Warm off-white paper with restrained orange.',
+    description: 'Warm off-white paper with restrained orange.',
     colors: {
       background: '#F7F5F0',
       surface: '#FCFBF8',

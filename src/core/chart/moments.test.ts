@@ -71,7 +71,7 @@ describe('chart look', () => {
     const project = result.project as ChartProject;
     expect(project.content.look).toEqual(defaultChartLook());
     expect(project.content.moments).toEqual([]);
-    expect((SAMPLE_BAR_PROJECT as ChartProject).content.look?.paletteId).toBe('newsroom');
+    expect((SAMPLE_BAR_PROJECT as ChartProject).content.look?.paletteId).toBe('marginal');
   });
 });
 

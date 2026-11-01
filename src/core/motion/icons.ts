@@ -14,7 +14,8 @@ export interface IconColors {
   accent: string;
 }
 
-export const DEFAULT_ICON_COLORS: IconColors = { ink: '#2A2724', light: '#ECE9E4', mid: '#C7C2BA', accent: '#D0764B' };
+/** Navy ink with cool blue-grey fills and a yellow highlight, to sit on the Marginal Notes page. */
+export const DEFAULT_ICON_COLORS: IconColors = { ink: '#1E2840', light: '#EEF2F7', mid: '#BCC8D8', accent: '#F2C230' };
 
 type Draw = (c: IconColors) => string;
 

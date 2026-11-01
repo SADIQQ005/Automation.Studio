@@ -142,7 +142,7 @@ describe('motion story', () => {
     expect(factory.exitAt).toBe(9);
     const tag = byName('German industry');
     expect(tag.y).toBeGreaterThan(factory.y);
-    expect(tag.textStyle).toBe('tag');
+    expect(tag.textStyle).toBe('highlight');
     const arrow = built.elements.find((element) => element.kind === 'arrow')!;
     expect(arrow.from.elementId).toBe(factory.id);
     expect(arrow.to.elementId).toBe(byName('Battery Pack').id);
@@ -164,7 +164,8 @@ describe('motion story', () => {
   it('lays out pictures without a place in a row', () => {
     const built = buildMotionStory('0:00 image factory\n0:01 image battery\n0:02 image coins', assets, canvas, defaults);
     const xs = built.elements.map((element) => element.x);
-    expect(xs).toEqual([480, 960, 1440]);
+    // Spread across the page right of the red margin (x 250).
+    expect(xs).toEqual([668, 1085, 1503]);
   });
 
   it('explains what it cannot read', () => {
@@ -271,5 +272,80 @@ describe('built-in icons', () => {
     expect(built.elements[0].assetId).toBe('icon:bank');
     expect(built.elements[1].assetId).toBe('asset-factory.png');
     expect(built.elements[2].iconAssetId).toBe('icon:government');
+  });
+});
+
+describe('Marginal Notes beats', () => {
+  it('builds the page furniture: section, kicker, title, note and source in their places', () => {
+    const built = buildMotionStory(
+      '0:00 section 3\n0:00 kicker "Chapter three"\n0:00 title "Why factories are leaving *Germany*"\n0:01 image factory\n0:02 note "costs went up first"\n0:03 source "Destatis, 2025"',
+      [],
+      canvas,
+      defaults,
+    );
+    expect(built.problems).toEqual([]);
+    const [section, kicker, title, factory, note, source] = built.elements;
+    expect(section.text).toBe('§3');
+    expect(section.x).toBeLessThan(250);
+    expect(kicker.textStyle).toBe('kicker');
+    expect(kicker.y).toBeLessThan(title.y);
+    expect(title.textStyle).toBe('heading');
+    expect(title.align).toBe('left');
+    expect(note.textStyle).toBe('note');
+    expect(note.x + note.width / 2).toBeLessThanOrEqual(250);
+    expect(note.y).toBe(factory.y);
+    expect(source.text).toBe('Source: Destatis, 2025');
+    expect(source.y).toBeGreaterThan(1000);
+  });
+
+  it('makes editorial arrows by default, and pen, route, brace and circle on request', () => {
+    const built = buildMotionStory(
+      '0:00 image factory\n0:01 image battery\n0:02 arrow factory -> battery\n0:03 arrow battery -> factory | pen\n0:04 route factory -> battery\n0:05 brace factory, battery "both rose"\n0:06 circle battery',
+      [],
+      canvas,
+      defaults,
+    );
+    expect(built.problems).toEqual([]);
+    const styles = built.elements.filter((element) => element.kind === 'arrow' || element.kind === 'line').map((element) => element.arrowStyle);
+    expect(styles).toEqual(['editorial', 'pen', 'route', 'brace']);
+    const brace = built.elements.find((element) => element.arrowStyle === 'brace')!;
+    const factory = built.elements[0];
+    const battery = built.elements[1];
+    expect(brace.from.x).toBeLessThan(factory.x);
+    expect(brace.to.x).toBeGreaterThan(battery.x);
+    expect(brace.from.y).toBeGreaterThan(factory.y + factory.height / 2);
+    const note = built.elements.find((element) => element.text === 'both rose')!;
+    expect(note.y).toBeGreaterThan(brace.from.y);
+    const ring = built.elements.find((element) => element.shape === 'pen-circle')!;
+    expect(ring.x).toBe(battery.x);
+    expect(ring.width).toBeGreaterThan(battery.width);
+  });
+
+  it('numbers callouts and sets figures as ledger numbers that count up', () => {
+    const built = buildMotionStory('0:00 callout "One"\n0:01 callout "Two"\n0:02 number "€4.2 bn" "left in 2025"', [], canvas, defaults);
+    expect(built.elements.map((element) => element.note)).toEqual(['1', '2', '']);
+    expect(built.elements[1].y).toBeGreaterThan(built.elements[0].y);
+    expect(built.elements[2].textStyle).toBe('ledger');
+    expect(built.elements[2].countUp).toBe(true);
+    expect(built.elements[2].subtext).toBe('left in 2025');
+  });
+
+  it('keeps the older boxed looks on request', () => {
+    const built = buildMotionStory('0:00 tag "Old" | box\n0:01 number "42" | box', [], canvas, defaults);
+    expect(built.elements.map((element) => element.textStyle)).toEqual(['tag', 'number']);
+  });
+});
+
+describe('pen marks', () => {
+  it('draws the same marks for the same element every frame', async () => {
+    const { penArrow, penCirclePath, highlighterPath, bracePath } = await import('./marks');
+    const a = penArrow({ x: 0, y: 0 }, { x: 50, y: -40 }, { x: 100, y: 0 }, 6, 'arrow-1');
+    const b = penArrow({ x: 0, y: 0 }, { x: 50, y: -40 }, { x: 100, y: 0 }, 6, 'arrow-1');
+    expect(a.body).toBe(b.body);
+    expect(a.hooks).toHaveLength(2);
+    expect(penArrow({ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 100, y: 0 }, 6, 'x', false).hooks).toHaveLength(0);
+    expect(penCirclePath(50, 50, 40, 20, 'c')).toBe(penCirclePath(50, 50, 40, 20, 'c'));
+    expect(highlighterPath('h')).not.toBe(highlighterPath('i'));
+    expect(bracePath({ x: 0, y: 0 }, { x: 200, y: 0 }, 20, -1)).toContain('100.0,40.0');
   });
 });
