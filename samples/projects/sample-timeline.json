@@ -3,12 +3,11 @@
     "id": "project-sample-timeline",
     "schemaVersion": 9,
     "name": "Sample Timeline",
-    "compositionType": "timeline",
     "canvas": {
       "width": 1920,
       "height": 1080,
       "fps": 30,
-      "durationInFrames": 150
+      "durationInFrames": 336
     },
     "theme": {
       "id": "documentary-warm",
@@ -37,15 +36,19 @@
         "mono": "ui-monospace, SFMono-Regular, monospace"
       }
     },
-    "assets": [],
-    "animation": {
-      "startFrame": 12,
-      "durationInFrames": 108,
-      "easing": "ease-in-out-cubic",
-      "holdFrames": 30,
-      "dwellRatio": 0.55,
-      "speed": 1
+    "background": {
+      "texture": 4,
+      "textureStyle": "film",
+      "particles": 0,
+      "particleSpeed": 35,
+      "vignette": 5,
+      "color": "#F4F3F0",
+      "movingTextureStyle": "dotted-motion",
+      "movingTextureOpacity": 30,
+      "movingTextureSpeed": 30,
+      "glow": 40
     },
+    "assets": [],
     "exportSettings": {
       "filename": "sample-timeline.mp4",
       "outputDirectory": "./out",
@@ -54,41 +57,92 @@
       "pixelFormat": "yuv420p",
       "includeAudio": false
     },
+    "compositionType": "timeline",
     "content": {
-      "title": "A decade at a time",
-      "subtitle": "The pointer marks the year in focus",
+      "title": "",
+      "subtitle": "",
       "entries": [
         {
+          "id": "year-1945",
+          "label": "1945",
+          "image": null,
+          "caption": null
+        },
+        {
+          "id": "year-1947",
+          "label": "1947",
+          "image": null,
+          "caption": null
+        },
+        {
+          "id": "year-1948",
+          "label": "1948",
+          "image": null,
+          "caption": null
+        },
+        {
+          "id": "year-1950",
+          "label": "1950",
+          "image": null,
+          "caption": null
+        },
+        {
+          "id": "year-1951",
+          "label": "1951",
+          "image": null,
+          "caption": null
+        },
+        {
+          "id": "year-1956",
+          "label": "1956",
+          "image": null,
+          "caption": null
+        },
+        {
+          "id": "year-1957",
+          "label": "1957",
+          "image": null,
+          "caption": null
+        },
+        {
+          "id": "year-1958",
+          "label": "1958",
+          "image": null,
+          "caption": null
+        },
+        {
+          "id": "year-1960",
+          "label": "1960",
+          "image": null,
+          "caption": null
+        },
+        {
+          "id": "year-1964",
+          "label": "1964",
+          "image": null,
+          "caption": null
+        },
+        {
           "id": "year-1969",
-          "label": "1969"
+          "label": "1969",
+          "image": null,
+          "caption": null
         },
         {
-          "id": "year-1975",
-          "label": "1975"
+          "id": "year-1971",
+          "label": "1971",
+          "image": null,
+          "caption": null
         },
         {
-          "id": "year-1981",
-          "label": "1981"
-        },
-        {
-          "id": "year-1987",
-          "label": "1987"
-        },
-        {
-          "id": "year-1993",
-          "label": "1993"
-        },
-        {
-          "id": "year-1999",
-          "label": "1999"
-        },
-        {
-          "id": "year-2005",
-          "label": "2005"
+          "id": "year-1973",
+          "label": "1973",
+          "image": null,
+          "caption": null
         }
       ],
-      "startEntryId": "year-1969",
-      "stopEntryId": "year-2005",
+      "startEntryId": "year-1945",
+      "stopEntryId": "year-1973",
       "yearSpacing": 420,
       "colors": {
         "bar": null,
@@ -98,19 +152,28 @@
         "mutedLabel": null,
         "title": null,
         "subtitle": null
+      },
+      "style": "stack",
+      "poster": {
+        "background": "#0B0B0B",
+        "card": "#F05A28",
+        "number": "#111111",
+        "photoPaper": "#ECEBE7",
+        "grayscale": true,
+        "showCaptions": false,
+        "cardHeight": 112,
+        "tiltLast": true,
+        "counterColor": "#F05A28",
+        "countBetween": true
       }
     },
-    "background": {
-      "color": "#F4F3F0",
-      "texture": 4,
-      "textureStyle": "film",
-      "particles": 0,
-      "particleSpeed": 35,
-      "vignette": 5,
-      "glow": 40,
-      "movingTextureStyle": "dotted-motion",
-      "movingTextureOpacity": 30,
-      "movingTextureSpeed": 30
+    "animation": {
+      "startFrame": 12,
+      "durationInFrames": 264,
+      "easing": "ease-in-out-cubic",
+      "holdFrames": 60,
+      "dwellRatio": 0.55,
+      "speed": 1
     }
   }
 }

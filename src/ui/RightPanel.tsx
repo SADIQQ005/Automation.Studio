@@ -39,7 +39,7 @@ import {
 import { IssueList } from './IssueList';
 import { RenderControls } from './RenderControls';
 import { ChartAnnotationsEditor } from './ChartAnnotationsEditor';
-import { TimelineAnimationPanel, TimelineColorOverrides } from './TimelineEditor';
+import { TimelineAnimationPanel, TimelineColorOverrides, TimelinePosterPanel } from './TimelineEditor';
 import { MapAnimationPanel, MapStylePanel, MapTextLayoutPanel } from './MapEditor';
 import { CounterTagPanel } from './CounterTagEditor';
 import { DEFAULT_BACKGROUND } from '../core/types';
@@ -1002,9 +1002,15 @@ export const RightPanel: React.FC = () => {
       ) : null}
 
       {isTimelineModule ? (
-        <PanelSection title="Colours" hint="Background adaptive">
-          <TimelineColorOverrides project={project} />
-        </PanelSection>
+        project.content.style === 'strip' ? (
+          <PanelSection title="Colours" hint="Background adaptive">
+            <TimelineColorOverrides project={project} />
+          </PanelSection>
+        ) : (
+          <PanelSection title="Poster look" hint="Cards and colours">
+            <TimelinePosterPanel project={project} />
+          </PanelSection>
+        )
       ) : null}
 
       <PanelSection title="Export" hint="MP4 · H.264">

@@ -31,6 +31,7 @@ import type {
   MapContent,
   MapStyle,
   MotionProject,
+  TimelineProject,
   ScreenshotProject,
   VintageAnimation,
   VintageContent,
@@ -137,6 +138,8 @@ interface WorkspaceValue {
   setTimelineContent: (patch: Partial<TimelineContent>) => void;
   setTimelineAnimation: (patch: Partial<TimelineAnimation>) => void;
   setTimelineEntries: (entries: TimelineEntry[]) => void;
+  /** Changes the Timeline project as a whole (pictures for the year cards live in its assets). */
+  updateTimeline: (updater: (current: TimelineProject) => TimelineProject) => void;
   updateMapContent: (patch: Partial<MapContent>) => void;
   updateMapStyle: (patch: Partial<MapStyle>) => void;
   /** Changes the Motion Graphics project. */
@@ -814,6 +817,10 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     });
   }, []);
 
+  const updateTimeline = useCallback((updater: (current: TimelineProject) => TimelineProject) => {
+    setTimelineProject((current) => (current.compositionType === 'timeline' ? updater(current) : current));
+  }, []);
+
   const updateMotion = useCallback((updater: (current: MotionProject) => MotionProject) => {
     setMotionProject((current) => (current.compositionType === 'motion' ? updater(current) : current));
   }, []);
@@ -1120,6 +1127,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       updateMapStyle,
       applyMapStory,
       updateMotion,
+      updateTimeline,
       updateScreenshot,
       setMapAnimation,
       importMapReliefAsset,
@@ -1192,6 +1200,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       updateMapStyle,
       applyMapStory,
       updateMotion,
+      updateTimeline,
       updateScreenshot,
       setMapAnimation,
       importMapReliefAsset,

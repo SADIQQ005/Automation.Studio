@@ -15,11 +15,19 @@ import {
   timelineLayout,
 } from '../../core/timeline/timeline';
 import { BackgroundLayer } from '../background/BackgroundLayer';
+import { CounterTimeline, StackTimeline } from './PosterTimeline';
 
 const BAR_GRADIENT_ID = 'timeline-bar-gradient';
 const TRACK_GRADIENT_ID = 'timeline-track-gradient';
 
 export const TimelineScene: React.FC<{ project: TimelineProject }> = ({ project }) => {
+  // The poster styles; the original scrolling strip is kept as the third.
+  if (project.content.style === 'stack') return <StackTimeline project={project} />;
+  if (project.content.style === 'counter') return <CounterTimeline project={project} />;
+  return <StripTimeline project={project} />;
+};
+
+const StripTimeline: React.FC<{ project: TimelineProject }> = ({ project }) => {
   const frame = useCurrentFrame();
   const { canvas, theme, content, animation, background } = project;
 

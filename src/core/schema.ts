@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DEFAULT_BACKGROUND } from './types';
 import { HIGHLIGHT_DEFAULT_OPACITY } from './highlight';
-import { TIMELINE_SPEED_DEFAULT, TIMELINE_SPEED_MAX, TIMELINE_SPEED_MIN } from './timeline/timeline';
+import { DEFAULT_TIMELINE_POSTER, TIMELINE_SPEED_DEFAULT, TIMELINE_SPEED_MAX, TIMELINE_SPEED_MIN } from './timeline/timeline';
 import {
   MAP_STAGGER_MAX,
   MAP_ZOOM_MAX,
@@ -464,6 +464,21 @@ export const backgroundSettingsSchema = z.object({
 export const timelineEntrySchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
+  image: z.string().nullable().default(null),
+  caption: z.string().nullable().default(null),
+});
+
+export const timelinePosterSchema = z.object({
+  background: hexColor.default(DEFAULT_TIMELINE_POSTER.background),
+  card: hexColor.default(DEFAULT_TIMELINE_POSTER.card),
+  number: hexColor.default(DEFAULT_TIMELINE_POSTER.number),
+  photoPaper: hexColor.default(DEFAULT_TIMELINE_POSTER.photoPaper),
+  grayscale: z.boolean().default(DEFAULT_TIMELINE_POSTER.grayscale),
+  showCaptions: z.boolean().default(DEFAULT_TIMELINE_POSTER.showCaptions),
+  cardHeight: z.number().min(40).max(400).default(DEFAULT_TIMELINE_POSTER.cardHeight),
+  tiltLast: z.boolean().default(DEFAULT_TIMELINE_POSTER.tiltLast),
+  counterColor: hexColor.default(DEFAULT_TIMELINE_POSTER.counterColor),
+  countBetween: z.boolean().default(DEFAULT_TIMELINE_POSTER.countBetween),
 });
 
 export const timelineColorOverridesSchema = z.object({
@@ -492,6 +507,8 @@ export const timelineContentSchema = z.object({
     title: null,
     subtitle: null,
   }),
+  style: z.enum(['stack', 'counter', 'strip']).default('stack'),
+  poster: timelinePosterSchema.default(() => ({ ...DEFAULT_TIMELINE_POSTER })),
 });
 
 export const timelineAnimationSchema = z.object({

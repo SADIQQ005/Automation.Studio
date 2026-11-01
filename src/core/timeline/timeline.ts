@@ -9,6 +9,7 @@ import type {
   TimelineContent,
   TimelineDirection,
   TimelineEntry,
+  TimelinePoster,
 } from '../types';
 
 export const TIMELINE_ENTRY_ID_PREFIX = 'year';
@@ -47,6 +48,20 @@ export const DEFAULT_TIMELINE_ENTRIES: TimelineEntry[] = [
   { id: 'year-2005', label: '2005' },
 ];
 
+/** The poster look: orange year blocks with heavy black figures and black-and-white pictures, on black. */
+export const DEFAULT_TIMELINE_POSTER: TimelinePoster = {
+  background: '#0B0B0B',
+  card: '#F05A28',
+  number: '#111111',
+  photoPaper: '#ECEBE7',
+  grayscale: true,
+  showCaptions: false,
+  cardHeight: 112,
+  tiltLast: true,
+  counterColor: '#F05A28',
+  countBetween: true,
+};
+
 export const DEFAULT_TIMELINE_CONTENT: TimelineContent = {
   title: 'A decade at a time',
   subtitle: 'The pointer marks the year in focus',
@@ -63,6 +78,8 @@ export const DEFAULT_TIMELINE_CONTENT: TimelineContent = {
     title: null,
     subtitle: null,
   },
+  style: 'stack',
+  poster: DEFAULT_TIMELINE_POSTER,
 };
 
 export const DEFAULT_TIMELINE_ANIMATION: TimelineAnimation = {

@@ -151,11 +151,13 @@ export const TextField: React.FC<{
   onChange: (value: string) => void;
   error?: string | null;
   monospace?: boolean;
-}> = ({ label, value, onChange, error, monospace }) => (
+  placeholder?: string;
+}> = ({ label, value, onChange, error, monospace, placeholder }) => (
   <FieldRow label={label}>
     <input
       className={cn(inputClass, monospace && 'font-mono text-[12px]')}
       value={value}
+      placeholder={placeholder}
       spellCheck={false}
       onChange={(event) => onChange(event.target.value)}
     />

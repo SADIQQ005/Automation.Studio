@@ -534,6 +534,45 @@ export type TimelineDirection = 'forward' | 'backward';
 export interface TimelineEntry {
   id: string;
   label: string;
+  /**
+   * The picture on this year's card: an uploaded picture's id or a built-in
+   * icon ("icon:factory"). Null picks one for the year automatically.
+   */
+  image?: string | null;
+  /** What happened that year, for the picture and the optional caption. Null uses the built-in list. */
+  caption?: string | null;
+}
+
+/**
+ * stack: year cards fall one on another and pile up to the stop year (the
+ * poster look). counter: one huge year in the background that rolls from
+ * year to year, with the year's picture in front. strip: the original
+ * scrolling strip with a pointer.
+ */
+export type TimelineStyle = 'stack' | 'counter' | 'strip';
+
+/** The look of the year cards. */
+export interface TimelinePoster {
+  /** The page behind the cards. */
+  background: string;
+  /** The block the year sits on. */
+  card: string;
+  /** The year's figures. */
+  number: string;
+  /** The paper behind each picture. */
+  photoPaper: string;
+  /** Pictures in black and white, like the printed poster. */
+  grayscale: boolean;
+  /** Prints what happened under each picture. */
+  showCaptions: boolean;
+  /** Height of a card, in pixels on a 1080-high frame. */
+  cardHeight: number;
+  /** The last card lands at a tilt, like the top of the poster. */
+  tiltLast: boolean;
+  /** Counter style: the big year's colour. */
+  counterColor: string;
+  /** Counter style: also count through the years between the ones listed. */
+  countBetween: boolean;
 }
 
 export interface TimelineColorOverrides {
@@ -554,6 +593,8 @@ export interface TimelineContent {
   stopEntryId: string | null;
   yearSpacing: number;
   colors: TimelineColorOverrides;
+  style: TimelineStyle;
+  poster: TimelinePoster;
 }
 
 export interface TimelineAnimation {
