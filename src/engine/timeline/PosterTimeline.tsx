@@ -241,7 +241,7 @@ const DigitWheel: React.FC<{ x: number; baseline: number; width: number; size: n
   );
 };
 
-/** One huge year in the background, rolling from year to year, with that year's card dropping in front. */
+/** One huge year in the background, rolling from year to year; the stop year's card drops in front at the end. */
 export const CounterTimeline: React.FC<{ project: TimelineProject }> = ({ project }) => {
   const frame = useCurrentFrame();
   const { canvas, content, animation, assets } = project;
@@ -252,6 +252,8 @@ export const CounterTimeline: React.FC<{ project: TimelineProject }> = ({ projec
   const sequence = timelineSequence(content);
   const state = counterAt(sequence, animation, frame);
   const entry = sequence[Math.min(sequence.length - 1, state.index)];
+  // Only the stop year gets its card, dropping in once the figures land on it.
+  const atStop = state.index >= sequence.length - 1;
   const size = H * 0.72;
   const baseline = H * 0.47 + size * 0.36;
   const cellWidth = size * 0.67 * SQUEEZE;
@@ -262,7 +264,7 @@ export const CounterTimeline: React.FC<{ project: TimelineProject }> = ({ projec
 
   // The year's card: a picture with the year block, dropping in at the lower right.
   const h = poster.cardHeight * (H / 1080) * 1.3;
-  const card: StackCard | null = entry
+  const card: StackCard | null = entry && atStop
     ? {
         entry,
         x: W * 0.94 - (h * 1.6 + yearBlockWidth(entry.label, h)),

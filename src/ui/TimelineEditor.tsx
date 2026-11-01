@@ -181,7 +181,7 @@ export const TimelineMaterial: React.FC<{ project: TimelineProject }> = ({ proje
         {content.style === 'stack'
           ? 'Each year card falls onto the pile, from the start year up to the stop year. Leave the title empty for the clean poster look.'
           : content.style === 'counter'
-            ? "One huge year rolls from year to year in the background while that year's card drops in front."
+            ? "One huge year rolls from year to year in the background; when it reaches the stop year, that year's card drops in front."
             : 'The original strip that scrolls under a pointer.'}
       </p>
       <div className="space-y-1">
@@ -410,7 +410,7 @@ export const TimelineAnimationPanel: React.FC<{ project: TimelineProject }> = ({
         {project.content.style === 'stack'
           ? `The cards fall between frames ${animation.startFrame} and ${scrollEnd} (${scrollFrames} frames at ${speedPercent}%), one after another at an even pace, then the pile holds. Speed makes them fall faster.`
           : project.content.style === 'counter'
-            ? `The big year runs from frame ${animation.startFrame} to ${scrollEnd}. Each year holds for the dwell share of its slot, then the figures roll on to the next and its card drops in.`
+            ? `The big year runs from frame ${animation.startFrame} to ${scrollEnd}. Each year holds for the dwell share of its slot, then the figures roll on to the next. The stop year's card drops in when the count lands on it.`
             : `The scroll runs frames ${animation.startFrame}–${scrollEnd}, ${scrollFrames} frames at ${speedPercent}%. Each year holds still for the dwell share of its slot, then the strip travels to the next one. The pointer stays in the middle, so the year in focus is parked under it while it waits.`}
       </Notice>
     </div>
