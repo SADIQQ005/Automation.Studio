@@ -23,6 +23,7 @@ import {
 } from './vintage/defaults';
 import { defaultVintageLook } from './vintage/presets';
 import { defaultTextCounter } from './text/counter';
+import { defaultChartLook } from './chart/look';
 import type { ChartContent, Project } from './types';
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Expected a #rrggbb colour.');
@@ -244,6 +245,39 @@ export const pieTotalStyleSchema = z.object({
   labelWeight: z.number().int().positive().default(600),
 });
 
+const chartLookDefaults = defaultChartLook();
+
+export const chartLookSchema = z.object({
+  paletteId: z.string().default(chartLookDefaults.paletteId),
+  colors: z.array(hexColor).min(1).default(() => [...chartLookDefaults.colors]),
+  colorBy: z.enum(['auto', 'series', 'category']).default(chartLookDefaults.colorBy),
+  accentColor: hexColor.default(chartLookDefaults.accentColor),
+  accentTag: z.boolean().default(chartLookDefaults.accentTag),
+  lineWidth: z.number().min(1).max(30).default(chartLookDefaults.lineWidth),
+  endLabelNames: z.boolean().default(chartLookDefaults.endLabelNames),
+  verticalGridlines: z.boolean().default(chartLookDefaults.verticalGridlines),
+  barRadius: z.number().min(0).max(60).default(chartLookDefaults.barRadius),
+  sliceGap: z.number().min(0).max(30).default(chartLookDefaults.sliceGap),
+});
+
+export const chartMomentSchema = z.object({
+  id: z.string().min(1),
+  enabled: z.boolean().default(true),
+  kind: z.enum(['circle', 'arrow', 'highlight', 'period']).default('circle'),
+  category: z.string(),
+  categoryEnd: z.string().nullable().default(null),
+  series: z.string().nullable().default(null),
+  text: z.string().default(''),
+  at: z.number().min(0),
+  until: z.number().min(0).nullable().default(null),
+  drawSeconds: z.number().min(0).max(20).default(0.7),
+  fadeSeconds: z.number().min(0).max(20).default(0.5),
+  dimOthers: z.number().min(0).max(1).default(0.6),
+  zoom: z.number().min(1).max(4).default(1),
+  color: hexColor.nullable().default(null),
+  labelSide: z.enum(['auto', 'above', 'below', 'left', 'right']).default('auto'),
+});
+
 export const chartContentSchema = z.object({
   chartType: chartTypeSchema,
   barOrientation: barOrientationSchema.default('vertical'),
@@ -277,6 +311,8 @@ export const chartContentSchema = z.object({
     labelWeight: 600,
   }),
   rawInput: z.string(),
+  look: chartLookSchema.default(() => defaultChartLook()),
+  moments: z.array(chartMomentSchema).default([]),
 });
 
 export const textCardContentSchema = z.object({

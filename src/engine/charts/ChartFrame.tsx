@@ -5,13 +5,18 @@ import type { PlotLayout } from '../../core/chart/geometry';
 import { isDarkColor } from '../../core/utils';
 import { movingTextureEnabled } from '../../core/background';
 import { BackgroundLayer } from '../background/BackgroundLayer';
+import { resolvedLook } from '../../core/chart/look';
 
 export const ChartFrame: React.FC<{
   project: ChartProject;
   layout: PlotLayout;
   entranceOpacity: number;
+  /** A push-in on the plot while a moment zooms; the titles stay put. */
+  plotTransform?: string;
   children: React.ReactNode;
-}> = ({ project, layout, entranceOpacity, children }) => {
+}> = ({ project, layout, entranceOpacity, plotTransform = '', children }) => {
+  const look = resolvedLook(project.content);
+  const clipTop = Math.max(0, layout.top - 70);
   const { canvas, theme, content, background } = project;
   const colors = theme.colors;
   const unit = content.dataset.unit;
@@ -40,7 +45,15 @@ export const ChartFrame: React.FC<{
         viewBox={`0 0 ${canvas.width} ${canvas.height}`}
         style={{ display: 'block' }}
       >
+        {plotTransform ? (
+          <defs>
+            <clipPath id="chart-plot-clip">
+              <rect x={0} y={clipTop} width={canvas.width} height={Math.max(0, canvas.height - clipTop - 70)} />
+            </clipPath>
+          </defs>
+        ) : null}
         <g opacity={entranceOpacity}>
+          {look.accentTag ? <rect x={layout.left} y={40} width={72} height={11} fill={look.accentColor} /> : null}
           <text
             x={layout.left}
             y={110}
@@ -68,7 +81,13 @@ export const ChartFrame: React.FC<{
           ) : null}
         </g>
 
-        {children}
+        {plotTransform ? (
+          <g clipPath="url(#chart-plot-clip)">
+            <g transform={plotTransform}>{children}</g>
+          </g>
+        ) : (
+          children
+        )}
 
         <g opacity={entranceOpacity}>
           {content.xAxisLabel.length > 0 && project.content.chartType !== 'pie' ? (

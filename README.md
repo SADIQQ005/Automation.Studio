@@ -60,6 +60,24 @@ Validation messages appear under the input, and any error blocks the preview and
 command. Fix the data and the chart returns. Render provenance is shown under every chart as a
 `Data:` footer so a chart never claims a source it does not have.
 
+**Chart look** (right panel) gives charts the newsroom finish used in economics videos: a calm
+background, horizontal gridlines only, a short accent tag above a bold title, thick lines named
+at their ends in their own colour (no legend), rounded bars and gaps between pie slices. Pick a
+palette — Newsroom (default), Salmon paper, Explainer bold, Colour-blind safe, Classic
+categorical, Documentary dark, Muted grey + one — and edit any colour. Each line, slice and (with
+one series) each bar gets its own colour; for bars, "Colours follow" chooses each bar or each
+series. "Use the matching clean background" sets the background the palette was designed on.
+
+**Moments (point things out)** (left panel) follow the narration: at a time you set, the chart
+circles a value with a hand-drawn loop, points a curved arrow at it, highlights it with a ring and
+a label badge, or shades a period, fading everything else back and optionally pushing in on it;
+then it lets go so the chart is back to normal before the next fact. Type one line per moment —
+`0:03 circle 2008 | The crash`, `0:08-0:12 arrow 2010 China | {series}: {value} | zoom 1.5`,
+`0:14 period 2009 to 2011 | Recovery`, `0:20 highlight 2024 | Today` — or add and edit them in
+the list (kind, category, series, label, start and let-go time, draw and let-go length, how much
+to fade the rest, push-in, label side and colour). Times are in seconds so they match the
+narration, and are never stretched when the clip length changes.
+
 ## Make a text card
 
 Switch to **Text Card** in the top bar. The left panel holds the card's text:

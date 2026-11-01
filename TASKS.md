@@ -459,3 +459,14 @@ errors.
 - [x] Editorial light (default) and Editorial dark palettes; accents on every palette; recolour on
       palette change; new items take the palette's accents; sample map moved to Editorial light
 - [x] Tests: `src/core/map/story.test.ts`
+
+## Charts — newsroom look and narration moments — DONE
+
+- [x] `ChartLook` (`content.look`, default newsroom): seven palettes, colour by series or by
+      category (auto: every bar its own colour with one series), accent tag, line thickness,
+      end labels with series names, optional vertical gridlines, bar radius, pie slice gaps
+- [x] `ChartMoment` (`content.moments`): circle, arrow, highlight and period, timed in seconds,
+      with draw/let-go, dim others, push-in zoom, label side, colour and {value}/{category}/{series}
+- [x] Line reader for moments; tidy x labels on long series; end labels kept apart
+- [x] Clip length can be extended without stretching timings
+- [x] Tests: `src/core/chart/moments.test.ts`; render check accepts the newsroom series colours

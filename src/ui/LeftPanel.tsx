@@ -50,6 +50,7 @@ import {
 } from './MapEditor';
 import { VintageMaterial } from './VintageEditor';
 import { MapStoryPanel } from './MapStoryEditor';
+import { ChartMomentsPanel } from './ChartLookEditor';
 import {
   ColorField,
   KeyValue,
@@ -1493,6 +1494,12 @@ export const LeftPanel: React.FC = () => {
           hint={activeTreatmentLabels(project.content.treatments).length === 0 ? 'Off' : 'On'}
         >
           <PictureTreatments project={project} />
+        </PanelSection>
+      ) : null}
+
+      {isChartModule ? (
+        <PanelSection title="Moments (point things out)" hint={`${(project.content.moments ?? []).length} moments`}>
+          <ChartMomentsPanel project={project} />
         </PanelSection>
       ) : null}
 

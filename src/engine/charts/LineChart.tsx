@@ -6,6 +6,31 @@ import { lineGeometry, plotLayout, xAt } from '../../core/chart/geometry';
 import { clamp, fadeAt, offsetAt, pathRevealAt } from '../animation';
 import { ChartFrame } from './ChartFrame';
 import { ChartAnnotations } from './ChartAnnotations';
+import { ChartMoments, momentPlotTransform, markOpacityAt, resolveMoments, seriesOpacityAt } from './ChartMoments';
+import { resolvedLook } from '../../core/chart/look';
+
+/** Show at most about ten category labels, always keeping the last. */
+export function categoryLabelStep(count: number, maxLabels = 10): number {
+  return count <= maxLabels ? 1 : Math.ceil(count / maxLabels);
+}
+
+/** Pushes end labels apart so neighbouring series never print on top of each other. */
+export function spreadLabels(ys: number[], minGap: number, top: number, bottom: number): number[] {
+  const order = ys.map((y, index) => ({ y, index })).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < order.length; i += 1) {
+    if (order[i].y - order[i - 1].y < minGap) order[i].y = order[i - 1].y + minGap;
+  }
+  const overflow = order.length > 0 ? order[order.length - 1].y - bottom : 0;
+  if (overflow > 0) {
+    for (let i = order.length - 1; i >= 0; i -= 1) {
+      const limit = i === order.length - 1 ? bottom : order[i + 1].y - minGap;
+      order[i].y = Math.max(top, Math.min(order[i].y, limit));
+    }
+  }
+  const result = new Array<number>(ys.length);
+  for (const entry of order) result[entry.index] = entry.y;
+  return result;
+}
 
 interface LinePoint {
   x: number;
@@ -22,6 +47,41 @@ export const LineChart: React.FC<{ project: ChartProject }> = ({ project }) => {
 
   const layout = plotLayout(canvas, 'line');
   const { axis, points } = lineGeometry(dataset, layout);
+  const look = resolvedLook(content);
+  const fps = canvas.fps;
+  const categoryCount = dataset.categories.length;
+  const step = categoryCount > 1 ? layout.plotWidth / (categoryCount - 1) : layout.plotWidth;
+  const resolved = resolveMoments(content.moments, dataset, 'line', (target) => {
+    const point = points[Math.max(0, target.seriesIndex)]?.[target.categoryIndex];
+    if (!point) return null;
+    const endX = xAt(layout, categoryCount, target.categoryEndIndex);
+    const startX = xAt(layout, categoryCount, target.categoryIndex);
+    const half = categoryCount > 1 ? step / 2 : 40;
+    return {
+      box: { x: point.x - 8, y: point.y - 8, width: 16, height: 16 },
+      span: {
+        x: Math.max(layout.left, startX - half),
+        y: layout.top,
+        width: Math.min(layout.right, endX + half) - Math.max(layout.left, startX - half),
+        height: layout.plotHeight,
+      },
+      value: point.value,
+      category: dataset.categories[target.categoryIndex] ?? '',
+      series: dataset.series[Math.max(0, target.seriesIndex)]?.name ?? '',
+    };
+  });
+  const plotTransform = momentPlotTransform(resolved, frame, fps, layout);
+  const labelStep = categoryLabelStep(categoryCount);
+  const lastValues = dataset.series.map((series) => {
+    const lastIndex = series.values.reduce<number>((acc, value, index) => (value === null ? acc : index), -1);
+    return lastIndex < 0 ? null : (points[dataset.series.indexOf(series)]?.[lastIndex] ?? null);
+  });
+  const endLabelYs = spreadLabels(
+    lastValues.map((point) => point?.y ?? layout.top),
+    look.endLabelNames ? 64 : 40,
+    layout.top,
+    layout.bottom,
+  );
 
   const entranceOpacity = fadeAt(frame, animation.entrance);
   const revealProgress = pathRevealAt(frame, animation.reveal);
@@ -71,7 +131,7 @@ export const LineChart: React.FC<{ project: ChartProject }> = ({ project }) => {
   const calloutDirection = calloutIndex >= 0 && calloutIndex > dataset.categories.length / 2 ? -1 : 1;
 
   return (
-    <ChartFrame project={project} layout={layout} entranceOpacity={entranceOpacity}>
+    <ChartFrame project={project} layout={layout} entranceOpacity={entranceOpacity} plotTransform={plotTransform}>
       <g opacity={entranceOpacity}>
         {content.showGridlines
           ? axis.ticks.map((tick) => (
@@ -96,7 +156,7 @@ export const LineChart: React.FC<{ project: ChartProject }> = ({ project }) => {
               </g>
             ))
           : null}
-        {content.showGridlines
+        {content.showGridlines && look.verticalGridlines
           ? dataset.categories.map((_, idx) => (
               <line
                 key={`grid-x-${idx}`}
@@ -120,7 +180,8 @@ export const LineChart: React.FC<{ project: ChartProject }> = ({ project }) => {
           strokeWidth={2}
         />
 
-        {dataset.categories.map((category, index) => (
+        {dataset.categories.map((category, index) =>
+          index % labelStep !== 0 && index !== categoryCount - 1 ? null : (
           <text
             key={`cat-${category}-${index}`}
             x={xAt(layout, dataset.categories.length, index)}
@@ -132,7 +193,8 @@ export const LineChart: React.FC<{ project: ChartProject }> = ({ project }) => {
           >
             {category}
           </text>
-        ))}
+          ),
+        )}
       </g>
 
       <g>
@@ -178,14 +240,16 @@ export const LineChart: React.FC<{ project: ChartProject }> = ({ project }) => {
 
           const lastPoint = seriesPoints[lastIndex];
           const lastValue = series.values[lastIndex] as number;
+          const seriesOpacity = seriesOpacityAt(resolved, frame, fps, seriesIndex);
+          const labelY = endLabelYs[seriesIndex] ?? lastPoint.y;
 
           return (
-            <g key={`series-${series.name}`}>
+            <g key={`series-${series.name}`} opacity={seriesOpacity}>
               <path
                 d={pathFor(seriesIndex)}
                 fill="none"
                 stroke={color}
-                strokeWidth={6}
+                strokeWidth={look.lineWidth}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 pathLength={1}
@@ -211,7 +275,7 @@ export const LineChart: React.FC<{ project: ChartProject }> = ({ project }) => {
                         fill={color}
                         stroke={colors.background}
                         strokeWidth={3}
-                        opacity={opacity}
+                        opacity={opacity * markOpacityAt(resolved, frame, fps, index, seriesIndex) / Math.max(0.0001, seriesOpacity)}
                       />
                     );
                   })
@@ -221,15 +285,20 @@ export const LineChart: React.FC<{ project: ChartProject }> = ({ project }) => {
                 <g opacity={emphasisOpacity} transform={`translate(${emphasisShift}, 0)`}>
                   <circle cx={lastPoint.x} cy={lastPoint.y} r={13} fill={colors.background} />
                   <circle cx={lastPoint.x} cy={lastPoint.y} r={7} fill={color} />
-                  <text
-                    x={layout.right + 26}
-                    y={lastPoint.y - 4}
-                    fontSize={34}
-                    fontWeight={700}
-                    fill={colors.ink}
-                  >
-                    {axis.format(lastValue)}
-                  </text>
+                  {look.endLabelNames && dataset.series.length > 0 ? (
+                    <>
+                      <text x={layout.right + 26} y={labelY - 6} fontSize={26} fontWeight={700} fill={color}>
+                        {series.name}
+                      </text>
+                      <text x={layout.right + 26} y={labelY + 28} fontSize={34} fontWeight={800} fill={color}>
+                        {axis.format(lastValue)}
+                      </text>
+                    </>
+                  ) : (
+                    <text x={layout.right + 26} y={labelY + 10} fontSize={34} fontWeight={700} fill={colors.ink}>
+                      {axis.format(lastValue)}
+                    </text>
+                  )}
                 </g>
               ) : null}
             </g>
@@ -268,6 +337,18 @@ export const LineChart: React.FC<{ project: ChartProject }> = ({ project }) => {
           </text>
         </g>
       ) : null}
+
+      <ChartMoments
+        resolved={resolved}
+        frame={frame}
+        fps={fps}
+        layout={layout}
+        colors={colors}
+        accent={look.accentColor}
+        orientation="vertical"
+        format={axis.format}
+        fontFamily={theme.typography.body}
+      />
 
       <ChartAnnotations project={project} layout={layout} frame={frame} />
     </ChartFrame>

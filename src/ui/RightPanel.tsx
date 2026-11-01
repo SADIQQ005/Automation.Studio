@@ -42,6 +42,8 @@ import { ChartAnnotationsEditor } from './ChartAnnotationsEditor';
 import { TimelineAnimationPanel, TimelineColorOverrides } from './TimelineEditor';
 import { MapAnimationPanel, MapStylePanel, MapTextLayoutPanel } from './MapEditor';
 import { CounterTagPanel } from './CounterTagEditor';
+import { ChartLookPanel } from './ChartLookEditor';
+import { resolvedLook } from '../core/chart/look';
 import { VintageAnimationPanel, VintageLookPanel, VintageStillExport, VintageTitlePanel } from './VintageEditor';
 import { validateMapAnimation } from '../core/map/validate';
 import {
@@ -918,6 +920,12 @@ export const RightPanel: React.FC = () => {
       {module === 'article' && project.compositionType === 'article' ? (
         <PanelSection title="Marks" hint={`${project.content.annotations.length} marks`}>
           <AnnotationList project={project} />
+        </PanelSection>
+      ) : null}
+
+      {isChartModule ? (
+        <PanelSection title="Chart look" hint={resolvedLook(project.content).paletteId === 'custom' ? 'Custom' : 'Palette'}>
+          <ChartLookPanel project={project} />
         </PanelSection>
       ) : null}
 

@@ -169,10 +169,10 @@
       }
     },
     "background": {
-      "texture": 20,
-      "particles": 12,
+      "texture": 6,
+      "particles": 0,
       "particleSpeed": 35,
-      "vignette": 30
+      "vignette": 0
     }
   }
 }

@@ -15,6 +15,12 @@ const TOTAL = WIDTH * HEIGHT;
 
 const BACKGROUND = [247, 245, 240];
 const ACCENT = [217, 119, 54];
+/** The first colours of the newsroom chart palette: deep blue, sky and teal. */
+const CHART_SERIES = [
+  [0, 107, 162],
+  [62, 188, 210],
+  [55, 154, 139],
+];
 
 const near = (r, g, b, target, tolerance) =>
   Math.abs(r - target[0]) <= tolerance &&
@@ -128,6 +134,7 @@ function analyze(image, label) {
   let background = 0;
   let ink = 0;
   let accent = 0;
+  let series = 0;
   let minX = WIDTH;
   let minY = HEIGHT;
   let maxX = -1;
@@ -149,6 +156,7 @@ function analyze(image, label) {
     }
     if (r < 95 && g < 95 && b < 95) ink += 1;
     if (near(r, g, b, ACCENT, 45)) accent += 1;
+    if (CHART_SERIES.some((colour) => near(r, g, b, colour, 40))) series += 1;
   }
 
   const percent = (value) => (value / TOTAL) * 100;
@@ -156,6 +164,7 @@ function analyze(image, label) {
     label,
     ink: percent(ink),
     accent: percent(accent),
+    series: percent(series),
     background: percent(background),
     drawn: contentCoverage(image),
     contentWidth: maxX >= 0 ? (maxX - minX + 1) / WIDTH : 0,
@@ -242,8 +251,8 @@ export function evaluateRender(rows) {
       `Expected more drawn content at the end of the clip than at the start (drawn ${first.drawn.toFixed(2)}% -> ${last.drawn.toFixed(2)}%).`,
     );
   }
-  if (!(last.accent > 0.1)) {
-    failures.push('Expected the accent-coloured series to be visible in the final frame.');
+  if (!(last.accent > 0.1 || last.series > 0.1)) {
+    failures.push('Expected the coloured series to be visible in the final frame.');
   }
   if (last.background > 97) {
     failures.push('Final frame is almost entirely background - the chart is likely not drawn.');

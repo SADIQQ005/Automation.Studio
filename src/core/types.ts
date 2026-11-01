@@ -258,6 +258,70 @@ export interface PieTotalStyle {
   labelWeight: number;
 }
 
+/** Whether colours follow the series, or every category (each bar or slice) gets its own. */
+export type ChartColorBy = 'auto' | 'series' | 'category';
+
+/** The chart's colours and finish, in the style of newsroom and explainer charts. */
+export interface ChartLook {
+  /** The palette last applied, or 'custom' once a colour is edited. */
+  paletteId: string;
+  /** Colours for the series, or for each category when colouring by category. */
+  colors: string[];
+  colorBy: ChartColorBy;
+  /** Colour of circles, arrows, period shading and the title tag. */
+  accentColor: string;
+  /** A short bold bar above the title, as in newspaper charts. */
+  accentTag: boolean;
+  lineWidth: number;
+  /** Write the series name next to its last value, in the series colour, instead of a legend. */
+  endLabelNames: boolean;
+  /** Vertical gridlines on line charts (editorial charts usually leave them out). */
+  verticalGridlines: boolean;
+  /** Rounded corners on bars, in pixels. */
+  barRadius: number;
+  /** A thin gap between pie slices, in pixels. */
+  sliceGap: number;
+}
+
+/** How a moment points something out. */
+export type ChartMomentKind = 'circle' | 'arrow' | 'highlight' | 'period';
+
+export type ChartMomentSide = 'auto' | 'above' | 'below' | 'left' | 'right';
+
+/**
+ * A moment in the narration where the chart points something out — circles a
+ * value, points an arrow at it, highlights it or shades a period — and then
+ * lets go, so the chart returns to normal before the next one.
+ */
+export interface ChartMoment {
+  id: string;
+  enabled: boolean;
+  kind: ChartMomentKind;
+  /** The category pointed at, or where a period starts. */
+  category: string;
+  /** Where a period ends. */
+  categoryEnd: string | null;
+  /** The series pointed at; null uses the first (or the whole category for bars). */
+  series: string | null;
+  /** The label; {value}, {category} and {series} are filled in. Empty for none. */
+  text: string;
+  /** Seconds from the start of the clip, matching the narration. */
+  at: number;
+  /** When it lets go, in seconds; null holds it to the end. */
+  until: number | null;
+  /** How long the circle or arrow takes to draw, in seconds. */
+  drawSeconds: number;
+  /** How long it takes to let go, in seconds. */
+  fadeSeconds: number;
+  /** How far everything else fades back while it is on, 0 to 1. */
+  dimOthers: number;
+  /** Push in on the point: 1 is no zoom. */
+  zoom: number;
+  /** Colour, or null for the chart's accent colour. */
+  color: string | null;
+  labelSide: ChartMomentSide;
+}
+
 export interface ChartContent {
   chartType: ChartType;
   barOrientation: BarOrientation;
@@ -276,6 +340,10 @@ export interface ChartContent {
   annotations: ChartAnnotation[];
   pieTotal: PieTotalStyle;
   rawInput: string;
+  /** Colours and finish; filled in with the newsroom look when missing. */
+  look?: ChartLook;
+  /** Things to point out in time with the narration. */
+  moments?: ChartMoment[];
 }
 
 export interface TextCardContent {

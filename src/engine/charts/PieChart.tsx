@@ -5,6 +5,8 @@ import { arcPath, pieGeometry, plotLayout, pointOnCircle, cubicFlowingPath } fro
 import { clamp, fadeAt, pathRevealAt } from '../animation';
 import { ChartFrame } from './ChartFrame';
 import { ChartAnnotations } from './ChartAnnotations';
+import { ChartMoments, markOpacityAt, momentPlotTransform, resolveMoments } from './ChartMoments';
+import { resolvedLook } from '../../core/chart/look';
 
 export const PieChart: React.FC<{ project: ChartProject }> = ({ project }) => {
   const frame = useCurrentFrame();
@@ -27,9 +29,31 @@ export const PieChart: React.FC<{ project: ChartProject }> = ({ project }) => {
   const totalStyle = content.pieTotal;
   const totalNumberY = geometry.centerY + totalStyle.fontSize * 0.1875;
   const totalLabelY = totalNumberY + totalStyle.labelSize + 20;
+  const look = resolvedLook(content);
+  const fps = canvas.fps;
+  const resolved = resolveMoments(content.moments, dataset, 'pie', (target) => {
+    const segment = geometry.segments[target.categoryIndex];
+    if (!segment) return null;
+    const extent = segment.endAngle - segment.startAngle;
+    const size = Math.min(geometry.radius * 0.5, Math.max(80, extent * geometry.radius * 0.45));
+    const centre = pointOnCircle(geometry.centerX, geometry.centerY, geometry.radius * 0.72, segment.midAngle);
+    // Labels point outwards from the slice, so they never sit on the pie.
+    const dx = Math.sin(segment.midAngle);
+    const dy = -Math.cos(segment.midAngle);
+    const side = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'below' : 'above';
+    return {
+      box: { x: centre.x - size / 2, y: centre.y - size / 2, width: size, height: size },
+      side,
+      span: null,
+      value: segment.value,
+      category: segment.category,
+      series: dataset.series[0]?.name ?? '',
+    };
+  });
+  const plotTransform = momentPlotTransform(resolved, frame, fps, layout);
 
   return (
-    <ChartFrame project={project} layout={layout} entranceOpacity={entranceOpacity}>
+    <ChartFrame project={project} layout={layout} entranceOpacity={entranceOpacity} plotTransform={plotTransform}>
       <g>
         {geometry.segments.map((segment, index) => {
           const extent = segment.endAngle - segment.startAngle;
@@ -54,6 +78,7 @@ export const PieChart: React.FC<{ project: ChartProject }> = ({ project }) => {
             <g
               key={`segment-${segment.category}`}
               transform={`translate(${direction.x * explode}, ${direction.y * explode})`}
+              opacity={markOpacityAt(resolved, frame, fps, index, -1)}
             >
               <path
                 transform={`translate(${geometry.centerX}, ${geometry.centerY})`}
@@ -63,6 +88,9 @@ export const PieChart: React.FC<{ project: ChartProject }> = ({ project }) => {
                   segment.startAngle + swept,
                 )}
                 fill={color}
+                stroke={look.sliceGap > 0 ? colors.background : 'none'}
+                strokeWidth={look.sliceGap}
+                strokeLinejoin="round"
               />
               {isHighlighted ? (
                 <path
@@ -160,6 +188,18 @@ export const PieChart: React.FC<{ project: ChartProject }> = ({ project }) => {
           );
         })}
       </g>
+
+      <ChartMoments
+        resolved={resolved}
+        frame={frame}
+        fps={fps}
+        layout={layout}
+        colors={colors}
+        accent={look.accentColor}
+        orientation="vertical"
+        format={(value) => `${Math.round((value / Math.max(1e-9, total)) * 100)}%`}
+        fontFamily={theme.typography.body}
+      />
 
       <ChartAnnotations project={project} layout={layout} frame={frame} />
     </ChartFrame>

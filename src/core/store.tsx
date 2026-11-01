@@ -87,6 +87,8 @@ interface WorkspaceValue {
   applyTheme: (theme: ThemeSettings) => void;
   updateBackground: (patch: Partial<BackgroundSettings>) => void;
   setDurationInFrames: (frames: number) => void;
+  /** Changes the clip length without stretching any timing (for narration-timed moments). */
+  setDurationKeepTiming: (frames: number) => void;
   updateChartContent: (patch: Partial<ChartContent>) => void;
   setChartInput: (text: string, source: ChartDataSource) => void;
   updateTextCardContent: (patch: Partial<TextCardContent>) => void;
@@ -314,6 +316,16 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
   const setDurationInFrames = useCallback(
     (frames: number) => {
       updateActive((current) => withScaledDuration(current, frames));
+    },
+    [updateActive],
+  );
+
+  const setDurationKeepTiming = useCallback(
+    (frames: number) => {
+      updateActive((current) => ({
+        ...current,
+        canvas: { ...current.canvas, durationInFrames: Math.max(1, Math.round(frames)) },
+      }));
     },
     [updateActive],
   );
@@ -1034,6 +1046,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       applyTheme,
       updateBackground,
       setDurationInFrames,
+      setDurationKeepTiming,
       updateChartContent,
       setChartInput,
       updateTextCardContent,
@@ -1103,6 +1116,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       applyTheme,
       updateBackground,
       setDurationInFrames,
+      setDurationKeepTiming,
       updateChartContent,
       setChartInput,
       updateTextCardContent,

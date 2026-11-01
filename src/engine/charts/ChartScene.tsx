@@ -3,6 +3,7 @@ import type { ChartProject } from '../../core/types';
 import { parseChartContent } from '../../core/schema';
 import { chartTypeIssues } from '../../core/chart/validate';
 import { withAdaptiveTheme } from '../../core/colors';
+import { resolvedLook } from '../../core/chart/look';
 import { BarChart } from './BarChart';
 import { LineChart } from './LineChart';
 import { PieChart } from './PieChart';
@@ -27,10 +28,16 @@ export const ChartScene: React.FC<{ project: ChartProject }> = ({ project }) => 
     );
   }
 
+  const adaptive = withAdaptiveTheme(project.theme, project.background.color);
+  const look = resolvedLook(content);
+  // The chart's own look decides the data colours and the accent, whatever the theme.
   const resolved: ChartProject = {
     ...project,
     content,
-    theme: withAdaptiveTheme(project.theme, project.background.color),
+    theme: {
+      ...adaptive,
+      colors: { ...adaptive.colors, series: [...look.colors], accent: look.accentColor },
+    },
   };
 
   if (content.chartType === 'bar') {
