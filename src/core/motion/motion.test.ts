@@ -243,3 +243,33 @@ describe('screenshot whitening', () => {
     expect(colorDistance([0, 0, 0], [255, 255, 255])).toBeCloseTo(100, 0);
   });
 });
+
+describe('built-in icons', () => {
+  it('draws every icon as an SVG in the given colours', async () => {
+    const { BUILT_IN_ICONS, iconDataUrl } = await import('./icons');
+    expect(BUILT_IN_ICONS.length).toBeGreaterThanOrEqual(30);
+    for (const icon of BUILT_IN_ICONS) {
+      const url = iconDataUrl(icon.id, { ink: '#111111', light: '#EEEEEE', mid: '#CCCCCC', accent: '#FF0000' });
+      expect(url?.startsWith('data:image/svg+xml')).toBe(true);
+      expect(decodeURIComponent(url!.split(',')[1])).toContain('#111111');
+    }
+  });
+
+  it('finds icons by name, label and related words', async () => {
+    const { findBuiltInIcon } = await import('./icons');
+    expect(findBuiltInIcon('Factory')?.name).toBe('factory');
+    expect(findBuiltInIcon('central bank')?.name).toBe('bank');
+    expect(findBuiltInIcon('tariffs')?.name).toBe('shield');
+    expect(findBuiltInIcon('EV')?.name).toBe('electric-car');
+    expect(findBuiltInIcon('power plant')?.name).toBe('power-plant');
+    expect(findBuiltInIcon('zeppelin')).toBeNull();
+  });
+
+  it('lets beats use icons without any uploads, preferring an upload with the same name', () => {
+    const built = buildMotionStory('0:00 image bank\n0:01 image factory\n0:02 stat "3" "Banks" | icon government', [asset('factory.png')], canvas, defaults);
+    expect(built.problems).toEqual([]);
+    expect(built.elements[0].assetId).toBe('icon:bank');
+    expect(built.elements[1].assetId).toBe('asset-factory.png');
+    expect(built.elements[2].iconAssetId).toBe('icon:government');
+  });
+});

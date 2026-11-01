@@ -23,7 +23,7 @@ export function defaultMotionPalette(): MotionPalette {
     ink: '#2A2724',
     muted: '#6A655E',
     onAccent: '#FFFFFF',
-    card: '#F6F4F0',
+    card: '#FFFFFF',
   };
 }
 
@@ -137,7 +137,7 @@ export function defaultMotionContent(): MotionContent {
     camera: [],
     cameraEasing: 'ease-in-out-cubic',
     drift: 0.04,
-    echo: { enabled: true, opacity: 0.16, blur: 10, scale: 1.3 },
+    echo: { enabled: true, opacity: 0.1, blur: 12, scale: 1.3 },
     palette: defaultMotionPalette(),
     story: '',
     storyEnter: 'fade',

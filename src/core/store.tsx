@@ -161,8 +161,8 @@ interface WorkspaceValue {
 const WorkspaceContext = createContext<WorkspaceValue | undefined>(undefined);
 
 const VIEW_IDS: ViewId[] = ['editor', 'projects', 'themes'];
-/** The sections in the app. Text Card and Article were retired; their old project files still open. */
-const COMPOSITION_TYPES: CompositionType[] = ['chart', 'motion', 'picture', 'timeline', 'map', 'vintage', 'screenshot'];
+/** The sections in the app. Text Card, Article and Picture Animation were retired; their old project files still open. */
+const COMPOSITION_TYPES: CompositionType[] = ['chart', 'motion', 'timeline', 'map', 'vintage', 'screenshot'];
 
 function isViewId(value: string | undefined): value is ViewId {
   return value !== undefined && (VIEW_IDS as string[]).includes(value);

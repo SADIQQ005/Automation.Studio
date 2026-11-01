@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eraser, Film, FolderOpen, Globe, Image, LineChart, Palette, Sparkles, Timer } from 'lucide-react';
+import { Eraser, Film, FolderOpen, Globe, LineChart, Palette, Sparkles, Timer } from 'lucide-react';
 import { useWorkspace } from '../core/store';
 import { COMPOSITION_LABEL } from '../core/types';
 import type { CompositionType } from '../core/types';
@@ -9,7 +9,6 @@ import { cn } from '../core/utils';
 const MODULES: { id: CompositionType; icon: React.ElementType }[] = [
   { id: 'motion', icon: Sparkles },
   { id: 'chart', icon: LineChart },
-  { id: 'picture', icon: Image },
   { id: 'timeline', icon: Timer },
   { id: 'map', icon: Globe },
   { id: 'vintage', icon: Film },

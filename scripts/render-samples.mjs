@@ -39,7 +39,6 @@ const SAMPLES = [
   { key: 'line', composition: 'ChartScene', stem: 'sample-line-chart', check: 'chart' },
   { key: 'bar', composition: 'ChartScene', stem: 'sample-bar-chart', check: 'chart' },
   { key: 'pie', composition: 'ChartScene', stem: 'sample-pie-chart', check: 'chart' },
-  { key: 'picture', composition: 'PictureScene', stem: 'sample-picture', check: 'picture' },
   { key: 'timeline', composition: 'TimelineScene', stem: 'sample-timeline', check: 'timeline' },
   { key: 'map', composition: 'MapScene', stem: 'sample-map', check: 'map' },
   { key: 'vintage', composition: 'VintageScene', stem: 'sample-vintage', check: 'vintage' },

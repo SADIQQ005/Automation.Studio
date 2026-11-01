@@ -2,7 +2,6 @@ import React from 'react';
 import { Composition } from 'remotion';
 import { EditorialTitle } from './Composition';
 import { ChartScene } from './charts/ChartScene';
-import { PictureScene } from './pictures/PictureScene';
 import { TimelineScene } from './timeline/TimelineScene';
 import { MapScene } from './maps/MapScene';
 import { VintageScene } from './vintage/VintageScene';
@@ -10,7 +9,6 @@ import { MotionScene } from './motion/MotionScene';
 import { ScreenshotScene } from './screenshot/ScreenshotScene';
 import {
   SAMPLE_CHART_PROJECT,
-  SAMPLE_PICTURE_PROJECT,
   SAMPLE_TIMELINE_PROJECT,
   SAMPLE_MAP_PROJECT,
   SAMPLE_VINTAGE_PROJECT,
@@ -20,7 +18,6 @@ import {
 
 export const RemotionRoot: React.FC = () => {
   const { canvas } = SAMPLE_CHART_PROJECT;
-  const pictureCanvas = SAMPLE_PICTURE_PROJECT.canvas;
   const timelineCanvas = SAMPLE_TIMELINE_PROJECT.canvas;
   const mapCanvas = SAMPLE_MAP_PROJECT.canvas;
   const vintageCanvas = SAMPLE_VINTAGE_PROJECT.canvas;
@@ -35,15 +32,6 @@ export const RemotionRoot: React.FC = () => {
         width={canvas.width}
         height={canvas.height}
         defaultProps={{ project: SAMPLE_CHART_PROJECT }}
-      />
-      <Composition
-        id="PictureScene"
-        component={PictureScene}
-        durationInFrames={pictureCanvas.durationInFrames}
-        fps={pictureCanvas.fps}
-        width={pictureCanvas.width}
-        height={pictureCanvas.height}
-        defaultProps={{ project: SAMPLE_PICTURE_PROJECT }}
       />
       <Composition
         id="TimelineScene"

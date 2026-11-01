@@ -17,6 +17,7 @@ import { isDarkColor } from '../../core/utils';
 import { BackgroundLayer } from '../background/BackgroundLayer';
 import { SANS_FONT_STACK, SERIF_FONT_STACK } from '../../core/fonts';
 import { CONDENSED_FONT_STACK } from '../../core/text/counter';
+import { DEFAULT_ICON_COLORS, iconDataUrl, isBuiltInIcon, type IconColors } from '../../core/motion/icons';
 
 const FONTS: Record<MotionElement['font'], string> = {
   sans: SANS_FONT_STACK,
@@ -24,8 +25,12 @@ const FONTS: Record<MotionElement['font'], string> = {
   condensed: CONDENSED_FONT_STACK,
 };
 
-const assetSource = (assets: AssetRef[], id: string | null): string | null => {
+/** The colours built-in icons are drawn in, taken from the scene so they always match. */
+const iconColors = (palette: MotionPalette): IconColors => ({ ...DEFAULT_ICON_COLORS, ink: palette.ink, accent: palette.accent });
+
+const assetSource = (assets: AssetRef[], id: string | null, palette?: MotionPalette): string | null => {
   if (!id) return null;
+  if (isBuiltInIcon(id)) return iconDataUrl(id, palette ? iconColors(palette) : DEFAULT_ICON_COLORS);
   const asset = assets.find((entry) => entry.id === id);
   if (!asset) return null;
   if (asset.dataUrl) return asset.dataUrl;
@@ -104,7 +109,7 @@ const ImageElement: React.FC<{ element: MotionElement; state: ElementState; asse
   assets,
   palette,
 }) => {
-  const src = assetSource(assets, element.assetId);
+  const src = assetSource(assets, element.assetId, palette);
   return (
     <Frame element={element} state={state}>
       <Disc element={element} palette={palette} />
@@ -262,7 +267,7 @@ const StatElement: React.FC<{ element: MotionElement; state: ElementState; asset
   assets,
   palette,
 }) => {
-  const icon = assetSource(assets, element.iconAssetId);
+  const icon = assetSource(assets, element.iconAssetId, palette);
   const number = displayText(element.text, state, element.countUp);
   const pad = element.height * 0.1;
   const iconSize = element.height * 0.62;
@@ -484,7 +489,7 @@ export const MotionView: React.FC<{ project: MotionProject }> = ({ project }) =>
   const fps = canvas.fps;
   const t = frame / fps;
   const clipSeconds = canvas.durationInFrames / fps;
-  const sceneBackground = background.color ?? '#E5E1DA';
+  const sceneBackground = background.color ?? '#F4F3F0';
   const tone = isDarkColor(sceneBackground) ? 'dark' : 'light';
   const camera = cameraAt(content, t, clipSeconds, canvas.width, canvas.height);
   const fadeIn = animation.fadeIn > 0 ? Math.min(1, t / animation.fadeIn) : 1;

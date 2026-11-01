@@ -17,7 +17,7 @@ export const ScreenshotView: React.FC<{ project: ScreenshotProject }> = ({ proje
   const clipSeconds = canvas.durationInFrames / canvas.fps;
   const asset = assets.find((entry) => entry.id === (content.cleanedAssetId ?? content.sourceAssetId));
   const src = asset?.dataUrl ?? null;
-  const sceneBackground = content.whiteFrame ? '#FFFFFF' : (background.color ?? '#E5E1DA');
+  const sceneBackground = content.whiteFrame ? '#FFFFFF' : (background.color ?? '#F4F3F0');
   const tone = isDarkColor(sceneBackground) ? 'dark' : 'light';
 
   const progress = easingFn('ease-in-out-cubic')(Math.max(0, Math.min(1, t / Math.max(0.1, clipSeconds))));

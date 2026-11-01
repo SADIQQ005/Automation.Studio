@@ -487,3 +487,10 @@ errors.
       whitening, darken text, black only; PNG download; send to Motion Graphics; page framing
 - [x] Vintage: full screen without cropping, blurred fill around a whole picture
 - [x] Tests: `src/core/motion/motion.test.ts`; render checks for both new samples
+
+## Phase 10.1 — built-in icons, white background, Picture Animation retired — DONE
+
+- [x] 38 sketch icons drawn in code (`src/core/motion/icons.ts`), palette-coloured, found by name,
+      label or related word; story falls back to them when nothing is uploaded; icon gallery
+- [x] Default background: off-white `#F4F3F0`, grain 4, vignette 5, soft centre light
+- [x] Picture Animation removed from the app (tab, composition, sample render)

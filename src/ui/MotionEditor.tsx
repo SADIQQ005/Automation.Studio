@@ -14,6 +14,7 @@ import type {
 import { EASING_OPTIONS } from '../core/animation';
 import { anchorAt, anchorTo, defaultMotionPalette, motionId, newCameraKey, newMotionElement } from '../core/motion/defaults';
 import { importMotionAsset } from '../core/motion/importAsset';
+import { BUILT_IN_ICONS, iconDataUrl } from '../core/motion/icons';
 import { buildMotionStory, withoutStoryElements } from '../core/motion/story';
 import { lastMotionSecond } from '../core/motion/animate';
 import { cn } from '../core/utils';
@@ -144,7 +145,7 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
   return (
     <div>
       <p className="mb-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
-        Upload the images, icons and vectors for this video (PNG, JPEG, WebP, GIF or SVG; several at once). Beats use them by name, so
+        Optional: upload your own images, icons and vectors (PNG, JPEG, WebP, GIF or SVG; several at once). Beats use them by name, so
         <span className="font-mono"> factory.png</span> is <span className="font-mono">image factory</span>. Pictures on white paper blend into the
         background automatically.
       </p>
@@ -209,7 +210,21 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
           </div>
         ))}
       </div>
-      {images.length === 0 ? <p className="text-[11px] text-[var(--studio-ink-muted)]">No pictures yet.</p> : null}
+      {images.length === 0 ? <p className="text-[11px] text-[var(--studio-ink-muted)]">No uploads — the built-in icons below need none.</p> : null}
+
+      <SubHeading>Built-in icons ({BUILT_IN_ICONS.length})</SubHeading>
+      <p className="mb-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+        Drawn by the app in the scene's colours, so nothing has to be imported. Use them in beats by name or by a related word —
+        <span className="font-mono"> image bank</span>, <span className="font-mono">image tariffs</span> (shield), <span className="font-mono">icon ev</span>.
+      </p>
+      <div className="grid grid-cols-4 gap-1.5">
+        {BUILT_IN_ICONS.map((icon) => (
+          <div key={icon.id} className="rounded-sm border border-[var(--studio-border)] bg-[var(--studio-bg)] p-1 text-center" title={`${icon.label} — also: ${icon.aliases.join(', ')}`}>
+            <img src={iconDataUrl(icon.id, { ink: project.content.palette.ink, accent: project.content.palette.accent, light: '#ECE9E4', mid: '#C7C2BA' }) ?? ''} alt="" className="mx-auto h-11 w-11" />
+            <div className="truncate font-mono text-[9px] text-[var(--studio-ink-muted)]">{icon.name}</div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 };
@@ -396,7 +411,11 @@ const ElementFields: React.FC<{ project: MotionProject; element: MotionElement; 
   const { palette, elements } = project.content;
   const { width: W, height: H } = project.canvas;
   const images = project.assets.filter((asset) => asset.kind === 'image');
-  const assetOptions = [{ value: '', label: 'None' }, ...images.map((asset) => ({ value: asset.id, label: asset.name }))];
+  const assetOptions = [
+    { value: '', label: 'None' },
+    ...images.map((asset) => ({ value: asset.id, label: asset.name })),
+    ...BUILT_IN_ICONS.map((icon) => ({ value: icon.id, label: `Built-in: ${icon.label}` })),
+  ];
   const connector = element.kind === 'arrow' || element.kind === 'flow' || element.kind === 'line';
 
   return (

@@ -11,6 +11,7 @@ import type {
 } from '../types';
 import { anchorAt, anchorTo, newMotionElement } from './defaults';
 import { elementBox, lastMotionSecond } from './animate';
+import { findBuiltInIcon } from './icons';
 
 /** Everything the story builds carries this prefix, so a rebuild replaces only its own work. */
 export const MOTION_STORY_PREFIX = 'story-';
@@ -262,14 +263,16 @@ export function buildMotionStory(
       case 'photo':
       case 'icon': {
         const name = rest.replace(/^["'“]|["'”]$/g, '').trim();
+        // Your uploads first; otherwise a built-in icon drawn by the app.
         const asset = findAsset(assets, name);
-        if (!asset) problems.push(`${where}: no uploaded picture is called "${name}". Upload it in Assets (it is shown as a placeholder until then).`);
-        const width = sizeWidth ?? (command === 'icon' ? 220 : 560);
-        const aspect = asset?.width && asset?.height ? asset.height / asset.width : 0.75;
+        const builtIn = asset ? null : findBuiltInIcon(name);
+        if (!asset && !builtIn) problems.push(`${where}: no uploaded picture or built-in icon is called "${name}". Upload it, or pick a built-in icon (it is shown as a placeholder until then).`);
+        const width = sizeWidth ?? (command === 'icon' ? 220 : builtIn ? 380 : 560);
+        const aspect = asset?.width && asset?.height ? asset.height / asset.width : builtIn ? 1 : 0.75;
         const element = newMotionElement('image', {
           id: id('image'),
           name: alias ?? (asset ? asset.name.replace(/\.[a-z0-9]+$/i, '') : name),
-          assetId: asset?.id ?? null,
+          assetId: asset?.id ?? builtIn?.id ?? null,
           width,
           height: sizeHeight ?? Math.round(width * aspect),
           disc: flags.has('disc') || flags.has('circle behind') || flags.has('glow'),
@@ -318,8 +321,8 @@ export function buildMotionStory(
       case 'stat':
       case 'card': {
         const [value = '', label = '', note = ''] = quoted(rest);
-        const icon = iconName ? findAsset(assets, iconName) : null;
-        if (iconName && !icon) problems.push(`${where}: no uploaded picture is called "${iconName}".`);
+        const icon = iconName ? (findAsset(assets, iconName) ?? findBuiltInIcon(iconName)) : null;
+        if (iconName && !icon) problems.push(`${where}: no uploaded picture or built-in icon is called "${iconName}".`);
         const element = newMotionElement('stat', {
           id: id('stat'),
           name: alias ?? value,

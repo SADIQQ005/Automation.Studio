@@ -7,11 +7,12 @@ It is a conventional graphics and rendering tool, not an AI video generator. Eve
 generated programmatically from your own source material with deterministic frame-based
 rendering, and finished clips are exported as MP4 for use in DaVinci Resolve.
 
-Sections: Motion Graphics, Chart, Picture Animation, Timeline Animation, Map Animation, Vintage
-Film and Clean Screenshot. Text Card and Article & Newspaper were retired from the app (their
-code and old project files remain readable). Every section starts on the same studio background —
-warm grey paper, lit softly in the middle with slightly darker edges — and the Background panel's
-"Use the studio background" brings any project back to it.
+Sections: Motion Graphics, Chart, Timeline Animation, Map Animation, Vintage Film and Clean
+Screenshot. Text Card, Article & Newspaper and Picture Animation were retired from the app (their
+code and old project files remain readable; a slow push on a photo is now a Motion Graphics
+picture with "Slow push-in"). Every section starts on the same studio background — clean
+off-white with the faintest warmth, almost no grain and barely any edge shading — and the
+Background panel's "Use the studio background" brings any project back to it.
 
 Status: **Phase 6 of 6 complete.** See `PROJECT_SPEC.md` for the specification and `TASKS.md`
 for the phase-by-phase checklist. Chart Studio renders line, bar and pie charts from pasted or
@@ -95,8 +96,14 @@ size, rotation, colours, entrance (fade, rise, drop, slide, pop, zoom, wipe, dra
 blur), exit, easing and on-screen motion (float, pulse, slow push-in), all timed in seconds so
 they match the narration and never stretch when the clip length changes.
 
-1. **Input material** — upload your pictures (PNG, JPEG, WebP, GIF or SVG, several at once).
-   Their names are how beats refer to them.
+1. **Input material** — 38 built-in sketch icons drawn by the app in the scene's colours
+   (factory, office, city skyline, bank, government, house, warehouse, shop, hospital, school,
+   port crane, cargo ship, truck, car, electric car, train, plane, oil barrel, oil pump, power
+   plant, wind turbine, solar panel, battery, chip, gear, engine, coins, money bag, banknotes,
+   rising and falling charts, globe, document, stack of papers, worker, people, wheat, shopping
+   cart, scales, shield, light bulb, flag), so a scene needs no imports. Beats find them by name
+   or a related word (`image central bank`, `image tariffs`, `icon ev`). You can still upload your
+   own pictures (PNG, JPEG, WebP, GIF or SVG, several at once); an upload with the same name wins.
 2. **Story (follow the narration)** — one beat per line, e.g.
    `0:00 image factory | center | pop | disc`, `0:01.5 tag "German industry" | below factory`,
    `0:04 arrow factory -> battery`, `0:09 stat "4.2 MILLION" "Scientists & engineers" | icon engineer`,
@@ -118,34 +125,6 @@ remaining text can be darkened or made black only, and the result re-cleans as y
 sliders. **Save PNG** downloads the white version; **To Motion Graphics** adds it to that section's
 pictures. As a clip, the page sits on the whole-white frame or on the studio background as a sheet
 of paper with a shadow, with fit, margin and a slow push-in towards a focus point.
-
-## Move a still photograph
-
-Switch to **Picture Animation** in the top bar. The left panel holds the source image:
-
-1. Import a **PNG** or **JPEG** up to 40 MB. The image is read in the browser and embedded into the
-   project; nothing is uploaded, and the original file is never modified. A source larger than 1.5×
-   the frame's long edge is downscaled to that edge when embedded, and the embed size is reported.
-2. Set the **Subject** in the **Framing** section. The preview draws the start and end camera
-   rectangles over the still and a marker where the preset will aim; click the subject in the
-   still, or drag the marker, or type **Subject X** and **Subject Y**.
-3. Choose a **Camera move** in the right panel: push in, pull back, pan left to right, pan right to
-   left, tilt up, tilt down or custom. A preset writes the start and end keyframes from the subject
-   and the animation window (start frame, duration, easing, hold). Add an intermediate keyframe to
-   pass through a point mid-move; editing a keyframe by hand switches the move to **Custom** rather
-   than discarding the edit.
-4. Turn treatments on only if the plate needs them: **brightness, contrast, saturation, vignette,
-   film grain and gentle blur**, all off by default. They are colour maths, a gradient and a
-   seeded noise field applied to the source pixels — the composition never generates or alters
-   subject matter.
-
-The camera is always clamped to the safe bounds, so the move can never reveal a blank edge: at any
-zoom the still covers the frame. Resolution is checked against the embedded pixels, so zooming past
-what the image can carry raises a warning instead of rendering a soft frame.
-
-Validated errors (missing image, malformed focus or treatments, a move that falls outside the
-clip) block the preview and the export; advisory warnings (high zoom, unseen duplicate keyframes,
-heavy treatments) are listed but do not block.
 
 ## Animate a map
 

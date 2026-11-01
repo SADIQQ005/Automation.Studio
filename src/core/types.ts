@@ -503,17 +503,17 @@ export interface BackgroundSettings {
   glow?: number;
 }
 
-/** The studio background every section starts with: warm grey paper, lit in the middle, edges a touch darker. */
-export const STUDIO_BACKGROUND_COLOR = '#E5E1DA';
+/** The studio background every section starts with: clean off-white with the faintest warmth, barely any grain or edge shading. */
+export const STUDIO_BACKGROUND_COLOR = '#F4F3F0';
 
 export const DEFAULT_BACKGROUND: BackgroundSettings = {
   color: STUDIO_BACKGROUND_COLOR,
-  texture: 10,
+  texture: 4,
   textureStyle: 'film',
   particles: 0,
   particleSpeed: 35,
-  vignette: 16,
-  glow: 60,
+  vignette: 5,
+  glow: 40,
   movingTextureStyle: 'dotted-motion',
   movingTextureOpacity: 30,
   movingTextureSpeed: 30,

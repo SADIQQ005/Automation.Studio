@@ -98,13 +98,13 @@
       "holdFrames": 30
     },
     "background": {
-      "color": "#E5E1DA",
-      "texture": 10,
+      "color": "#F4F3F0",
+      "texture": 4,
       "textureStyle": "film",
       "particles": 0,
       "particleSpeed": 35,
-      "vignette": 16,
-      "glow": 60,
+      "vignette": 5,
+      "glow": 40,
       "movingTextureStyle": "dotted-motion",
       "movingTextureOpacity": 30,
       "movingTextureSpeed": 30
