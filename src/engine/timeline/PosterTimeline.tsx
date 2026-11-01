@@ -255,11 +255,12 @@ export const CounterTimeline: React.FC<{ project: TimelineProject }> = ({ projec
   // Only the stop year gets its card, dropping in once the figures land on it.
   const atStop = state.index >= sequence.length - 1;
   const size = H * 0.72;
-  const baseline = H * 0.47 + size * 0.36;
+  // Centred in the frame: the figures' cap height is about 0.73 of the size.
+  const baseline = H / 2 + size * 0.365;
   const cellWidth = size * 0.67 * SQUEEZE;
   const numeric = state.value !== null && state.from !== null && state.to !== null;
   const digitCount = numeric ? Math.max(String(Math.round(Math.max(state.from!, state.to!))).length, 1) : 0;
-  const numberLeft = W * 0.42 - (digitCount * cellWidth) / 2;
+  const numberLeft = W / 2 - (digitCount * cellWidth) / 2;
   const digits = numeric ? odometerDigits(state.value!, digitCount, poster.countBetween, state.from!, state.to!, state.roll) : [];
 
   // The year's card: a picture with the year block, dropping in at the lower right.
@@ -268,7 +269,7 @@ export const CounterTimeline: React.FC<{ project: TimelineProject }> = ({ projec
     ? {
         entry,
         x: W * 0.94 - (h * 1.6 + yearBlockWidth(entry.label, h)),
-        y: H * 0.9 - h,
+        y: H * 0.95 - h,
         width: h * 1.6 + yearBlockWidth(entry.label, h),
         height: h,
         photoWidth: h * 1.6,
@@ -305,7 +306,7 @@ export const CounterTimeline: React.FC<{ project: TimelineProject }> = ({ projec
               ))
             : entry
               ? (
-                  <text x={0} y={0} transform={`translate(${W * 0.42} ${baseline}) scale(${SQUEEZE} 1)`} textAnchor="middle" fontFamily={SANS_FONT_STACK} fontWeight={900} fontSize={size * 0.6} fill={poster.counterColor}>
+                  <text x={0} y={0} transform={`translate(${W / 2} ${baseline}) scale(${SQUEEZE} 1)`} textAnchor="middle" fontFamily={SANS_FONT_STACK} fontWeight={900} fontSize={size * 0.6} fill={poster.counterColor}>
                     {entry.label}
                   </text>
                 )
