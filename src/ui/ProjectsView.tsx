@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { upgradeLook } from '../core/lookUpgrade';
 import { ArrowLeft, FolderOpen, Save } from 'lucide-react';
 import { useWorkspace } from '../core/store';
 import { COMPOSITION_LABEL, SCHEMA_VERSION } from '../core/types';
@@ -37,7 +38,8 @@ export const ProjectsView: React.FC = () => {
         });
         return;
       }
-      openProject(opened.project);
+      // Older files open in the Marginal Notes look; colours chosen by hand are kept.
+      openProject(upgradeLook(opened.project));
       setNotice({
         tone: 'info',
         text:
