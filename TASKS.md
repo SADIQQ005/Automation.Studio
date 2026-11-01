@@ -447,3 +447,15 @@ errors.
 - [x] Eased count with low-digit spin, optional keep-counting rate, five entrances
 - [x] Every style value configurable in the Counter tag panel; settings default in for older projects
 - [x] Tests: `src/core/text/counter.test.ts`
+
+## Map — story mode and editorial colours — DONE
+
+- [x] `MapStory` (`content.story`, defaults filled for older projects): steps timed in seconds
+- [x] Line reader (`src/core/map/story.ts`): times, countries, regions and named groups, cities,
+      routes (`->`), `world`, per-line settings; problems listed, never guessed
+- [x] Automatic framing on flat maps and the globe (main landmass clusters, contiguous US, cut
+      polygons skipped); build writes hold/travel camera keyframes, highlights, routes and markers
+      tagged `story-` so rebuilds replace only their own items
+- [x] Editorial light (default) and Editorial dark palettes; accents on every palette; recolour on
+      palette change; new items take the palette's accents; sample map moved to Editorial light
+- [x] Tests: `src/core/map/story.test.ts`

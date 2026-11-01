@@ -133,6 +133,8 @@ interface WorkspaceValue {
   setTimelineEntries: (entries: TimelineEntry[]) => void;
   updateMapContent: (patch: Partial<MapContent>) => void;
   updateMapStyle: (patch: Partial<MapStyle>) => void;
+  /** Writes a built story into the map, optionally setting the clip length without rescaling any timing. */
+  applyMapStory: (patch: Partial<MapContent>, durationInFrames: number | null) => void;
   setMapAnimation: (patch: Partial<MapAnimation>) => void;
   importMapReliefAsset: (asset: AssetRef) => void;
   clearMapReliefAsset: () => void;
@@ -779,6 +781,20 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     });
   }, []);
 
+  const applyMapStory = useCallback((patch: Partial<MapContent>, durationInFrames: number | null) => {
+    setMapProject((current) => {
+      if (current.compositionType !== 'map') return current;
+      return {
+        ...current,
+        canvas:
+          durationInFrames && durationInFrames > 0
+            ? { ...current.canvas, durationInFrames: Math.round(durationInFrames) }
+            : current.canvas,
+        content: { ...current.content, ...patch },
+      };
+    });
+  }, []);
+
   const setMapAnimation = useCallback((patch: Partial<MapAnimation>) => {
     setMapProject((current) => {
       if (current.compositionType !== 'map') return current;
@@ -1056,6 +1072,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       setTimelineEntries,
       updateMapContent,
       updateMapStyle,
+      applyMapStory,
       setMapAnimation,
       importMapReliefAsset,
       clearMapReliefAsset,
@@ -1124,6 +1141,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       setTimelineEntries,
       updateMapContent,
       updateMapStyle,
+      applyMapStory,
       setMapAnimation,
       importMapReliefAsset,
       clearMapReliefAsset,

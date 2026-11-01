@@ -34,7 +34,7 @@ import {
   newMarker,
   newRoute,
 } from '../core/map/defaults';
-import { MAP_PALETTES, clonePaletteColors, mapPaletteById } from '../core/map/palettes';
+import { MAP_PALETTES, accentPalette, clonePaletteColors, mapAccentsFor, mapPaletteById, recolorMapContent, shade } from '../core/map/palettes';
 import {
   MAP_PROJECTION_OPTIONS,
   RECTANGULAR_PROJECTIONS,
@@ -703,7 +703,21 @@ export const MapHighlightsEditor: React.FC<{ project: MapProject }> = ({ project
           ) : null}
         </ItemCard>
       ))}
-      <button type="button" className={cn(smallButton, 'w-full')} onClick={() => set([...highlights, { ...newHighlight([]), name: `Highlight ${highlights.length + 1}` }])}>
+      <button type="button" className={cn(smallButton, 'w-full')} onClick={() => {
+        const accents = mapAccentsFor(project.content.style.paletteId, project.content.style.colors);
+        const color = highlights.length === 0 ? accents.highlight : accents.cycle[highlights.length % accents.cycle.length];
+        const primary = color === accents.highlight;
+        set([
+          ...highlights,
+          {
+            ...newHighlight([]),
+            name: `Highlight ${highlights.length + 1}`,
+            color,
+            outlineColor: primary ? accents.highlightOutline : shade(color, -0.35),
+            frontColor: primary ? accents.front : shade(color, -0.55),
+          },
+        ]);
+      }}>
         <Plus size={13} strokeWidth={2} />
         Add a highlight
       </button>
@@ -765,7 +779,7 @@ export const MapMarkersEditor: React.FC<{ project: MapProject }> = ({ project })
       <button
         type="button"
         className={cn(smallButton, 'w-full')}
-        onClick={() => set([...markers, newMarker({ label: 'New place', lon: 0, lat: 0 })])}
+        onClick={() => set([...markers, newMarker({ label: 'New place', lon: 0, lat: 0 }, { color: mapAccentsFor(project.content.style.paletteId, project.content.style.colors).marker })])}
       >
         <Plus size={13} strokeWidth={2} />
         Add a marker
@@ -878,7 +892,10 @@ export const MapRoutesEditor: React.FC<{ project: MapProject }> = ({ project }) 
         onClick={() =>
           set([
             ...routes,
-            newRoute({ label: 'Shanghai', lon: 121.47, lat: 31.23 }, { label: 'Rotterdam', lon: 4.48, lat: 51.92 }),
+            newRoute({ label: 'Shanghai', lon: 121.47, lat: 31.23 }, { label: 'Rotterdam', lon: 4.48, lat: 51.92 }, {
+              color: mapAccentsFor(project.content.style.paletteId, project.content.style.colors).route,
+              travelerColor: mapAccentsFor(project.content.style.paletteId, project.content.style.colors).traveler,
+            }),
           ])
         }
       >
@@ -1125,7 +1142,8 @@ const COLOR_ROWS: { key: Exclude<keyof MapColors, 'landPalette'>; label: string 
 ];
 
 export const MapStylePanel: React.FC<{ project: MapProject }> = ({ project }) => {
-  const { updateMapStyle } = useWorkspace();
+  const { updateMapStyle, updateMapContent } = useWorkspace();
+  const [recolorItems, setRecolorItems] = useState(true);
   const { style } = project.content;
   const setColors = (patch: Partial<MapColors>) => updateMapStyle({ colors: { ...style.colors, ...patch }, paletteId: 'custom' });
   const palette = style.colors.landPalette;
@@ -1248,12 +1266,28 @@ export const MapStylePanel: React.FC<{ project: MapProject }> = ({ project }) =>
         ]}
         onChange={(id) => {
           const preset = mapPaletteById(id);
-          if (preset) updateMapStyle({ paletteId: id, colors: clonePaletteColors(preset) });
+          if (!preset) return;
+          const style = { ...project.content.style, paletteId: id, colors: clonePaletteColors(preset) };
+          if (recolorItems) updateMapContent({ ...recolorMapContent(project.content, preset), style });
+          else updateMapContent({ style });
         }}
       />
       {mapPaletteById(style.paletteId) ? (
         <p className="-mt-1 mb-3 text-[11px] text-[var(--studio-ink-muted)]">{mapPaletteById(style.paletteId)?.description}</p>
       ) : null}
+      <ToggleRow label="Choosing a palette recolours highlights, markers, routes, data and title" checked={recolorItems} onChange={setRecolorItems} />
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        {mapAccentsFor(style.paletteId, style.colors).cycle.map((color, index) => (
+          <span key={`${color}-${index}`} title={`Colour ${index + 1}: ${color}`} className="h-5 w-5 rounded-sm border border-[var(--studio-border)]" style={{ background: color }} />
+        ))}
+        <button
+          type="button"
+          className={cn(smallButton, 'ml-auto')}
+          onClick={() => updateMapContent(recolorMapContent(project.content, accentPalette(style.paletteId, style.colors)))}
+        >
+          Recolour items to match
+        </button>
+      </div>
       <SelectField
         label="Land colouring"
         value={style.landColorMode}

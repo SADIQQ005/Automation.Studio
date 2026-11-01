@@ -748,6 +748,56 @@ export interface MapText {
   panelOpacity: number;
 }
 
+/** What a story step shows. */
+export type MapStoryStepKind = 'world' | 'countries' | 'place' | 'route';
+
+/** One beat of the narration: at this time, go here and show this. */
+export interface MapStoryStep {
+  id: string;
+  /** Seconds from the start of the clip, matching the narration. */
+  at: number;
+  kind: MapStoryStepKind;
+  countryIds: string[];
+  /** The place for a place step, or the destination of a route step. */
+  place: MapPlace | null;
+  /** Where a route step starts; null starts from the previous step. */
+  from: MapPlace | null;
+  /** Custom label; empty uses the country or place names. */
+  label: string;
+  /** Move the camera to frame this step. */
+  camera: boolean;
+  /** Camera zoom, or null to frame the step automatically. */
+  zoom: number | null;
+  /** Fill the countries, or drop a marker on the place. */
+  highlight: boolean;
+  reveal: MapHighlightReveal;
+  showLabels: boolean;
+  /** Which palette colour to use, or null for the next in turn. */
+  colorIndex: number | null;
+}
+
+export interface MapStory {
+  steps: MapStoryStep[];
+  /** How long the camera takes to travel between steps. */
+  travelSeconds: number;
+  /** How long a highlight takes to appear. */
+  revealSeconds: number;
+  /** Earlier steps fade as the next one starts, or stay on screen. */
+  previous: 'fade' | 'keep';
+  /** Open on the whole world before the first step. */
+  startWide: boolean;
+  /** Every highlight in the main colour, or each in the next palette colour. */
+  colorMode: 'single' | 'cycle';
+  /** Space around the framed area, as a share of its size. */
+  padding: number;
+  /** How far other countries fade back while a step is highlighted, 0 to 1. */
+  dimOthers: number;
+  /** Zoom used for a single city or point. */
+  placeZoom: number;
+  /** Seconds the last shot holds when the clip length is set from the story. */
+  endHoldSeconds: number;
+}
+
 export interface MapContent {
   style: MapStyle;
   camera: MapCamera;
@@ -756,6 +806,8 @@ export interface MapContent {
   routes: MapRoute[];
   choropleth: MapChoropleth;
   text: MapText;
+  /** Steps timed to the narration that build the camera moves and highlights. */
+  story?: MapStory;
 }
 
 export interface MapAnimation {

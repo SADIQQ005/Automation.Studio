@@ -10,6 +10,7 @@ import {
   defaultLabelStyle,
   defaultMapAnimation,
   defaultMapCamera,
+  defaultMapStory,
   defaultMapStyle,
   defaultMapText,
 } from './map/defaults';
@@ -678,6 +679,37 @@ export const mapTextSchema = z.object({
   panelOpacity: z.number().min(0).max(1).default(0.85),
 });
 
+const storyDefaults = defaultMapStory();
+
+export const mapStoryStepSchema = z.object({
+  id: z.string().min(1),
+  at: z.number().min(0),
+  kind: z.enum(['world', 'countries', 'place', 'route']),
+  countryIds: z.array(z.string()).default([]),
+  place: mapPlaceSchema.nullable().default(null),
+  from: mapPlaceSchema.nullable().default(null),
+  label: z.string().default(''),
+  camera: z.boolean().default(true),
+  zoom: z.number().min(0.5).max(MAP_ZOOM_MAX).nullable().default(null),
+  highlight: z.boolean().default(true),
+  reveal: z.enum(['fade', 'spread']).default('fade'),
+  showLabels: z.boolean().default(true),
+  colorIndex: z.number().int().min(0).max(20).nullable().default(null),
+});
+
+export const mapStorySchema = z.object({
+  steps: z.array(mapStoryStepSchema).default([]),
+  travelSeconds: z.number().min(0.1).max(30).default(storyDefaults.travelSeconds),
+  revealSeconds: z.number().min(0.05).max(30).default(storyDefaults.revealSeconds),
+  previous: z.enum(['fade', 'keep']).default(storyDefaults.previous),
+  startWide: z.boolean().default(storyDefaults.startWide),
+  colorMode: z.enum(['single', 'cycle']).default(storyDefaults.colorMode),
+  padding: z.number().min(0).max(3).default(storyDefaults.padding),
+  dimOthers: z.number().min(0).max(1).default(storyDefaults.dimOthers),
+  placeZoom: z.number().min(1).max(MAP_ZOOM_MAX).default(storyDefaults.placeZoom),
+  endHoldSeconds: z.number().min(0).max(60).default(storyDefaults.endHoldSeconds),
+});
+
 export const mapContentSchema = z.object({
   style: mapStyleSchema.default(() => defaultMapStyle()),
   camera: mapCameraSchema.default(() => defaultMapCamera()),
@@ -686,6 +718,7 @@ export const mapContentSchema = z.object({
   routes: z.array(mapRouteSchema).default([]),
   choropleth: mapChoroplethSchema.default(() => defaultChoropleth()),
   text: mapTextSchema.default(() => defaultMapText()),
+  story: mapStorySchema.default(() => defaultMapStory()),
 });
 
 export const mapAnimationSchema = z.object({

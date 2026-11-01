@@ -49,6 +49,7 @@ import {
   MapRoutesEditor,
 } from './MapEditor';
 import { VintageMaterial } from './VintageEditor';
+import { MapStoryPanel } from './MapStoryEditor';
 import {
   ColorField,
   KeyValue,
@@ -1453,6 +1454,9 @@ export const LeftPanel: React.FC = () => {
 
       {isMapModule ? (
         <>
+          <PanelSection title="Story (follow the narration)" hint={`${project.content.story?.steps.length ?? 0} steps`}>
+            <MapStoryPanel project={project} />
+          </PanelSection>
           <PanelSection
             title="Highlights"
             hint={`${project.content.highlights.length} ${project.content.highlights.length === 1 ? 'group' : 'groups'}`}

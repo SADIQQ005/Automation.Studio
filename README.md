@@ -17,7 +17,7 @@ MP4 from inside the editor, and every project saves to and reopens from a single
 The remaining module is marked as not implemented rather than simulated with decorative controls.
 
 Map Animation Studio (Phase 8) adds animated world maps: country highlights, camera fly-tos,
-routes and data maps, drawn as a clean vector map in any of seven editable palettes or over an
+routes and data maps, drawn as a clean vector map in any of nine editable palettes, built from a narration-timed story or over an
 imported relief image. See "Animate a map" below.
 
 ## Requirements
@@ -160,8 +160,13 @@ every country, city and river is drawn from real geography, never generated. Eve
 editable; nothing is fixed.
 
 - **Map style** — **Clean vector** draws sea, land, borders, coastline, an optional
-  latitude/longitude grid and rivers. Pick a palette (Warm paper, Classic atlas, Night, Blueprint,
-  Archival, Monochrome, Political) and change any colour afterwards. Land can be one colour,
+  latitude/longitude grid and rivers. Pick a palette (Editorial light — the default — Editorial
+  dark, Warm paper, Classic atlas, Night, Blueprint, Archival, Monochrome, Political) and change
+  any colour afterwards. Each palette also carries matching accents in the newsroom style: a
+  neutral base, one strong highlight colour with a darker outline, a contrasting route colour, a
+  short set of distinct colours for several highlights at once, marker, data-map ramp and title
+  colours. Choosing a palette recolours highlights, markers, routes, data and title to match
+  (switch that off to keep your own), and **Recolour items to match** does it on demand. Land can be one colour,
   **Political** (Natural Earth's colour groups, so neighbours never share a colour) or **By
   continent**, each using an editable list of land colours. **Relief image** imports a world relief
   image (a 2:1 equirectangular PNG or JPEG, such as Natural Earth NE1/NE2 shaded relief or NASA
@@ -176,6 +181,18 @@ editable; nothing is fixed.
   to face each keyframe, with adjustable size, shading, glow and glow colour).
 - **Projection** — Natural Earth, Equal Earth, Equirectangular or Mercator, with the centre
   longitude and Antarctica on or off.
+- **Story (follow the narration)** — type one line per beat of the narration with the time it is
+  said: `0:04 Germany`, `0:09 France, Belgium | spread`, `0:15 Berlin -> Moscow`, `0:21 Moscow |
+  zoom 5`, `0:26 Middle East | label: The oil states`, `0:30 world`. Countries, continents,
+  Natural Earth regions and common groups (EU, Middle East, Southeast Asia, Scandinavia, BRICS,
+  OPEC…) become highlights, a city becomes a marker, `A -> B` becomes a route, and `world` pulls
+  back. **Build** writes the camera keyframes (holding on each view until the next line is said,
+  then travelling and framing the next area automatically, on flat maps and the globe), the
+  highlights, routes and markers, timed to land as the camera arrives and to fade as the next beat
+  starts (or stay on to build up). Pacing, colours (next palette colour each step or all one),
+  how far other countries fade back, framing space and the clip length are set in the panel, and
+  every generated item stays editable in the sections below. Rebuilding replaces only what the
+  story made.
 - **Camera** — keyframes of frame, longitude, latitude and zoom (search a city or country to aim
   at it). Between keyframes the camera either glides straight or **flies** (pulls out and comes
   back in), with an adjustable flight height and easing.

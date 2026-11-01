@@ -10,10 +10,13 @@ import type {
   MapMarker,
   MapPlace,
   MapRoute,
+  MapStory,
   MapStyle,
   MapText,
 } from '../types';
-import { DEFAULT_MAP_PALETTE_ID, clonePaletteColors, mapPaletteById, MAP_PALETTES } from './palettes';
+import { DEFAULT_MAP_PALETTE_ID, clonePaletteColors, mapAccentsFor, mapPaletteById, MAP_PALETTES } from './palettes';
+
+const ACCENTS = mapAccentsFor(DEFAULT_MAP_PALETTE_ID);
 
 let idCounter = 0;
 
@@ -114,7 +117,7 @@ export function newHighlight(
     name: 'Highlight',
     countryIds,
     fill: true,
-    color: '#D97736',
+    color: ACCENTS.highlight,
     opacity: 0.9,
     reveal: 'fade',
     spreadShape: 'radial',
@@ -122,14 +125,14 @@ export function newHighlight(
     spreadAngle: 0,
     spreadRoughness: 0.5,
     showFront: true,
-    frontColor: '#5A1E06',
+    frontColor: ACCENTS.front,
     frontWidth: 2.5,
     timing: timing(30, 20),
     staggerFrames: 8,
     exitFrame: null,
     exitDuration: 15,
     outline: true,
-    outlineColor: '#8A3F12',
+    outlineColor: ACCENTS.highlightOutline,
     outlineWidth: 1.5,
     dimOthers: 0,
     pulse: false,
@@ -147,7 +150,7 @@ export function newMarker(place: MapPlace, overrides: Partial<MapMarker> = {}): 
     id: mapItemId('mk'),
     place,
     shape: 'dot',
-    color: '#D97736',
+    color: ACCENTS.marker,
     size: 14,
     pulse: true,
     showLabel: true,
@@ -168,13 +171,13 @@ export function newRoute(from: MapPlace, to: MapPlace, overrides: Partial<MapRou
     to,
     curve: 'great-circle',
     arcHeight: 0.25,
-    color: '#D97736',
+    color: ACCENTS.route,
     width: 4,
     dash: 'solid',
     arrowHead: true,
     arrowSize: 18,
     traveler: true,
-    travelerColor: '#202020',
+    travelerColor: ACCENTS.traveler,
     travelerSize: 9,
     showEndpoints: true,
     endpointSize: 9,
@@ -219,11 +222,11 @@ export function defaultChoropleth(): MapChoropleth {
     unit: '%',
     scale: 'linear',
     steps: 0,
-    colorLow: '#F4E3D3',
-    colorMid: '#E9A46F',
-    colorHigh: '#A8461A',
+    colorLow: ACCENTS.dataLow,
+    colorMid: ACCENTS.dataMid,
+    colorHigh: ACCENTS.dataHigh,
     useMid: false,
-    noDataColor: '#E4E1DA',
+    noDataColor: ACCENTS.noData,
     domainMin: null,
     domainMax: null,
     timing: timing(20, 30),
@@ -268,6 +271,7 @@ export function defaultMapContent(): MapContent {
     routes: [],
     choropleth: defaultChoropleth(),
     text: defaultMapText(),
+    story: defaultMapStory(),
   };
 }
 
@@ -275,5 +279,21 @@ export function defaultMapAnimation(): MapAnimation {
   return {
     intro: timing(0, 0),
     text: timing(0, 18),
+  };
+}
+
+/** Story settings with no steps yet. */
+export function defaultMapStory(): MapStory {
+  return {
+    steps: [],
+    travelSeconds: 1.6,
+    revealSeconds: 0.8,
+    previous: 'fade',
+    startWide: true,
+    colorMode: 'cycle',
+    padding: 0.35,
+    dimOthers: 0.35,
+    placeZoom: 6,
+    endHoldSeconds: 2,
   };
 }
