@@ -2,7 +2,7 @@ import React from 'react';
 import { AbsoluteFill, useCurrentFrame } from 'remotion';
 import type { AssetRef, TimelinePoster, TimelineProject } from '../../core/types';
 import { SANS_FONT_STACK } from '../../core/fonts';
-import { iconDataUrl, isBuiltInIcon } from '../../core/motion/icons';
+import { iconDataUrl, iconMarkup, isBuiltInIcon } from '../../core/motion/icons';
 import {
   cardMotionAt,
   counterAt,
@@ -59,8 +59,9 @@ const YearFigures: React.FC<{ label: string; x: number; y: number; width: number
 };
 
 /** The picture panel: a print on pale paper, in black and white by default, with an optional caption. */
-const PhotoPanel: React.FC<{ src: string | null; icon: boolean; x: number; y: number; width: number; height: number; poster: TimelinePoster; caption: string; clipId: string }> = ({
+const PhotoPanel: React.FC<{ src: string | null; image: string; icon: boolean; x: number; y: number; width: number; height: number; poster: TimelinePoster; caption: string; clipId: string }> = ({
   src,
+  image,
   icon,
   x,
   y,
@@ -83,7 +84,20 @@ const PhotoPanel: React.FC<{ src: string | null; icon: boolean; x: number; y: nu
         </clipPath>
       </defs>
       <rect x={x} y={y} width={width} height={height} fill={poster.photoPaper} />
-      {src ? (
+      {icon && isBuiltInIcon(image) ? (
+        // Built-in drawings go inline so no rendered frame shows an empty print.
+        <g clipPath={`url(#${clipId})`} filter={poster.grayscale ? `url(#${GRAY_FILTER})` : undefined}>
+          <svg
+            x={x + pad}
+            y={y + pad}
+            width={width - pad * 2}
+            height={Math.max(1, imageHeight)}
+            viewBox="0 0 200 200"
+            preserveAspectRatio="xMidYMid meet"
+            dangerouslySetInnerHTML={{ __html: iconMarkup(image, poster.grayscale ? PHOTO_ICON_COLORS : undefined) ?? '' }}
+          />
+        </g>
+      ) : src ? (
         <image
           href={src}
           x={x + pad}
@@ -114,6 +128,7 @@ const YearCard: React.FC<{ card: StackCard; poster: TimelinePoster; assets: Asse
     <g>
       <PhotoPanel
         src={src}
+        image={moment.image}
         icon={isBuiltInIcon(moment.image)}
         x={photoX}
         y={0}

@@ -1037,7 +1037,7 @@ export const RightPanel: React.FC = () => {
               error={filenameError}
             />
             <TextField
-              label="Output directory"
+              label="Save to folder (on your computer, used by every section)"
               value={project.exportSettings.outputDirectory}
               onChange={(value) => setExportField('outputDirectory', value)}
               error={directoryError}

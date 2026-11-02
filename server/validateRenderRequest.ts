@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { parseProject } from '../src/core/schema';
 import { joinOutputPath, validateFilename, validateOutputDirectory } from '../src/core/utils';
@@ -49,7 +50,9 @@ export function validateRenderRequest(input: unknown, projectRoot: string): Rend
   const directoryProblem = validateOutputDirectory(exportSettings.outputDirectory);
   if (directoryProblem !== null) return { ok: false, error: directoryProblem };
 
-  const joined = joinOutputPath(exportSettings.outputDirectory, exportSettings.filename);
+  // "~/Downloads/…" means the user's home folder on this computer.
+  const directory = exportSettings.outputDirectory.trim().replace(/^~(?=\/)/, os.homedir());
+  const joined = joinOutputPath(directory, exportSettings.filename);
   const outputLocation = path.resolve(projectRoot, joined);
 
   if (outputLocation === path.resolve(projectRoot)) {

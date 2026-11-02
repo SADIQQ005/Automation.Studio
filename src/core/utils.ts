@@ -71,8 +71,8 @@ export function validateOutputDirectory(directory: string): string | null {
   if (trimmed.split('/').includes('..')) {
     return 'The output directory cannot contain ".." path segments.';
   }
-  if (!trimmed.startsWith('/') && !trimmed.startsWith('./')) {
-    return 'Use an absolute path starting with "/" or a project-relative path starting with "./".';
+  if (!trimmed.startsWith('/') && !trimmed.startsWith('./') && !trimmed.startsWith('~/')) {
+    return 'Use a folder on your computer such as "~/Downloads/Marginal Mind" or "/Users/you/Movies", or a project folder starting with "./".';
   }
   return null;
 }

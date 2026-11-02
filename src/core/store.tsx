@@ -971,6 +971,24 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
 
   const setExportField = useCallback(
     (field: 'filename' | 'outputDirectory', value: string) => {
+      if (field === 'outputDirectory') {
+        // One save folder for every section: change it once and every render goes there.
+        const setFolder = (current: Project): Project => ({ ...current, exportSettings: { ...current.exportSettings, outputDirectory: value } });
+        for (const set of [
+          setChartProject,
+          setTextCardProject,
+          setPictureProject,
+          setArticleProject,
+          setTimelineProject,
+          setMapProject,
+          setVintageProject,
+          setMotionProject,
+          setScreenshotProject,
+        ]) {
+          set(setFolder);
+        }
+        return;
+      }
       updateActive((current) => ({
         ...current,
         exportSettings: { ...current.exportSettings, [field]: value },

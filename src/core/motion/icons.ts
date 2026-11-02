@@ -376,4 +376,16 @@ export function iconDataUrl(id: string, colors: IconColors = DEFAULT_ICON_COLORS
   return url;
 }
 
+/**
+ * The icon's drawing as SVG markup for a 200 × 200 viewBox, to place inline.
+ * Inline drawings appear on the very first frame; a picture loaded from a data
+ * URL can arrive a frame late in a render and flash as an empty box.
+ */
+export function iconMarkup(id: string, colors: IconColors = DEFAULT_ICON_COLORS): string | null {
+  const name = id.startsWith(ICON_PREFIX) ? id.slice(ICON_PREFIX.length) : id;
+  const def = ICONS[name];
+  if (!def) return null;
+  return `<g stroke="${colors.ink}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">${def.draw(colors)}</g>`;
+}
+
 export const isBuiltInIcon = (id: string | null | undefined): id is string => Boolean(id && id.startsWith(ICON_PREFIX));

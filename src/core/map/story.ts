@@ -376,7 +376,7 @@ function flatView(box: Box, projection: GeoProjection, canvas: CanvasSettings, p
   return { lon: centre[0], lat: centre[1], zoom };
 }
 
-const clampZoom = (zoom: number) => Math.round(Math.min(MAP_ZOOM_MAX * 0.6, Math.max(1, zoom)) * 100) / 100;
+const clampZoom = (zoom: number) => Math.round(Math.min(MAP_ZOOM_MAX * 0.9, Math.max(1, zoom)) * 100) / 100;
 
 /** Points to frame for a step: its countries' main outlines, its place, or both ends of its route. */
 export function storyStepView(

@@ -62,7 +62,7 @@ import { mapReliefAsset, validateMap } from '../../core/map/validate';
 import { reprojectEquirectangular } from '../../core/map/relief';
 import { hashSeed, spreadShapes } from '../../core/map/spread';
 import { BackgroundLayer } from '../background/BackgroundLayer';
-import { iconDataUrl } from '../../core/motion/icons';
+import { iconMarkup } from '../../core/motion/icons';
 
 const ANTARCTICA = 'ATA';
 const LABEL_GAP = 10;
@@ -469,9 +469,10 @@ const cornerPosition = (corner: MapCorner | MapTextPosition, canvas: CanvasSetti
 
 /** A built-in drawing on the map (factories, ships, offices), centred on a point. */
 const MapIcon: React.FC<{ icon: string; at: [number, number] | number[]; size: number }> = ({ icon, at, size }) => {
-  const src = iconDataUrl(icon.startsWith('icon:') ? icon : `icon:${icon}`);
-  if (!src) return null;
-  return <image href={src} x={at[0] - size / 2} y={at[1] - size / 2} width={size} height={size} />;
+  // Drawn inline rather than loaded as a picture, so it is there on every rendered frame.
+  const markup = iconMarkup(icon.startsWith('icon:') ? icon : `icon:${icon}`);
+  if (!markup) return null;
+  return <svg x={at[0] - size / 2} y={at[1] - size / 2} width={size} height={size} viewBox="0 0 200 200" dangerouslySetInnerHTML={{ __html: markup }} />;
 };
 
 export const MapScene: React.FC<{ project: MapProject }> = ({ project }) => {
