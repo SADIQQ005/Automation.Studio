@@ -598,12 +598,23 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     const dLon = Math.abs(((place.lon - view.lon + 540) % 360) - 180);
     return dLon <= halfLon && Math.abs(place.lat - view.lat) <= halfLat;
   };
+  // The zoom each step was seen at: its own view, or the view it appeared in.
+  const seenZoom: number[] = [];
+  {
+    let current = previousView?.zoom ?? 1;
+    views.forEach((view) => {
+      if (view) current = view.zoom;
+      seenZoom.push(current);
+    });
+  }
   const autoExit = (index: number): number | null => {
     const points = itemPoints(steps[index]);
     for (let j = index + 1; j < steps.length; j += 1) {
       const view = views[j];
       if (!view || steps[j].kind === 'world' || steps[j].kind === 'route') continue;
-      if (points.length === 0 || !points.every((point) => shows(view, point))) {
+      // Close-up detail (a cluster of cities) would only crowd a much wider view.
+      const crowded = seenZoom[index] / Math.max(0.2, view.zoom) > 3;
+      if (crowded || points.length === 0 || !points.every((point) => shows(view, point))) {
         return Math.round(steps[j].at * fps) + Math.round(travelFull * 0.2);
       }
     }
@@ -616,7 +627,11 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     const nextStart = next ? Math.round(next.at * fps) : Infinity;
     if (next && nextStart <= start) warnings.push(`Steps at ${step.at}s and ${next.at}s are at the same moment.`);
     const gap = Math.max(1, nextStart - start);
-    const travel = Math.max(6, Math.min(travelFull, Math.round(gap * 0.7)));
+    // The camera only has to arrive before the next step that moves it again;
+    // steps that keep the camera (markers, routes) do not cut its flight short.
+    const nextMove = steps.slice(index + 1).find((entry) => entry.camera);
+    const moveGap = nextMove ? Math.max(1, Math.round(nextMove.at * fps) - start) : Infinity;
+    const travel = Math.max(6, Math.min(travelFull, Math.round(moveGap * 0.7)));
     let arrive = start;
 
     if (step.camera) {
