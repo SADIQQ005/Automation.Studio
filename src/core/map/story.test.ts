@@ -185,6 +185,15 @@ describe('building a story', () => {
 });
 
 describe('story automation', () => {
+  it('puts icons on places and keeps goods moving along routes', () => {
+    const steps = parseStoryScript('0:00 world\n0:01 Shanghai -> Hamburg | names\n0:03 Hamburg | icon office | keep camera').steps;
+    expect(steps[2].icon).toBe('icon:office');
+    const built = buildMapStory(contentWith('fill'), canvas, { ...defaultMapStory(), steps });
+    expect(built.content.markers[0].icon).toBe('icon:office');
+    expect(built.content.routes[0]).toMatchObject({ flow: true, labelEnds: 'end' });
+    expect(parseStoryScript('0:00 Paris | icon unicorn').problems[0]).toContain('no built-in icon');
+  });
+
   it('keeps story lines on the visible map', () => {
     const built = buildMapStory(contentWith('fill'), canvas, { ...defaultMapStory(), steps: parseStoryScript('0:00 world\n0:01 Shanghai -> New York').steps });
     expect(built.content.routes[0].stayOnMap).toBe(true);

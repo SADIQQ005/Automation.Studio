@@ -62,6 +62,7 @@ import { mapReliefAsset, validateMap } from '../../core/map/validate';
 import { reprojectEquirectangular } from '../../core/map/relief';
 import { hashSeed, spreadShapes } from '../../core/map/spread';
 import { BackgroundLayer } from '../background/BackgroundLayer';
+import { iconDataUrl } from '../../core/motion/icons';
 
 const ANTARCTICA = 'ATA';
 const LABEL_GAP = 10;
@@ -464,6 +465,13 @@ const cornerPosition = (corner: MapCorner | MapTextPosition, canvas: CanvasSetti
     x: align === 'left' ? EDGE_MARGIN : align === 'right' ? canvas.width - EDGE_MARGIN : canvas.width / 2,
     y: top ? EDGE_MARGIN : canvas.height - EDGE_MARGIN,
   } as const;
+};
+
+/** A built-in drawing on the map (factories, ships, offices), centred on a point. */
+const MapIcon: React.FC<{ icon: string; at: [number, number] | number[]; size: number }> = ({ icon, at, size }) => {
+  const src = iconDataUrl(icon.startsWith('icon:') ? icon : `icon:${icon}`);
+  if (!src) return null;
+  return <image href={src} x={at[0] - size / 2} y={at[1] - size / 2} width={size} height={size} />;
 };
 
 export const MapScene: React.FC<{ project: MapProject }> = ({ project }) => {
@@ -958,8 +966,29 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                   />
                 ) : null}
                 {route.traveler && tip && !arrived ? (
-                  <circle cx={tip[0]} cy={tip[1]} r={route.travelerSize / 2} fill={route.travelerColor} stroke={colors.labelHalo} strokeWidth={2} />
+                  route.travelerIcon ? (
+                    <MapIcon icon={route.travelerIcon} at={tip} size={route.travelerSize * 2.6} />
+                  ) : (
+                    <circle cx={tip[0]} cy={tip[1]} r={route.travelerSize / 2} fill={route.travelerColor} stroke={colors.labelHalo} strokeWidth={2} />
+                  )
                 ) : null}
+                {route.flow && arrived
+                  ? // Goods keep moving along the finished line, fading in and out at the ends.
+                    [0, 1, 2].map((k) => {
+                      const since = frame - (route.timing.startFrame + route.timing.durationInFrames);
+                      const fraction = (since / (canvas.fps * 3.2) + k / 3) % 1;
+                      const point = view.revealRoute(route, index, Math.max(0.001, fraction)).tip;
+                      if (!point) return null;
+                      const fadeEnds = Math.sin(Math.PI * fraction);
+                      return route.travelerIcon ? (
+                        <g key={k} opacity={fadeEnds}>
+                          <MapIcon icon={route.travelerIcon} at={point} size={route.travelerSize * 2.6} />
+                        </g>
+                      ) : (
+                        <circle key={k} cx={point[0]} cy={point[1]} r={route.travelerSize / 2} fill={route.travelerColor} stroke={colors.labelHalo} strokeWidth={2} opacity={fadeEnds} />
+                      );
+                    })
+                  : null}
                 {(route.labelEnds === 'both' || route.labelEnds === 'start') && start ? (
                   <MapLabel at={start} text={route.from.label} style={route.label} gap={route.endpointSize / 2 + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.min(1, progress * 4)} />
                 ) : null}
@@ -986,6 +1015,14 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                 <g transform={`translate(${at[0]} ${at[1]}) scale(${0.4 + 0.6 * grow})`}>
                   {markerShape(marker.shape, marker.size, marker.color, colors.labelHalo)}
                 </g>
+                {marker.icon ? (
+                  // A small card with the drawing, hanging just below the point (names sit above).
+                  <g transform={`translate(${at[0]} ${at[1]}) scale(${grow})`}>
+                    <line x1={0} y1={marker.size * 0.5} x2={0} y2={marker.size * 1.1} stroke={marker.color} strokeWidth={2} />
+                    <rect x={-marker.size * 1.6} y={marker.size * 1.1} width={marker.size * 3.2} height={marker.size * 3.2} rx={marker.size * 0.5} fill="#FFFFFF" stroke={marker.color} strokeWidth={2} />
+                    <MapIcon icon={marker.icon} at={[0, marker.size * 2.7]} size={marker.size * 2.6} />
+                  </g>
+                ) : null}
                 {marker.showLabel ? (
                   <MapLabel
                     at={marker.shape === 'pin' ? [at[0], at[1] - marker.size * 1.1] : at}

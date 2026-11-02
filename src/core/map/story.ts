@@ -1,4 +1,5 @@
 import { geoCentroid, geoDistance, geoPath } from 'd3';
+import { findBuiltInIcon } from '../motion/icons';
 import type { GeoProjection } from 'd3';
 import type {
   CanvasSettings,
@@ -47,6 +48,7 @@ export function newStoryStep(overrides: Partial<MapStoryStep> = {}): MapStorySte
     // No text on the map unless a beat asks for it (a label, or "names").
     showLabels: false,
     colorIndex: null,
+    icon: null,
     ...overrides,
   };
 }
@@ -227,7 +229,12 @@ export function parseStoryScript(text: string): StoryParseResult {
       const zoom = /^zoom\s*([\d.]+)$/.exec(key);
       const color = /^colou?r\s*(\d+)$/.exec(key);
       const label = /^label\s*[:=]?\s*(.*)$/i.exec(option);
-      if (zoom) step.zoom = Number(zoom[1]);
+      const iconMatch = /^icon\s+(.+)$/i.exec(option.trim());
+      if (iconMatch) {
+        const icon = findBuiltInIcon(iconMatch[1].trim());
+        if (icon) step.icon = icon.id;
+        else problems.push(`${where}: there is no built-in icon called "${iconMatch[1].trim()}".`);
+      } else if (zoom) step.zoom = Number(zoom[1]);
       else if (color) step.colorIndex = Math.max(0, Number(color[1]) - 1);
       else if (label) step.label = label[1].trim();
       else if (key === 'spread' || key === 'invade' || key === 'invasion') step.reveal = 'spread';
@@ -261,6 +268,7 @@ export function storyScriptFromSteps(steps: MapStoryStep[]): string {
       if (!step.camera) options.push('keep camera');
       if (!step.highlight && step.kind !== 'world') options.push('no highlight');
       if (step.showLabels) options.push('names');
+      if (step.icon) options.push(`icon ${step.icon.replace(/^icon:/, '')}`);
       if (step.label) options.push(`label: ${step.label}`);
       if (step.colorIndex !== null) options.push(`colour ${step.colorIndex + 1}`);
       return `${time} ${storyStepTarget(step)}${options.length ? ` | ${options.join(' | ')}` : ''}`;
@@ -667,6 +675,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             size: 18,
             pulse: true,
             showLabel: step.showLabels || Boolean(step.label),
+            icon: step.icon ?? null,
             timing: { startFrame: landing, durationInFrames: Math.max(6, Math.round(reveal * 0.7)), easing: 'ease-out-cubic' },
             exitFrame,
             exitDuration: fadeOut,
@@ -684,7 +693,12 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             name: `Story ${index + 1}: ${from.label} → ${step.place.label}`,
             color: step.colorIndex !== null ? color : accents.route,
             travelerColor: accents.traveler,
-            labelEnds: step.showLabels ? 'both' : 'none',
+            // "names" on a route names where it goes; the start is usually named already.
+            labelEnds: step.showLabels ? 'end' : 'none',
+            // Once drawn, goods keep moving along it.
+            flow: true,
+            travelerSize: 13,
+            travelerIcon: step.icon ?? null,
             // Lines from the story always stay on the visible map.
             stayOnMap: true,
             timing: {

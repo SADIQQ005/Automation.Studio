@@ -793,6 +793,8 @@ export interface MapMarker {
   size: number;
   pulse: boolean;
   showLabel: boolean;
+  /** A built-in drawing ("icon:factory") shown on a small card above the point. */
+  icon?: string | null;
   label: MapLabelStyle;
   timing: KeyframeTiming;
   exitFrame: number | null;
@@ -822,6 +824,9 @@ export interface MapRoute {
   traveler: boolean;
   travelerColor: string;
   travelerSize: number;
+  /** Once drawn, goods keep moving along the line: small dots, or the drawing in travelerIcon. */
+  flow?: boolean;
+  travelerIcon?: string | null;
   showEndpoints: boolean;
   endpointSize: number;
   /** Which ends of the route carry their place name. */
@@ -904,6 +909,8 @@ export interface MapStoryStep {
   showLabels: boolean;
   /** Which palette colour to use, or null for the next in turn. */
   colorIndex: number | null;
+  /** A built-in drawing: on a card above a place, or moving along a route. */
+  icon: string | null;
 }
 
 export interface MapStory {

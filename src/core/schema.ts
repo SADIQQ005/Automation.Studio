@@ -658,6 +658,7 @@ export const mapMarkerSchema = z.object({
   size: z.number().min(1).max(200),
   pulse: z.boolean().default(false),
   showLabel: z.boolean().default(true),
+  icon: z.string().nullable().default(null),
   label: labelDefault({ size: 26, position: 'right', offsetX: 6 }),
   timing: mapTimingSchema,
   exitFrame: exitFrameSchema,
@@ -681,6 +682,8 @@ export const mapRouteSchema = z.object({
   traveler: z.boolean().default(false),
   travelerColor: hexColor.default('#202020'),
   travelerSize: z.number().min(1).max(100).default(9),
+  flow: z.boolean().default(false),
+  travelerIcon: z.string().nullable().default(null),
   showEndpoints: z.boolean().default(true),
   endpointSize: z.number().min(0).max(100).default(9),
   labelEnds: z.enum(['both', 'start', 'end', 'none']).default('both'),
@@ -754,6 +757,7 @@ export const mapStoryStepSchema = z.object({
   reveal: z.enum(['fade', 'spread']).default('fade'),
   showLabels: z.boolean().default(true),
   colorIndex: z.number().int().min(0).max(20).nullable().default(null),
+  icon: z.string().nullable().default(null),
 });
 
 export const mapStorySchema = z.object({

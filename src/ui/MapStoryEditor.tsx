@@ -98,7 +98,7 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
         <div className="mt-1.5">
           <span className="font-mono">label: text</span>, <span className="font-mono">zoom 4</span>, <span className="font-mono">spread</span> (fills like an invasion),{' '}
           <span className="font-mono">keep camera</span>, <span className="font-mono">follow</span> (a route the camera flies along),{' '}
-          <span className="font-mono">no highlight</span>, <span className="font-mono">names</span> (show country or city names), <span className="font-mono">colour 2</span>. The map shows no text
+          <span className="font-mono">no highlight</span>, <span className="font-mono">names</span> (show country or city names), <span className="font-mono">icon factory</span> (a drawing on a card under a city, or moving along a route; any built-in icon from Motion Graphics), <span className="font-mono">colour 2</span>. The map shows no text
           unless you ask for it with a label or names. Regions such as
           Europe, Western Africa, Middle East, EU, Southeast Asia, Scandinavia or BRICS work too.
         </div>
