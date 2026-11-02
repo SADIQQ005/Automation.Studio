@@ -185,6 +185,14 @@ describe('building a story', () => {
 });
 
 describe('story automation', () => {
+  it('puts no text on the map unless a beat asks for it', () => {
+    const steps = parseStoryScript('0:00 China\n0:03 Shenzhen\n0:05 world\n0:06 Shanghai -> Hamburg\n0:08 Japan | names\n0:09 Brazil | label: Big market').steps;
+    const built = buildMapStory(contentWith('fill'), canvas, { ...defaultMapStory(), steps });
+    expect(built.content.highlights.map((highlight) => highlight.labelMode)).toEqual(['none', 'country-names', 'custom']);
+    expect(built.content.markers[0].showLabel).toBe(false);
+    expect(built.content.routes[0].labelEnds).toBe('none');
+  });
+
   it('draws routes over a world view in place, unless told to follow', () => {
     const steps = parseStoryScript('0:00 China\n0:03 world\n0:04 Shanghai -> Hamburg\n0:05 Shanghai -> Lagos | follow').steps;
     expect(steps.map((step) => step.camera)).toEqual([true, true, false, true]);

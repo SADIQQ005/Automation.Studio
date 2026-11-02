@@ -44,7 +44,8 @@ export function newStoryStep(overrides: Partial<MapStoryStep> = {}): MapStorySte
     zoom: null,
     highlight: true,
     reveal: 'fade',
-    showLabels: true,
+    // No text on the map unless a beat asks for it (a label, or "names").
+    showLabels: false,
     colorIndex: null,
     ...overrides,
   };
@@ -235,6 +236,7 @@ export function parseStoryScript(text: string): StoryParseResult {
       else if (['follow', 'go', 'move camera', 'camera'].includes(key)) explicitCamera = true;
       else if (['no highlight', 'no fill', 'camera only', 'look'].includes(key)) step.highlight = false;
       else if (['no labels', 'no label', 'unlabelled', 'unlabeled'].includes(key)) step.showLabels = false;
+      else if (['names', 'labels', 'show names', 'name'].includes(key)) step.showLabels = true;
       else problems.push(`${where}: did not understand "${option}".`);
     }
     // A route over the whole world draws in place rather than zooming in on it.
@@ -258,7 +260,7 @@ export function storyScriptFromSteps(steps: MapStoryStep[]): string {
       if (step.zoom !== null) options.push(`zoom ${step.zoom}`);
       if (!step.camera) options.push('keep camera');
       if (!step.highlight && step.kind !== 'world') options.push('no highlight');
-      if (!step.showLabels) options.push('no labels');
+      if (step.showLabels) options.push('names');
       if (step.label) options.push(`label: ${step.label}`);
       if (step.colorIndex !== null) options.push(`colour ${step.colorIndex + 1}`);
       return `${time} ${storyStepTarget(step)}${options.length ? ` | ${options.join(' | ')}` : ''}`;
@@ -646,7 +648,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           exitFrame,
           exitDuration: fadeOut,
           dimOthers: story.dimOthers,
-          labelMode: !step.showLabels ? 'none' : step.label ? 'custom' : step.countryIds.length > 6 ? 'none' : 'country-names',
+          // Only the text the beat asks for: its label, or the country names with "names".
+          labelMode: step.label ? 'custom' : step.showLabels && step.countryIds.length <= 6 ? 'country-names' : 'none',
           labelText: step.label,
           label: defaultLabelStyle({ position: 'center', size: step.countryIds.length > 3 ? 24 : 30, weight: 700 }),
         }),
@@ -663,7 +666,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             color: step.colorIndex !== null ? color : accents.marker,
             size: 18,
             pulse: true,
-            showLabel: step.showLabels,
+            showLabel: step.showLabels || Boolean(step.label),
             timing: { startFrame: landing, durationInFrames: Math.max(6, Math.round(reveal * 0.7)), easing: 'ease-out-cubic' },
             exitFrame,
             exitDuration: fadeOut,
