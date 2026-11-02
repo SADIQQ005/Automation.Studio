@@ -33,6 +33,31 @@ interface RenderJob {
 
 const jobs = new Map<string, RenderJob>();
 let serveUrlPromise: Promise<string> | null = null;
+/** The newest change to the app's code when the bundle was built. */
+let bundledAt = 0;
+
+/** The time of the most recent change to any file under src/ (a quick walk, no reading). */
+function latestSourceChange(dir = path.resolve(projectRoot, 'src')): number {
+  let latest = 0;
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) latest = Math.max(latest, latestSourceChange(full));
+    else {
+      try {
+        latest = Math.max(latest, fs.statSync(full).mtimeMs);
+      } catch {
+        // A file that vanished mid-walk does not matter.
+      }
+    }
+  }
+  return latest;
+}
 
 const initialUpdate = (): RenderUpdate => ({
   status: 'bundling',
@@ -97,7 +122,12 @@ function describeError(error: unknown, browserLogs: string[]): string {
 }
 
 function getServeUrl(onProgress: (percent: number) => void): Promise<string> {
+  // Rebuild when the app's code has changed since the last bundle, so a render
+  // always matches the preview (an update no longer needs a server restart).
+  const changed = latestSourceChange();
+  if (serveUrlPromise !== null && changed > bundledAt) serveUrlPromise = null;
   if (serveUrlPromise === null) {
+    bundledAt = changed;
     serveUrlPromise = bundle({
       entryPoint: path.resolve(projectRoot, RENDER_ENTRY),
       publicDir: null,
