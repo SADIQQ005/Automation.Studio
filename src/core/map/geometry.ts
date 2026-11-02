@@ -379,7 +379,9 @@ export function routeSegments(route: MapRoute, projection: GeoProjection): Point
     for (let index = 0; index <= ROUTE_SAMPLES; index += 1) {
       coordinates.push(interpolate(index / ROUTE_SAMPLES) as LonLat);
     }
-    return collectSegments(projection, { type: 'LineString', coordinates });
+    const segments = collectSegments(projection, { type: 'LineString', coordinates });
+    // Cut at the map edge: keep it on the map as an arc instead, if asked.
+    if (!(route.stayOnMap && segments.length > 1)) return segments;
   }
   const a = project(projection, fromLL[0], fromLL[1]);
   const b = project(projection, toLL[0], toLL[1]);
@@ -490,12 +492,17 @@ export function unwrappedRouteSegments(route: MapRoute, projection: GeoProjectio
       const point = project(projection, ll[0], ll[1]);
       if (point) points.push(point);
     }
-    return points.length >= 2 ? [unwrap(points)] : [];
+    const line = points.length >= 2 ? unwrap(points) : [];
+    const end = project(projection, toLL[0], toLL[1]);
+    // A great circle that leaves the map and comes back on the far side would
+    // end on another copy of the world; if asked, draw an arc across the map.
+    const leaves = route.stayOnMap && end && line.length > 0 && Math.abs(line[line.length - 1][0] - end[0]) > wrap / 2;
+    if (!leaves) return line.length >= 2 ? [line] : [];
   }
   const a = project(projection, fromLL[0], fromLL[1]);
   const bRaw = project(projection, toLL[0], toLL[1]);
   if (!a || !bRaw) return [];
-  const b: Point = [nearestWrap(bRaw[0], a[0], wrap), bRaw[1]];
+  const b: Point = route.stayOnMap ? bRaw : [nearestWrap(bRaw[0], a[0], wrap), bRaw[1]];
   return arcOrStraight(route, a, b);
 }
 

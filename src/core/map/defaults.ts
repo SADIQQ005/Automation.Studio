@@ -171,6 +171,7 @@ export function newRoute(from: MapPlace, to: MapPlace, overrides: Partial<MapRou
     to,
     curve: 'great-circle',
     arcHeight: 0.25,
+    stayOnMap: false,
     color: ACCENTS.route,
     width: 4,
     dash: 'solid',

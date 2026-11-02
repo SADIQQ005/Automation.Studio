@@ -808,6 +808,12 @@ export interface MapRoute {
   curve: MapRouteCurve;
   /** Bend of an arc route as a share of its length, 0 to 0.8. */
   arcHeight: number;
+  /**
+   * Keep the line on the visible map: a great circle that would run off one
+   * edge and come back on the other (China to New York over the Pacific) is
+   * drawn as an arc across the map instead.
+   */
+  stayOnMap?: boolean;
   color: string;
   width: number;
   dash: MapStrokeDash;

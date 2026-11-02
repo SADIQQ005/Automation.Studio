@@ -685,6 +685,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             color: step.colorIndex !== null ? color : accents.route,
             travelerColor: accents.traveler,
             labelEnds: step.showLabels ? 'both' : 'none',
+            // Lines from the story always stay on the visible map.
+            stayOnMap: true,
             timing: {
               startFrame: step.camera ? Math.max(start, landing - Math.round(travel * 0.3)) : start,
               durationInFrames: Math.max(reveal, Math.round(Math.min(gap, travelFull * 1.5) * 0.8)),

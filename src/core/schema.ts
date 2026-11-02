@@ -672,6 +672,7 @@ export const mapRouteSchema = z.object({
   to: mapPlaceSchema,
   curve: z.enum(['great-circle', 'arc', 'straight']).default('great-circle'),
   arcHeight: z.number().min(-0.8).max(0.8).default(0.25),
+  stayOnMap: z.boolean().default(false),
   color: hexColor,
   width: z.number().min(0.5).max(60),
   dash: z.enum(['solid', 'dashed', 'dotted']).default('solid'),

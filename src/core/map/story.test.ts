@@ -185,6 +185,11 @@ describe('building a story', () => {
 });
 
 describe('story automation', () => {
+  it('keeps story lines on the visible map', () => {
+    const built = buildMapStory(contentWith('fill'), canvas, { ...defaultMapStory(), steps: parseStoryScript('0:00 world\n0:01 Shanghai -> New York').steps });
+    expect(built.content.routes[0].stayOnMap).toBe(true);
+  });
+
   it('puts no text on the map unless a beat asks for it', () => {
     const steps = parseStoryScript('0:00 China\n0:03 Shenzhen\n0:05 world\n0:06 Shanghai -> Hamburg\n0:08 Japan | names\n0:09 Brazil | label: Big market').steps;
     const built = buildMapStory(contentWith('fill'), canvas, { ...defaultMapStory(), steps });
