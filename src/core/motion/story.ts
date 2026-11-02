@@ -314,6 +314,8 @@ export function buildMotionStory(
       const iconMatch = /^icon\s+(.+)$/.exec(key);
       const curve = /^curve\s+(-?\d+(?:\.\d+)?)$/.exec(key);
       if (POSITIONS[key]) placement = { kind: 'at', x: POSITIONS[key][0] * W, y: POSITIONS[key][1] * H };
+      // "over 0.4" is a length, not "above an element called 0.4".
+      else if (over) enterSeconds = Number(over[1]);
       else if (rel) {
         const side = rel[1] === 'under' ? 'below' : rel[1] === 'over' ? 'above' : rel[1] === 'left of' ? 'left' : rel[1] === 'right of' ? 'right' : (rel[1] as 'below' | 'above');
         placement = { kind: 'relative', to: rel[2], side };
@@ -323,7 +325,6 @@ export function buildMotionStory(
         placement = { kind: 'at', x: at2[2] || x <= 100 ? (x / 100) * W : x, y: at2[4] || y <= 100 ? (y / 100) * H : y };
       } else if (size) sizeWidth = Number(size[2]);
       else if (height) sizeHeight = Number(height[1]);
-      else if (over) enterSeconds = Number(over[1]);
       else if (zoomMatch) zoom = Number(zoomMatch[1]);
       else if (colorMatch) color = colorMatch[1].toUpperCase();
       else if (asMatch) alias = asMatch[1].trim();

@@ -349,3 +349,12 @@ describe('pen marks', () => {
     expect(bracePath({ x: 0, y: 0 }, { x: 200, y: 0 }, 20, -1)).toContain('100.0,40.0');
   });
 });
+
+describe('story options', () => {
+  it('reads "over 0.4" as the entrance length, not a place', () => {
+    const built = buildMotionStory('0:00 title "Hello" | at 50% 40% | over 0.4', [], canvas, defaults);
+    expect(built.problems).toEqual([]);
+    expect(built.elements[0].enterDuration).toBe(0.4);
+    expect(built.elements[0].y).toBe(432);
+  });
+});
