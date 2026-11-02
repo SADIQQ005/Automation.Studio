@@ -906,8 +906,17 @@ export interface MapStory {
   travelSeconds: number;
   /** How long a highlight takes to appear. */
   revealSeconds: number;
-  /** Earlier steps fade as the next one starts, or stay on screen. */
-  previous: 'fade' | 'keep';
+  /**
+   * Earlier steps: auto keeps them while the camera still shows them (pulling
+   * out to the world, zooming out to a country around a city, drawing routes)
+   * and fades them when the camera moves somewhere they are not; fade always
+   * fades them as the next step starts; keep leaves everything on.
+   */
+  previous: 'auto' | 'fade' | 'keep';
+  /** Building clears every highlight, route and marker first, not just what an earlier build made. */
+  replaceAll: boolean;
+  /** The clip length in seconds; null fits it to the story. */
+  clipSeconds: number | null;
   /** Open on the whole world before the first step. */
   startWide: boolean;
   /** Every highlight in the main colour, or each in the next palette colour. */

@@ -47,3 +47,14 @@ describe('moving older work onto the Marginal Notes look', () => {
     expect(after.content.palette.accent).toBe('#00FF00');
   });
 });
+
+describe('the old map sample', () => {
+  it('opens cleared, ready for a story', async () => {
+    const { SAMPLE_MAP_PROJECT } = await import('./project');
+    const { clearMapSample } = await import('./lookUpgrade');
+    const cleared = clearMapSample(SAMPLE_MAP_PROJECT) as import('./types').MapProject;
+    expect(cleared.content.text.title).toBe('');
+    expect(cleared.content.routes).toHaveLength(0);
+    expect(cleared.content.camera.keyframes).toHaveLength(0);
+  });
+});

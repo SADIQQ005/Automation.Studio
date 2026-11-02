@@ -153,6 +153,8 @@ export function parseStoryScript(text: string): StoryParseResult {
   const steps: MapStoryStep[] = [];
   const problems: string[] = [];
   let lastTime = -4;
+  // What the camera last framed, so a route drawn over a whole-world view keeps that view.
+  let lastCameraKind: MapStoryStep['kind'] | null = null;
   text.split(/\r?\n/).forEach((rawLine, lineIndex) => {
     const line = rawLine.trim();
     if (!line || line.startsWith('#')) return;
@@ -218,6 +220,7 @@ export function parseStoryScript(text: string): StoryParseResult {
       }
     }
 
+    let explicitCamera = false;
     for (const option of optionParts.map((part) => part.trim()).filter(Boolean)) {
       const key = normalizeName(option);
       const zoom = /^zoom\s*([\d.]+)$/.exec(key);
@@ -229,10 +232,14 @@ export function parseStoryScript(text: string): StoryParseResult {
       else if (key === 'spread' || key === 'invade' || key === 'invasion') step.reveal = 'spread';
       else if (key === 'fade') step.reveal = 'fade';
       else if (['keep camera', 'stay', 'no camera', 'hold'].includes(key)) step.camera = false;
+      else if (['follow', 'go', 'move camera', 'camera'].includes(key)) explicitCamera = true;
       else if (['no highlight', 'no fill', 'camera only', 'look'].includes(key)) step.highlight = false;
       else if (['no labels', 'no label', 'unlabelled', 'unlabeled'].includes(key)) step.showLabels = false;
       else problems.push(`${where}: did not understand "${option}".`);
     }
+    // A route over the whole world draws in place rather than zooming in on it.
+    if (step.kind === 'route' && step.camera && !explicitCamera && lastCameraKind === 'world') step.camera = false;
+    if (step.camera) lastCameraKind = step.kind;
     steps.push(step);
   });
   steps.sort((a, b) => a.at - b.at);
@@ -526,7 +533,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
   const steps = [...story.steps].sort((a, b) => a.at - b.at);
   const accents = mapAccentsFor(content.style.paletteId, content.style.colors);
   const cycle = accents.cycle.length > 0 ? accents.cycle : [accents.highlight];
-  const base = withoutStoryItems(content);
+  // By default a build starts from a clean map: whatever was on it before is cleared.
+  const base =
+    story.replaceAll !== false ? { ...withoutStoryItems(content), highlights: [], markers: [], routes: [] } : withoutStoryItems(content);
   const warnings: string[] = [];
   const keyframes: MapCameraKeyframe[] = [];
   const highlights: MapHighlight[] = [];
@@ -556,6 +565,41 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     pushKey(0, wide, 'open');
   }
 
+  // Where the camera frames each step, worked out up front so "auto" can tell
+  // whether a later view still shows an earlier item.
+  const views: (StoryView | null)[] = [];
+  {
+    let before: StoryView | null = previousView;
+    for (const step of steps) {
+      const view = step.camera ? storyStepView(step, content.style, canvas, story, before) : null;
+      views.push(view);
+      if (view) before = view;
+    }
+  }
+  const itemPoints = (step: MapStoryStep): MapPlace[] => {
+    if (step.kind === 'route') return [step.from ?? null, step.place].filter((place): place is MapPlace => Boolean(place));
+    const anchor = storyStepAnchor(step);
+    return anchor ? [anchor] : [];
+  };
+  /** Roughly what a view shows: a 16:9 frame of the world at zoom 1, narrowing as it zooms in. */
+  const shows = (view: StoryView, place: MapPlace) => {
+    const halfLon = 165 / Math.max(0.2, view.zoom);
+    const halfLat = 80 / Math.max(0.2, view.zoom);
+    const dLon = Math.abs(((place.lon - view.lon + 540) % 360) - 180);
+    return dLon <= halfLon && Math.abs(place.lat - view.lat) <= halfLat;
+  };
+  const autoExit = (index: number): number | null => {
+    const points = itemPoints(steps[index]);
+    for (let j = index + 1; j < steps.length; j += 1) {
+      const view = views[j];
+      if (!view || steps[j].kind === 'world' || steps[j].kind === 'route') continue;
+      if (points.length === 0 || !points.every((point) => shows(view, point))) {
+        return Math.round(steps[j].at * fps) + Math.round(travelFull * 0.2);
+      }
+    }
+    return null;
+  };
+
   steps.forEach((step, index) => {
     const start = Math.max(0, Math.round(step.at * fps));
     const next = steps[index + 1];
@@ -566,7 +610,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     let arrive = start;
 
     if (step.camera) {
-      const view = storyStepView(step, content.style, canvas, story, previousView);
+      const view = views[index] ?? storyStepView(step, content.style, canvas, story, previousView);
       if (previousView && start > lastKeyFrame + 1) pushKey(start, previousView, `${index}-hold`);
       if (!previousView && start > 0) pushKey(0, view, `${index}-first`);
       arrive = pushKey(previousView ? start + travel : start, view, `${index}`);
@@ -577,8 +621,13 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     const colorIndex = step.colorIndex ?? (story.colorMode === 'cycle' ? colorTurn : 0);
     const color = cycle[colorIndex % cycle.length];
     const primary = color === accents.highlight;
-    const exitFrame =
-      story.previous === 'fade' && next ? Math.max(landing + reveal + 1, nextStart + Math.round(travel * 0.2)) : null;
+    const exitRaw =
+      story.previous === 'fade' && next
+        ? nextStart + Math.round(travel * 0.2)
+        : story.previous === 'auto'
+          ? autoExit(index)
+          : null;
+    const exitFrame = exitRaw === null ? null : Math.max(landing + reveal + 1, exitRaw);
 
     if (step.kind === 'countries' && step.highlight && step.countryIds.length > 0) {
       const single = step.countryIds.length === 1;
@@ -655,7 +704,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     keyframes.length > 0
       ? { ...base.camera, enabled: true, keyframes }
       : base.camera;
-  const suggestedDuration = Math.max(1, Math.round(lastFrame + Math.max(0, story.endHoldSeconds) * fps));
+  const fitted = Math.max(1, Math.round(lastFrame + Math.max(0, story.endHoldSeconds) * fps));
+  // A length typed for the clip (to match the narration) wins over the fitted one.
+  const suggestedDuration = story.clipSeconds ? Math.max(1, Math.round(story.clipSeconds * fps)) : fitted;
   if (lastFrame >= canvas.durationInFrames) {
     warnings.push(
       `The last step finishes at ${(lastFrame / fps).toFixed(1)}s, after the clip ends at ${(canvas.durationInFrames / fps).toFixed(1)}s. Tick "Set the clip length from the story" or lengthen the clip.`,

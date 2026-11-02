@@ -288,12 +288,32 @@ export function defaultMapStory(): MapStory {
     steps: [],
     travelSeconds: 1.6,
     revealSeconds: 0.8,
-    previous: 'fade',
+    previous: 'auto',
+    replaceAll: true,
+    clipSeconds: null,
     startWide: true,
     colorMode: 'single',
     padding: 0.35,
     dimOthers: 0.35,
     placeZoom: 6,
     endHoldSeconds: 2,
+  };
+}
+
+/**
+ * A map with nothing on it: no title, highlights, routes or markers, and the
+ * camera resting on the whole world, ready for a story to be pasted in. The
+ * look (style, palette, projection) is kept.
+ */
+export function clearedMapContent(content: MapContent): MapContent {
+  return {
+    ...content,
+    camera: { ...content.camera, enabled: false, keyframes: [] },
+    highlights: [],
+    markers: [],
+    routes: [],
+    choropleth: { ...content.choropleth, enabled: false },
+    text: { ...content.text, title: '', subtitle: '' },
+    story: { ...defaultMapStory() },
   };
 }

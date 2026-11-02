@@ -22,6 +22,7 @@ import type {
   MotionProject,
   ScreenshotProject,
 } from './types';
+import { clearedMapContent } from './map/defaults';
 import { parseProject } from './schema';
 
 function loadSample<T extends Project>(props: unknown, file: string, compositionType: T['compositionType']): T {
@@ -96,6 +97,13 @@ export const SAMPLE_MAP_PROJECT = loadSample<MapProject>(
   'samples/projects/sample-map.json',
   'map',
 );
+
+/** What the Map section opens with: the sample's look with nothing on the map yet. */
+export const BLANK_MAP_PROJECT: MapProject = {
+  ...SAMPLE_MAP_PROJECT,
+  name: 'Map animation',
+  content: clearedMapContent(SAMPLE_MAP_PROJECT.content),
+};
 
 export const SAMPLE_VINTAGE_PROJECT = loadSample<VintageProject>(
   vintageSample,

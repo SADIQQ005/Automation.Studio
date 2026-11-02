@@ -1,6 +1,6 @@
 import { migrateProjectInput, MIGRATIONS, type MigrationMap } from './migrate';
 import { parseProject } from './schema';
-import { upgradeLook } from './lookUpgrade';
+import { clearMapSample, upgradeLook } from './lookUpgrade';
 import { SCHEMA_VERSION, type Project } from './types';
 
 export type SerializeResult =
@@ -134,7 +134,7 @@ export function loadWorkspace(): PersistedWorkspace | null {
     try {
       const result = deserializeProject(JSON.stringify(value));
       // Work left open from before the Marginal Notes look reopens in it.
-      return result.ok ? upgradeLook(result.project) : null;
+      return result.ok ? clearMapSample(upgradeLook(result.project)) : null;
     } catch {
       return null;
     }

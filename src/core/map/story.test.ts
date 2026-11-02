@@ -159,10 +159,13 @@ describe('building a story', () => {
     expect(new Set(built.content.highlights.map((highlight) => highlight.color)).size).toBe(1);
   });
 
-  it('replaces its own items on a rebuild and keeps hand-made ones', () => {
+  it('replaces its own items on a rebuild and, when asked, keeps hand-made ones', () => {
     const own = newHighlight(['JPN'], { id: 'hl-mine' });
     const content = { ...contentWith('fill'), highlights: [own] };
-    const story = { ...defaultMapStory(), steps: parseStoryScript(script).steps };
+    // By default a build starts from a clean map.
+    const clean = buildMapStory(content, canvas, { ...defaultMapStory(), steps: parseStoryScript(script).steps });
+    expect(clean.content.highlights.some((highlight) => highlight.id === 'hl-mine')).toBe(false);
+    const story = { ...defaultMapStory(), replaceAll: false, steps: parseStoryScript(script).steps };
     const first = buildMapStory(content, canvas, story);
     const again = buildMapStory({ ...content, ...first.content }, canvas, story);
     expect(again.content.highlights).toHaveLength(3);
@@ -178,6 +181,28 @@ describe('building a story', () => {
     const result = parseProject(raw);
     if (!result.ok) throw new Error(result.problems.join('; '));
     expect((result.project as MapProject).content.story).toEqual(defaultMapStory());
+  });
+});
+
+describe('story automation', () => {
+  it('draws routes over a world view in place, unless told to follow', () => {
+    const steps = parseStoryScript('0:00 China\n0:03 world\n0:04 Shanghai -> Hamburg\n0:05 Shanghai -> Lagos | follow').steps;
+    expect(steps.map((step) => step.camera)).toEqual([true, true, false, true]);
+  });
+
+  it('keeps earlier items on while the camera still shows them, and fades them when it moves away', () => {
+    const story = { ...defaultMapStory(), steps: parseStoryScript('0:00 Shenzhen\n0:03 China\n0:06 world\n0:08 Brazil').steps };
+    const built = buildMapStory(contentWith('fill'), canvas, story);
+    const marker = built.content.markers[0];
+    const china = built.content.highlights[0];
+    // Zooming out to China and to the world keeps both; flying to Brazil fades them.
+    expect(marker.exitFrame).toBeGreaterThanOrEqual(8 * 30);
+    expect(china.exitFrame).toBeGreaterThanOrEqual(8 * 30);
+  });
+
+  it('uses a typed clip length over the fitted one', () => {
+    const story = { ...defaultMapStory(), clipSeconds: 15.1, steps: parseStoryScript('0:00 China').steps };
+    expect(buildMapStory(contentWith('fill'), canvas, story).suggestedDuration).toBe(453);
   });
 });
 

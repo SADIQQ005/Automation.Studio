@@ -44,7 +44,7 @@ import {
   SAMPLE_PICTURE_PROJECT,
   SAMPLE_TEXT_CARD_PROJECT,
   SAMPLE_TIMELINE_PROJECT,
-  SAMPLE_MAP_PROJECT,
+  BLANK_MAP_PROJECT,
   SAMPLE_VINTAGE_PROJECT,
   SAMPLE_MOTION_PROJECT,
   SAMPLE_SCREENSHOT_PROJECT,
@@ -199,7 +199,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     () => restored?.timeline ?? SAMPLE_TIMELINE_PROJECT,
   );
   const [mapProject, setMapProject] = useState<Project>(
-    () => restored?.map ?? SAMPLE_MAP_PROJECT,
+    () => restored?.map ?? BLANK_MAP_PROJECT,
   );
   const [vintageProject, setVintageProject] = useState<Project>(
     () => restored?.vintage ?? SAMPLE_VINTAGE_PROJECT,

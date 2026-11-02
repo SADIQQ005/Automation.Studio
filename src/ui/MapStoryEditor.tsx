@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Play, Trash2 } from 'lucide-react';
 import { useWorkspace } from '../core/store';
 import type { MapProject, MapStory, MapStoryStep } from '../core/types';
-import { defaultMapStory } from '../core/map/defaults';
+import { clearedMapContent, defaultMapStory } from '../core/map/defaults';
 import {
   buildMapStory,
   parseStoryScript,
@@ -25,12 +25,12 @@ const SubHeading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </div>
 );
 
-const EXAMPLE = `0:00 world
-0:04 Germany
-0:09 France, Belgium | spread
-0:15 Berlin -> Moscow
-0:21 Moscow | zoom 5
-0:26 Middle East | label: The oil states`;
+const EXAMPLE = `0:00 Shenzhen | label: Factories
+0:03.2 China | label: An industrial system
+0:06.4 world
+0:07.2 Shanghai -> Hamburg
+0:08 Shenzhen -> Lagos
+0:08.8 Shenzhen -> Sydney`;
 
 const formatTime = (seconds: number) => {
   const minutes = Math.floor(seconds / 60);
@@ -49,7 +49,6 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
   const [script, setScript] = useState(() => storyScriptFromSteps(story.steps));
   const [problems, setProblems] = useState<string[]>([]);
   const [result, setResult] = useState<string[] | null>(null);
-  const [fitLength, setFitLength] = useState(true);
   const fps = project.canvas.fps;
   const accents = mapAccentsFor(project.content.style.paletteId, project.content.style.colors);
 
@@ -57,28 +56,22 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
   const setStep = (id: string, patch: Partial<MapStoryStep>) =>
     setStory({ steps: story.steps.map((step) => (step.id === id ? { ...step, ...patch } : step)) });
 
-  const readLines = () => {
-    const parsed = parseStoryScript(script);
-    setProblems(parsed.problems);
-    setResult(null);
-    setStory({ steps: parsed.steps });
-  };
-
   const build = (current: MapStory) => {
     const built = buildMapStory(project.content, project.canvas, current);
-    applyMapStory({ ...built.content, story: current }, fitLength ? built.suggestedDuration : null);
+    // The clip always follows the story: the length typed in, or one fitted to the beats.
+    applyMapStory({ ...built.content, story: current }, built.suggestedDuration);
     const made = [
-      `${built.content.camera.keyframes.length} camera keyframes`,
-      `${built.content.highlights.filter((item) => item.id.startsWith('story-')).length} highlights`,
-      `${built.content.routes.filter((item) => item.id.startsWith('story-')).length} routes`,
-      `${built.content.markers.filter((item) => item.id.startsWith('story-')).length} markers`,
+      built.content.highlights.filter((item) => item.id.startsWith('story-')).length + ' highlights',
+      built.content.routes.filter((item) => item.id.startsWith('story-')).length + ' routes',
+      built.content.markers.filter((item) => item.id.startsWith('story-')).length + ' markers',
     ].join(', ');
     setResult([
-      `Built ${made}${fitLength ? `; the clip now runs ${(built.suggestedDuration / fps).toFixed(1)}s` : ''}.`,
-      ...(fitLength ? built.warnings.filter((warning) => !warning.startsWith('The last step')) : built.warnings),
+      `Built ${made}; the clip runs ${(built.suggestedDuration / fps).toFixed(1)}s.`,
+      ...built.warnings.filter((warning) => !warning.startsWith('The last step')),
     ]);
   };
 
+  /** Reads the beats and builds in one go. */
   const readAndBuild = () => {
     const parsed = parseStoryScript(script);
     setProblems(parsed.problems);
@@ -87,31 +80,48 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
     else updateMapContent({ story: next });
   };
 
+  const clearMap = () => {
+    const cleared = clearedMapContent(project.content);
+    applyMapStory({ ...cleared, story: { ...story, steps: [] } }, null);
+    setProblems([]);
+    setResult(['The map is clear: no title, highlights, routes, markers or camera moves. Your beats are still in the box.']);
+  };
+
   return (
     <div>
-      <p className="mb-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
-        One line per beat of the narration: the time it is said, then what to show. The camera flies to each
-        step and its countries fill as it lands. Use <span className="font-mono">-&gt;</span> for a route, a city
-        name for a marker, <span className="font-mono">world</span> to pull back. Settings go after a bar:{' '}
-        <span className="font-mono">spread</span>, <span className="font-mono">zoom 4</span>,{' '}
-        <span className="font-mono">keep camera</span>, <span className="font-mono">no highlight</span>,{' '}
-        <span className="font-mono">no labels</span>, <span className="font-mono">label: text</span>,{' '}
-        <span className="font-mono">colour 2</span>. Regions such as Europe, Western Africa, Middle East, EU,
-        Southeast Asia, Scandinavia or BRICS work too.
+      <p className="mb-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+        Paste the beats: the time it is said, then a country, region, city, a route (<span className="font-mono">Shanghai -&gt; Hamburg</span>) or{' '}
+        <span className="font-mono">world</span>. Building clears the map and animates it; the camera, fades and timing are worked out for you.
       </p>
+      <details className="mb-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+        <summary className="cursor-pointer font-semibold text-[var(--studio-ink)]">Optional settings after a bar</summary>
+        <div className="mt-1.5">
+          <span className="font-mono">label: text</span>, <span className="font-mono">zoom 4</span>, <span className="font-mono">spread</span> (fills like an invasion),{' '}
+          <span className="font-mono">keep camera</span>, <span className="font-mono">follow</span> (a route the camera flies along),{' '}
+          <span className="font-mono">no highlight</span>, <span className="font-mono">no labels</span>, <span className="font-mono">colour 2</span>. Regions such as
+          Europe, Western Africa, Middle East, EU, Southeast Asia, Scandinavia or BRICS work too.
+        </div>
+      </details>
       <TextAreaField label="Beats" value={script} rows={8} onChange={setScript} />
       {script.trim() === '' ? (
         <button type="button" className="-mt-2 mb-3 text-[11px] text-[var(--studio-accent)] underline decoration-dotted" onClick={() => setScript(EXAMPLE)}>
           Fill in an example
         </button>
       ) : null}
-      <div className="mb-3 grid grid-cols-2 gap-2">
-        <button type="button" className={button} onClick={readLines}>
-          Read the lines
-        </button>
+      <NumberField
+        label="Clip length in seconds (0 = fit to the beats)"
+        value={story.clipSeconds ?? 0}
+        min={0}
+        step={0.1}
+        onChange={(value) => setStory({ clipSeconds: value > 0 ? Math.round(finite(value, 0) * 10) / 10 : null })}
+      />
+      <div className="mb-3 grid grid-cols-[1fr_auto] gap-2">
         <button type="button" className={cn(button, 'border-[var(--studio-accent)]')} onClick={readAndBuild} disabled={script.trim() === ''}>
           <Play size={13} strokeWidth={2} />
-          Read and build
+          Build the animation
+        </button>
+        <button type="button" className={button} onClick={clearMap}>
+          Clear the map
         </button>
       </div>
       {problems.length > 0 ? (
@@ -129,123 +139,97 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
         </Notice>
       ) : null}
 
-      {story.steps.length > 0 ? (
-        <>
-          <SubHeading>Steps ({story.steps.length})</SubHeading>
-          {story.steps.map((step, index) => {
-            const color = step.colorIndex !== null
-              ? accents.cycle[step.colorIndex % accents.cycle.length]
-              : story.colorMode === 'cycle'
-                ? accents.cycle[story.steps.slice(0, index).filter((entry) => entry.kind === 'countries' && entry.highlight).length % accents.cycle.length]
-                : accents.highlight;
-            return (
-              <div key={step.id} className="mb-2 rounded-sm border border-[var(--studio-border)] bg-[var(--studio-bg)] p-2.5">
-                <div className="mb-1.5 flex items-center gap-2">
-                  <span className="font-mono text-[11px] text-[var(--studio-ink-muted)]">{formatTime(step.at)}</span>
-                  {step.kind === 'countries' && step.highlight ? (
-                    <span className="h-3 w-3 shrink-0 rounded-sm" style={{ background: color }} />
-                  ) : null}
-                  <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--studio-ink)]" title={storyStepTarget(step)}>
-                    {step.kind === 'world' ? 'Whole world' : storyStepTarget(step)}
-                  </span>
-                  <span className="text-[10px] uppercase tracking-[0.1em] text-[var(--studio-ink-muted)]">{step.kind === 'countries' ? (step.countryIds.length > 1 ? `${step.countryIds.length} countries` : 'country') : step.kind}</span>
-                  <button
-                    type="button"
-                    aria-label="Remove step"
-                    className="text-[var(--studio-ink-muted)] hover:text-[var(--studio-danger)]"
-                    onClick={() => setStory({ steps: story.steps.filter((entry) => entry.id !== step.id) })}
-                  >
-                    <Trash2 size={13} strokeWidth={2} />
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 gap-x-3">
-                  <NumberField label="At (seconds)" value={step.at} min={0} step={0.1} onChange={(at) => setStep(step.id, { at: Math.max(0, finite(at, step.at)) })} />
-                  <NumberField
-                    label="Zoom (0 = auto)"
-                    value={step.zoom ?? 0}
-                    min={0}
-                    step={0.5}
-                    onChange={(zoom) => setStep(step.id, { zoom: zoom > 0 ? finite(zoom, 1) : null })}
-                  />
-                </div>
-                <div className="flex flex-wrap gap-x-4">
-                  <ToggleRow label="Camera goes here" checked={step.camera} onChange={(camera) => setStep(step.id, { camera })} />
-                  {step.kind === 'countries' || step.kind === 'place' ? (
-                    <ToggleRow label={step.kind === 'place' ? 'Marker' : 'Fill'} checked={step.highlight} onChange={(highlight) => setStep(step.id, { highlight })} />
-                  ) : null}
-                  {step.kind === 'countries' ? (
-                    <ToggleRow label="Spread (invasion)" checked={step.reveal === 'spread'} onChange={(spread) => setStep(step.id, { reveal: spread ? 'spread' : 'fade' })} />
-                  ) : null}
-                  {step.kind !== 'world' ? (
-                    <ToggleRow label="Labels" checked={step.showLabels} onChange={(showLabels) => setStep(step.id, { showLabels })} />
-                  ) : null}
-                </div>
-              </div>
-            );
-          })}
-        </>
-      ) : null}
+      <details className="mt-2">
+        <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--studio-ink-muted)]">Fine-tune (optional)</summary>
+        <div className="mt-2">
+          <SegmentedControl
+            label="Earlier steps"
+            value={story.previous}
+            options={[
+              { value: 'auto', label: 'Auto' },
+              { value: 'fade', label: 'Fade' },
+              { value: 'keep', label: 'Build up' },
+            ]}
+            onChange={(previous) => setStory({ previous })}
+          />
+          <p className="-mt-1 mb-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+            Auto keeps what is still in view (zooming out, pulling back to the world, drawing routes) and fades it when the camera moves somewhere else.
+          </p>
+          <ToggleRow label="Clear everything else on the map when building" checked={story.replaceAll} onChange={(replaceAll) => setStory({ replaceAll })} />
+          <ToggleRow label="Open on the whole world" checked={story.startWide} onChange={(startWide) => setStory({ startWide })} />
+          <SegmentedControl
+            label="Highlight colours"
+            value={story.colorMode}
+            options={[
+              { value: 'single', label: 'One colour' },
+              { value: 'cycle', label: 'A new colour each step' },
+            ]}
+            onChange={(colorMode) => setStory({ colorMode })}
+          />
+          <div className="grid grid-cols-2 gap-x-3">
+            <NumberField label="Camera travel (s)" value={story.travelSeconds} min={0.1} max={30} step={0.1} onChange={(value) => setStory({ travelSeconds: Math.min(30, Math.max(0.1, finite(value, 1.6))) })} />
+            <NumberField label="Fill-in time (s)" value={story.revealSeconds} min={0.05} max={30} step={0.1} onChange={(value) => setStory({ revealSeconds: Math.min(30, Math.max(0.05, finite(value, 0.8))) })} />
+            <NumberField label="Zoom for a single city" value={story.placeZoom} min={1} max={30} step={0.5} onChange={(value) => setStory({ placeZoom: Math.max(1, finite(value, 6)) })} />
+            <NumberField label="Hold at the end (s)" value={story.endHoldSeconds} min={0} max={60} step={0.5} onChange={(value) => setStory({ endHoldSeconds: Math.max(0, finite(value, 2)) })} />
+          </div>
+          <SliderField label="Fade other countries" value={Math.round(story.dimOthers * 100)} min={0} max={100} suffix="%" onChange={(value) => setStory({ dimOthers: value / 100 })} />
+          <SliderField label="Space around each area" value={Math.round(story.padding * 100)} min={0} max={200} suffix="%" onChange={(value) => setStory({ padding: value / 100 })} />
+          <p className="mb-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">Change any of these, then build again.</p>
 
-      <SubHeading>Pacing</SubHeading>
-      <div className="grid grid-cols-2 gap-x-3">
-        <NumberField label="Camera travel (s)" value={story.travelSeconds} min={0.1} max={30} step={0.1} onChange={(value) => setStory({ travelSeconds: Math.min(30, Math.max(0.1, finite(value, 1.6))) })} />
-        <NumberField label="Fill-in time (s)" value={story.revealSeconds} min={0.05} max={30} step={0.1} onChange={(value) => setStory({ revealSeconds: Math.min(30, Math.max(0.05, finite(value, 0.8))) })} />
-      </div>
-      <SegmentedControl
-        label="Earlier steps"
-        value={story.previous}
-        options={[
-          { value: 'fade', label: 'Fade as the next starts' },
-          { value: 'keep', label: 'Stay on (build up)' },
-        ]}
-        onChange={(previous) => setStory({ previous })}
-      />
-      <ToggleRow label="Open on the whole world" checked={story.startWide} onChange={(startWide) => setStory({ startWide })} />
-
-      <SubHeading>Look</SubHeading>
-      <SegmentedControl
-        label="Highlight colours"
-        value={story.colorMode}
-        options={[
-          { value: 'single', label: 'All in the highlight colour' },
-          { value: 'cycle', label: 'A different colour each step' },
-        ]}
-        onChange={(colorMode) => setStory({ colorMode })}
-      />
-      <div className="mb-3 flex gap-1.5">
-        {accents.cycle.map((color, index) => (
-          <span key={`${color}-${index}`} title={`colour ${index + 1}`} className="h-4 w-4 rounded-sm border border-[var(--studio-border)]" style={{ background: color }} />
-        ))}
-      </div>
-      <SliderField label="Fade other countries" value={Math.round(story.dimOthers * 100)} min={0} max={100} suffix="%" onChange={(value) => setStory({ dimOthers: value / 100 })} />
-      <SliderField label="Space around each area" value={Math.round(story.padding * 100)} min={0} max={200} suffix="%" onChange={(value) => setStory({ padding: value / 100 })} />
-      <NumberField label="Zoom for a single city" value={story.placeZoom} min={1} max={30} step={0.5} onChange={(value) => setStory({ placeZoom: Math.max(1, finite(value, 6)) })} />
-
-      <SubHeading>Build</SubHeading>
-      <ToggleRow label="Set the clip length from the story" checked={fitLength} onChange={setFitLength} />
-      {fitLength ? (
-        <NumberField label="Hold after the last step (s)" value={story.endHoldSeconds} min={0} max={60} step={0.5} onChange={(value) => setStory({ endHoldSeconds: Math.max(0, finite(value, 2)) })} />
-      ) : null}
-      <p className="mb-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
-        Building replaces the camera keyframes and anything an earlier build made. Highlights, routes and markers you
-        added yourself are kept. Everything it makes appears in the sections below and can be fine-tuned there.
-      </p>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" className={cn(button, 'border-[var(--studio-accent)]')} disabled={story.steps.length === 0} onClick={() => build(story)}>
-          <Play size={13} strokeWidth={2} />
-          Build the animation
-        </button>
-        <button
-          type="button"
-          className={button}
-          onClick={() => {
-            applyMapStory(withoutStoryItems(project.content), null);
-            setResult(['Removed everything the story made.']);
-          }}
-        >
-          Remove story items
-        </button>
-      </div>
+          {story.steps.length > 0 ? (
+            <>
+              <SubHeading>Steps ({story.steps.length})</SubHeading>
+              {story.steps.map((step, index) => {
+                const color =
+                  step.colorIndex !== null
+                    ? accents.cycle[step.colorIndex % accents.cycle.length]
+                    : story.colorMode === 'cycle'
+                      ? accents.cycle[story.steps.slice(0, index).filter((entry) => entry.kind === 'countries' && entry.highlight).length % accents.cycle.length]
+                      : accents.highlight;
+                return (
+                  <div key={step.id} className="mb-2 rounded-sm border border-[var(--studio-border)] bg-[var(--studio-bg)] p-2.5">
+                    <div className="mb-1.5 flex items-center gap-2">
+                      <span className="font-mono text-[11px] text-[var(--studio-ink-muted)]">{formatTime(step.at)}</span>
+                      {step.kind === 'countries' && step.highlight ? <span className="h-3 w-3 shrink-0 rounded-sm" style={{ background: color }} /> : null}
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--studio-ink)]" title={storyStepTarget(step)}>
+                        {step.kind === 'world' ? 'Whole world' : storyStepTarget(step)}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Remove step"
+                        className="text-[var(--studio-ink-muted)] hover:text-[var(--studio-danger)]"
+                        onClick={() => setStory({ steps: story.steps.filter((entry) => entry.id !== step.id) })}
+                      >
+                        <Trash2 size={13} strokeWidth={2} />
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-x-4">
+                      <ToggleRow label="Camera goes here" checked={step.camera} onChange={(camera) => setStep(step.id, { camera })} />
+                      {step.kind === 'countries' ? (
+                        <ToggleRow label="Spread" checked={step.reveal === 'spread'} onChange={(spread) => setStep(step.id, { reveal: spread ? 'spread' : 'fade' })} />
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+              <button type="button" className={cn(button, 'w-full')} onClick={() => build(story)}>
+                <Play size={13} strokeWidth={2} />
+                Build with these steps
+              </button>
+            </>
+          ) : null}
+          <button
+            type="button"
+            className="mt-2 text-[11px] text-[var(--studio-ink-muted)] underline decoration-dotted"
+            onClick={() => {
+              applyMapStory(withoutStoryItems(project.content), null);
+              setResult(['Removed everything the story made.']);
+            }}
+          >
+            Remove only what the story made
+          </button>
+        </div>
+      </details>
     </div>
   );
 };

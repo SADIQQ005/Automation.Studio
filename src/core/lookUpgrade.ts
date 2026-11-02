@@ -4,6 +4,8 @@ import { THEMES } from './theme';
 import { chartPaletteById, lookWithPalette } from './chart/look';
 import { defaultMotionPalette } from './motion/defaults';
 import { buildMotionStory, withoutStoryElements } from './motion/story';
+import { clearedMapContent } from './map/defaults';
+import type { MapProject } from './types';
 
 /** The defaults before the Marginal Notes look, recognised so only untouched settings are changed. */
 const OLD_BACKGROUND_COLORS = ['#F4F3F0', '#F7F5F0'];
@@ -64,4 +66,14 @@ export function upgradeLook(project: Project): Project {
     next = { ...motion, content };
   }
   return next;
+}
+
+/** The old Map section opened on a sample (Shanghai's shipping routes); that sample is cleared so the map starts empty. */
+const OLD_MAP_SAMPLE_TITLE = "Where Shanghai's cargo goes";
+
+export function clearMapSample(project: Project): Project {
+  if (project.compositionType !== 'map') return project;
+  const map = project as MapProject;
+  const untouched = map.content.text.title === OLD_MAP_SAMPLE_TITLE && (map.content.story?.steps.length ?? 0) === 0;
+  return untouched ? { ...map, content: clearedMapContent(map.content) } : project;
 }

@@ -1479,6 +1479,11 @@ export const LeftPanel: React.FC = () => {
           <PanelSection title="Story (follow the narration)" hint={`${project.content.story?.steps.length ?? 0} steps`}>
             <MapStoryPanel project={project} />
           </PanelSection>
+          {/* The story makes these; editing them by hand is optional, so they stay folded away. */}
+          <details className="border-b border-[var(--studio-border)]">
+            <summary className="cursor-pointer px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">
+              Edit by hand — highlights, routes, markers, data
+            </summary>
           <PanelSection
             title="Highlights"
             hint={`${project.content.highlights.length} ${project.content.highlights.length === 1 ? 'group' : 'groups'}`}
@@ -1494,6 +1499,7 @@ export const LeftPanel: React.FC = () => {
           <PanelSection title="Data map" hint={project.content.choropleth.enabled ? 'On' : 'Off'}>
             <MapDataEditor project={project} />
           </PanelSection>
+          </details>
         </>
       ) : null}
 
