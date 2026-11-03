@@ -332,7 +332,7 @@ export function buildMotionStory(
       else if (curve) flags.add(`curve:${curve[1]}`);
       else if (ENTER_WORDS[key]) enter = ENTER_WORDS[key];
       else if (LOOP_WORDS[key] !== undefined) loop = LOOP_WORDS[key];
-      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route'].includes(key)) flags.add(key);
+      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'huge', 'giant', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route'].includes(key)) flags.add(key);
       else problems.push(`${where}: did not understand "${option}".`);
     }
 
@@ -413,7 +413,9 @@ export function buildMotionStory(
         if (flags.has('box') && command === 'number') style = 'number';
         const big = flags.has('big');
         const small = flags.has('small');
-        const fontSize = Math.round(TEXT_SIZES[style] * (big ? 1.4 : small ? 0.75 : 1));
+        // huge and giant: poster-sized words that fill the frame.
+        const scaleBy = flags.has('giant') ? 3 : flags.has('huge') ? 2.2 : big ? 1.4 : small ? 0.75 : 1;
+        const fontSize = Math.round(TEXT_SIZES[style] * scaleBy);
         let text = first;
         if (style === 'footnote' && !/^source/i.test(text)) text = `Source: ${text}`;
         if (style === 'section' && /^\d+$/.test(text.trim())) text = `§${text.trim()}`;
@@ -430,8 +432,9 @@ export function buildMotionStory(
           uppercase: style === 'tag' || style === 'label',
           letterSpacing: style === 'tag' || style === 'label' ? 2 : style === 'heading' ? -1 : 0,
           font: flags.has('sans') ? 'sans' : flags.has('condensed') || style === 'tag' || style === 'number' ? 'condensed' : 'serif',
-          width: sizeWidth ?? TEXT_WIDTHS[style] ?? 900,
-          align: TEXT_ALIGN[style] ?? 'center',
+          width: sizeWidth ?? Math.round(Math.min(W * 0.92, (TEXT_WIDTHS[style] ?? 900) * Math.max(1, scaleBy / 1.4))),
+          // Poster-sized words sit centred on their spot.
+          align: scaleBy >= 2.2 ? 'center' : TEXT_ALIGN[style] ?? 'center',
           countUp: flags.has('count') || ((style === 'number' || style === 'ledger') && /\d/.test(first)),
         });
         push(timing(element, TEXT_ENTER[style] ?? 'rise'), lastImage);

@@ -306,7 +306,7 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
           </div>
           <div>
             <b>Settings</b> — place: <span className="font-mono">center, left, right, top, bottom, top left…, below X, above X, left of X, right of X, at 30% 60%</span>; size:{' '}
-            <span className="font-mono">size 400, height 300, big, small</span>; entrance: <span className="font-mono">fade, rise, drop, pop, zoom, wipe, draw, type, blur, from left, from right, over 1.2</span>; while on:{' '}
+            <span className="font-mono">size 400, height 300, big, huge, giant, small</span>; entrance: <span className="font-mono">fade, rise, drop, pop, zoom, wipe, draw, type, blur, from left, from right, over 1.2</span>; while on:{' '}
             <span className="font-mono">float, pulse, drift, still</span>; look: <span className="font-mono">disc, gray, shadow, no blend, serif, condensed, colour #C8402B</span>; arrows:{' '}
             <span className="font-mono">pen, route, thin, bold, dashed, straight, curve 0.4, dots</span>; numbers: <span className="font-mono">count</span>; names: <span className="font-mono">as NAME</span>, <span className="font-mono">icon NAME</span>; <span className="font-mono">keep</span> stays through clears.
           </div>
