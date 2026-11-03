@@ -318,6 +318,19 @@ const ICONS: Record<string, IconDef> = {
     aliases: ['protection', 'protectionism', 'tariff', 'tariffs', 'defence', 'defense', 'security'],
     draw: (k) => p('M100 22 L164 46 Q166 132 100 180 Q34 132 36 46 Z', k.light) + p('M100 22 L100 180 Q34 132 36 46 Z', k.mid) + hatch(40, 50, 58, 100, 8) + p('M76 100 L94 118 L128 80', 'none', `stroke="${k.accent}" stroke-width="7"`),
   },
+  lock: {
+    label: 'Lock',
+    aliases: ['padlock', 'locked', 'lock-in', 'locked in', 'hard to copy', 'secure'],
+    draw: (k) =>
+      p('M64 92 L64 64 Q64 28 100 28 Q136 28 136 64 L136 92', 'none', 'stroke-width="14"') +
+      p('M64 92 L64 64 Q64 28 100 28 Q136 28 136 64 L136 92', 'none', `stroke="${k.mid}" stroke-width="6"`) +
+      r(42, 90, 116, 90, k.light, 'rx="10" stroke-width="5"') +
+      r(42, 90, 116, 30, k.mid, 'rx="10" stroke-width="5"') +
+      hatch(46, 120, 108, 56, 9) +
+      c(100, 138, 11, k.ink) +
+      r(95, 140, 10, 24, k.ink) +
+      c(100, 138, 4, k.accent),
+  },
   lightbulb: {
     label: 'Light bulb',
     aliases: ['idea', 'innovation', 'invention', 'research'],
