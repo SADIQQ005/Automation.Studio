@@ -211,6 +211,13 @@ async function runRender(
       overwrite: true,
       chromeMode: CHROME_MODE,
       chromiumOptions: RENDER_CHROMIUM_OPTIONS,
+      // Remotion 4.0.534 added a shared-memory capture path that reads frames
+      // straight out of Chrome. On this Mac it sometimes hands over a frame
+      // whose picture is the top-left corner repeated in tiles. Ordinary
+      // screenshots are slower but always whole.
+      disableSharedMemoryCapture: process.env.RENDER_SHARED_MEMORY !== 'on',
+      imageFormat: 'jpeg',
+      jpegQuality: 95,
       cancelSignal: job.cancelSignal,
       logLevel: 'warn',
       onBrowserLog: (log) => {
@@ -251,6 +258,7 @@ async function runRender(
       throw new Error('The renderer wrote an empty file.');
     }
 
+    let repairNote = 'Render complete';
     // Read every frame back and redraw any that came out broken, so a finished
     // render never flickers. RENDER_REPAIR=off skips this.
     if (process.env.RENDER_REPAIR !== 'off' && !job.cancelled) {
@@ -282,12 +290,17 @@ async function runRender(
             });
           },
         });
+        repairNote =
+          repair.replaced.length > 0
+            ? `Render complete; redrew ${repair.replaced.length} flickering frame${repair.replaced.length === 1 ? '' : 's'}`
+            : 'Render complete; every frame checked, none flickered';
         if (repair.replaced.length > 0) {
           console.log(`[render] Redrew ${repair.replaced.length} flickering frame(s): ${repair.replaced.map((frame) => frame + 1).join(', ')}`);
         }
       } catch (error) {
         // The render itself is fine; say so rather than failing it.
         console.warn('[render] Frame check skipped:', error instanceof Error ? error.message : error);
+        repairNote = `Render complete; the flicker check could not run (${error instanceof Error ? error.message : String(error)})`;
       } finally {
         await browser.close({ silent: true }).catch(() => undefined);
       }
@@ -295,7 +308,7 @@ async function runRender(
 
     patch(job, {
       status: 'done',
-      stage: 'Render complete',
+      stage: repairNote,
       overallProgress: 1,
       outputPath: path.relative(projectRoot, outputLocation),
       error: null,
