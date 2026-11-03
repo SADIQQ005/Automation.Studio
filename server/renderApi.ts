@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { bundle } from '@remotion/bundler';
 import {
   makeCancelSignal,
   openBrowser,
-  renderMedia,
+  renderFrames,
+  stitchFramesToVideo,
   renderStill,
   selectComposition,
   type CancelSignal,
@@ -27,7 +29,7 @@ const RENDER_CHROMIUM_OPTIONS = {
 import { isTerminalStatus, type RenderUpdate } from '../src/core/renderJob';
 import { validateRenderRequest } from './validateRenderRequest';
 import { diskSpaceProblemFor } from './diskSpace';
-import { repairBrokenFrames } from './repairFrames';
+import { repairFrameFiles } from './repairFrames';
 import type { Project } from '../src/core/types';
 
 const projectRoot = process.cwd();
@@ -194,90 +196,68 @@ async function runRender(
       overallProgress: 0.1,
     });
 
-    await renderMedia({
-      composition: {
-        ...composition,
-        durationInFrames: totalFrames,
-        fps: canvas.fps,
-        width: canvas.width,
-        height: canvas.height,
-      },
-      serveUrl,
-      codec: 'h264',
-      pixelFormat: 'yuv420p',
-      colorSpace: 'bt709',
-      outputLocation,
-      inputProps,
-      overwrite: true,
-      chromeMode: CHROME_MODE,
-      chromiumOptions: RENDER_CHROMIUM_OPTIONS,
-      // Remotion 4.0.534 added a shared-memory capture path that reads frames
-      // straight out of Chrome. On this Mac it sometimes hands over a frame
-      // whose picture is the top-left corner repeated in tiles. Ordinary
-      // screenshots are slower but always whole.
-      disableSharedMemoryCapture: process.env.RENDER_SHARED_MEMORY !== 'on',
-      imageFormat: 'jpeg',
-      jpegQuality: 95,
-      cancelSignal: job.cancelSignal,
-      logLevel: 'warn',
-      onBrowserLog: (log) => {
-        if (log.type !== 'error' && log.type !== 'warning') return;
-        job.browserLogs.push(`${log.type}: ${log.text}`);
-        if (job.browserLogs.length > 20) job.browserLogs.shift();
-      },
-      onProgress: ({ renderedFrames, encodedFrames, stitchStage }) => {
-        const renderShare = totalFrames > 0 ? Math.min(1, renderedFrames / totalFrames) : 0;
-        const encodeShare = totalFrames > 0 ? Math.min(1, encodedFrames / totalFrames) : 0;
-        const muxing = stitchStage === 'muxing';
-        const status = muxing
-          ? 'stitching'
-          : renderedFrames < totalFrames
-            ? 'rendering'
-            : 'encoding';
-        const stage = muxing
-          ? 'Writing the MP4 container'
-          : status === 'rendering'
-            ? `Rendering frame ${Math.min(renderedFrames + 1, totalFrames)} of ${totalFrames}`
-            : `Encoding frame ${Math.min(encodedFrames, totalFrames)} of ${totalFrames}`;
-        patch(job, {
-          status,
-          stage,
-          renderedFrames,
-          encodedFrames,
-          totalFrames,
-          overallProgress: 0.1 + 0.9 * (0.65 * renderShare + 0.3 * encodeShare + (muxing ? 0.05 : 0)),
-        });
-      },
-    });
+    const fullComposition = {
+      ...composition,
+      durationInFrames: totalFrames,
+      fps: canvas.fps,
+      width: canvas.width,
+      height: canvas.height,
+    };
+    const onBrowserLog = (log: { type: string; text: string }) => {
+      if (log.type !== 'error' && log.type !== 'warning') return;
+      job.browserLogs.push(`${log.type}: ${log.text}`);
+      if (job.browserLogs.length > 20) job.browserLogs.shift();
+    };
 
-    if (!fs.existsSync(outputLocation)) {
-      throw new Error('The renderer finished but no file was written.');
-    }
-    const { size } = fs.statSync(outputLocation);
-    if (size <= 0) {
-      throw new Error('The renderer wrote an empty file.');
-    }
-
+    // Draw → check → encode. Every frame is drawn to a PNG first, every PNG is
+    // checked for flicker and redrawn if broken, and only then is the MP4
+    // encoded, so a broken frame never reaches the video. One browser is used
+    // for drawing and redrawing.
+    const frameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'automation-studio-frames-'));
+    const browser = await openBrowser('chrome', { chromiumOptions: RENDER_CHROMIUM_OPTIONS, chromeMode: CHROME_MODE });
     let repairNote = 'Render complete';
-    // Read every frame back and redraw any that came out broken, so a finished
-    // render never flickers. RENDER_REPAIR=off skips this.
-    if (process.env.RENDER_REPAIR !== 'off' && !job.cancelled) {
-      patch(job, { status: 'stitching', stage: 'Checking every frame for flicker', overallProgress: 0.97 });
-      const browser = await openBrowser('chrome', { chromiumOptions: RENDER_CHROMIUM_OPTIONS, chromeMode: CHROME_MODE });
-      try {
-        const stillComposition = {
-          ...composition,
-          durationInFrames: totalFrames,
-          fps: canvas.fps,
-          width: canvas.width,
-          height: canvas.height,
-        };
-        const repair = await repairBrokenFrames({
-          video: outputLocation,
-          onStage: (stage) => patch(job, { status: 'stitching', stage, overallProgress: 0.98 }),
+    try {
+      const { assetsInfo } = await renderFrames({
+        composition: fullComposition,
+        serveUrl,
+        inputProps,
+        outputDir: frameDir,
+        imageFormat: 'png',
+        chromeMode: CHROME_MODE,
+        chromiumOptions: RENDER_CHROMIUM_OPTIONS,
+        puppeteerInstance: browser,
+        cancelSignal: job.cancelSignal,
+        logLevel: 'warn',
+        onBrowserLog,
+        onStart: () => undefined,
+        onFrameUpdate: (renderedFrames) => {
+          patch(job, {
+            status: 'rendering',
+            stage: `Rendering frame ${Math.min(renderedFrames + 1, totalFrames)} of ${totalFrames}`,
+            renderedFrames,
+            totalFrames,
+            overallProgress: 0.1 + 0.6 * Math.min(1, renderedFrames / Math.max(1, totalFrames)),
+          });
+        },
+      });
+      if (job.cancelled) throw new Error('cancelled');
+
+      const files = fs
+        .readdirSync(frameDir)
+        .filter((name) => name.endsWith('.png'))
+        .sort()
+        .map((name) => path.join(frameDir, name));
+      if (files.length !== totalFrames) {
+        throw new Error(`Expected ${totalFrames} frames but ${files.length} were drawn.`);
+      }
+
+      if (process.env.RENDER_REPAIR !== 'off') {
+        const repair = await repairFrameFiles({
+          files,
+          onStage: (stage, share) => patch(job, { status: 'rendering', stage, overallProgress: 0.7 + 0.1 * share }),
           renderFrame: async (frame, output) => {
             await renderStill({
-              composition: stillComposition,
+              composition: fullComposition,
               serveUrl,
               output,
               frame,
@@ -290,20 +270,51 @@ async function runRender(
             });
           },
         });
+        const fixed = repair.replaced.length;
         repairNote =
-          repair.replaced.length > 0
-            ? `Render complete; redrew ${repair.replaced.length} flickering frame${repair.replaced.length === 1 ? '' : 's'}`
+          fixed > 0
+            ? `Render complete; every frame checked, ${fixed} flickering frame${fixed === 1 ? '' : 's'} redrawn`
             : 'Render complete; every frame checked, none flickered';
-        if (repair.replaced.length > 0) {
-          console.log(`[render] Redrew ${repair.replaced.length} flickering frame(s): ${repair.replaced.map((frame) => frame + 1).join(', ')}`);
+        if (repair.unresolved.length > 0) {
+          repairNote += `; frame${repair.unresolved.length === 1 ? '' : 's'} ${repair.unresolved.map((frame) => frame + 1).join(', ')} still looked wrong after redrawing`;
         }
-      } catch (error) {
-        // The render itself is fine; say so rather than failing it.
-        console.warn('[render] Frame check skipped:', error instanceof Error ? error.message : error);
-        repairNote = `Render complete; the flicker check could not run (${error instanceof Error ? error.message : String(error)})`;
-      } finally {
-        await browser.close({ silent: true }).catch(() => undefined);
+        if (fixed > 0) console.log(`[render] Redrew frame(s) ${repair.replaced.map((frame) => frame + 1).join(', ')}`);
       }
+      if (job.cancelled) throw new Error('cancelled');
+
+      patch(job, { status: 'encoding', stage: 'Encoding the MP4', overallProgress: 0.8 });
+      await stitchFramesToVideo({
+        assetsInfo,
+        fps: canvas.fps,
+        width: canvas.width,
+        height: canvas.height,
+        outputLocation,
+        force: true,
+        codec: 'h264',
+        pixelFormat: 'yuv420p',
+        colorSpace: 'bt709',
+        crf: 16,
+        cancelSignal: job.cancelSignal,
+        onProgress: (encodedFrames) => {
+          patch(job, {
+            status: 'encoding',
+            stage: `Encoding frame ${Math.min(encodedFrames, totalFrames)} of ${totalFrames}`,
+            encodedFrames,
+            totalFrames,
+            overallProgress: 0.8 + 0.2 * Math.min(1, encodedFrames / Math.max(1, totalFrames)),
+          });
+        },
+      });
+    } finally {
+      await browser.close({ silent: true }).catch(() => undefined);
+      fs.rmSync(frameDir, { recursive: true, force: true });
+    }
+
+    if (!fs.existsSync(outputLocation)) {
+      throw new Error('The renderer finished but no file was written.');
+    }
+    if (fs.statSync(outputLocation).size <= 0) {
+      throw new Error('The renderer wrote an empty file.');
     }
 
     patch(job, {
