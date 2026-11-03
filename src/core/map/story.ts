@@ -397,6 +397,10 @@ const FRAME_AREAS: Record<string, [number, number, number, number]> = {
 };
 
 function mainPolygons(countryIds: string[], measure: (polygon: LonLat[][]) => Box | null): LonLat[][][] {
+  // Several countries: each one's own mainland is framed (its far-flung
+  // territories left out as usual), so a distant country such as Japan next
+  // to Germany is never dropped as an outlying island of the biggest.
+  if (countryIds.length > 1) return countryIds.flatMap((id) => mainPolygons([id], measure));
   const items: { polygon: LonLat[][]; box: Box; size: number }[] = [];
   for (const id of countryIds) {
     const country = countryById(id);
