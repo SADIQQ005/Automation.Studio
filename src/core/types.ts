@@ -913,8 +913,30 @@ export interface MapStoryStep {
   icon: string | null;
 }
 
+/**
+ * A big bold title over the map, timed to the narration: an optional small
+ * line in the accent colour above one or two heavy lines, with a stepped
+ * shadow so it reads as raised off the map.
+ */
+export interface MapHeadline {
+  id: string;
+  /** Seconds from the start of the clip. */
+  at: number;
+  /** When it leaves; null holds it until the next headline or the end. */
+  until: number | null;
+  /** The small accent line above; may be empty. */
+  top: string;
+  /** The main line; a "/" breaks it onto two lines. */
+  main: string;
+  /** Centre of the block, as a share of the frame (0–1). */
+  x: number;
+  y: number;
+}
+
 export interface MapStory {
   steps: MapStoryStep[];
+  /** Big titles timed to the narration. */
+  headlines: MapHeadline[];
   /** How long the camera takes to travel between steps. */
   travelSeconds: number;
   /** How long a highlight takes to appear. */

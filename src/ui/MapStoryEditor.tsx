@@ -46,7 +46,7 @@ const formatTime = (seconds: number) => {
 export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) => {
   const { updateMapContent, applyMapStory } = useWorkspace();
   const story: MapStory = project.content.story ?? defaultMapStory();
-  const [script, setScript] = useState(() => storyScriptFromSteps(story.steps));
+  const [script, setScript] = useState(() => storyScriptFromSteps(story.steps, story.headlines ?? []));
   const [problems, setProblems] = useState<string[]>([]);
   const [result, setResult] = useState<string[] | null>(null);
   const fps = project.canvas.fps;
@@ -75,14 +75,14 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
   const readAndBuild = () => {
     const parsed = parseStoryScript(script);
     setProblems(parsed.problems);
-    const next = { ...story, steps: parsed.steps };
-    if (parsed.steps.length > 0) build(next);
+    const next = { ...story, steps: parsed.steps, headlines: parsed.headlines };
+    if (parsed.steps.length > 0 || parsed.headlines.length > 0) build(next);
     else updateMapContent({ story: next });
   };
 
   const clearMap = () => {
     const cleared = clearedMapContent(project.content);
-    applyMapStory({ ...cleared, story: { ...story, steps: [] } }, null);
+    applyMapStory({ ...cleared, story: { ...story, steps: [], headlines: [] } }, null);
     setProblems([]);
     setResult(['The map is clear: no title, highlights, routes, markers or camera moves. Your beats are still in the box.']);
   };
@@ -98,7 +98,9 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
         <div className="mt-1.5">
           <span className="font-mono">label: text</span>, <span className="font-mono">zoom 4</span>, <span className="font-mono">spread</span> (fills like an invasion),{' '}
           <span className="font-mono">keep camera</span>, <span className="font-mono">follow</span> (a route the camera flies along),{' '}
-          <span className="font-mono">no highlight</span>, <span className="font-mono">names</span> (show country or city names), <span className="font-mono">icon factory</span> (a drawing on a card under a city, or moving along a route; any built-in icon from Motion Graphics), <span className="font-mono">colour 2</span>. The map shows no text
+          <span className="font-mono">no highlight</span>, <span className="font-mono">names</span> (show country or city names), <span className="font-mono">icon factory</span> (a drawing on a card under a city, or moving along a route; any built-in icon from Motion Graphics), <span className="font-mono">colour 2</span>. A big raised title on its own line:{' '}
+          <span className="font-mono">0:08 headline "an entire" "industrial system"</span> (one text for a single heavy line, two for a small coloured line on top; add{' '}
+          <span className="font-mono">| until 0:12</span> or <span className="font-mono">| at 50% 30%</span>). The map shows no text
           unless you ask for it with a label or names. Regions such as
           Europe, Western Africa, Middle East, EU, Southeast Asia, Scandinavia or BRICS work too.
         </div>

@@ -5,6 +5,7 @@ import type {
   CanvasSettings,
   MapCameraKeyframe,
   MapContent,
+  MapHeadline,
   MapHighlight,
   MapMarker,
   MapPlace,
@@ -136,7 +137,63 @@ function resolvePlace(name: string): MapPlace | null {
 
 export interface StoryParseResult {
   steps: MapStoryStep[];
+  headlines: MapHeadline[];
   problems: string[];
+}
+
+const HEADLINE_WORDS = /^(?:headline|big title|big text|emphasis)\s+(.*)$/i;
+
+/**
+ * A headline line: `0:08 headline "an entire" "industrial system"`. One quoted
+ * text is the main line; two give a small accent line above the main one. A
+ * "/" inside the main text breaks it onto two lines. Options: `until 0:12`,
+ * `at 50% 30%`.
+ */
+function parseHeadline(body: string, options: string[], at: number, where: string, problems: string[]): MapHeadline | null {
+  const quoted = [...body.matchAll(/["“”]([^"“”]*)["“”]/g)].map((match) => match[1].trim()).filter(Boolean);
+  const texts = quoted.length > 0 ? quoted : [body.trim()].filter(Boolean);
+  if (texts.length === 0) {
+    problems.push(`${where}: a headline needs some text, e.g. headline "industrial system".`);
+    return null;
+  }
+  const headline: MapHeadline = {
+    id: `story-headline-${Math.round(at * 1000)}`,
+    at,
+    until: null,
+    top: texts.length > 1 ? texts[0] : '',
+    main: texts.length > 1 ? texts.slice(1).join(' / ') : texts[0],
+    x: 0.5,
+    y: 0.22,
+  };
+  for (const option of options.map((part) => part.trim()).filter(Boolean)) {
+    const until = /^(?:until|till|to|for)\s+(.+)$/i.exec(option);
+    const place = /^at\s+([\d.]+)%?\s*[, ]\s*([\d.]+)%?$/i.exec(option);
+    if (until) {
+      const isDuration = /^for\s/i.test(option);
+      const time = parseStoryTime(until[1].trim().replace(/s$/, ''));
+      if (time === null) problems.push(`${where}: did not understand "${option}".`);
+      else headline.until = isDuration ? at + time : time;
+    } else if (place) {
+      headline.x = Math.min(1, Math.max(0, Number(place[1]) / 100));
+      headline.y = Math.min(1, Math.max(0, Number(place[2]) / 100));
+    } else problems.push(`${where}: did not understand "${option}".`);
+  }
+  return headline;
+}
+
+const headlineLine = (headline: MapHeadline): string => {
+  const quote = (value: string) => `"${value}"`;
+  const texts = headline.top ? [quote(headline.top), quote(headline.main)] : [quote(headline.main)];
+  const options: string[] = [];
+  if (headline.until !== null) options.push(`until ${formatStoryTime(headline.until)}`);
+  if (headline.x !== 0.5 || headline.y !== 0.22) options.push(`at ${Math.round(headline.x * 100)}% ${Math.round(headline.y * 100)}%`);
+  return `${formatStoryTime(headline.at)} headline ${texts.join(' ')}${options.length ? ` | ${options.join(' | ')}` : ''}`;
+};
+
+function formatStoryTime(at: number): string {
+  const minutes = Math.floor(at / 60);
+  const seconds = at - minutes * 60;
+  return `${minutes}:${seconds < 10 ? '0' : ''}${Number.isInteger(seconds) ? seconds : seconds.toFixed(1)}`;
 }
 
 /**
@@ -154,6 +211,7 @@ export interface StoryParseResult {
  */
 export function parseStoryScript(text: string): StoryParseResult {
   const steps: MapStoryStep[] = [];
+  const headlines: MapHeadline[] = [];
   const problems: string[] = [];
   let lastTime = -4;
   // What the camera last framed, so a route drawn over a whole-world view keeps that view.
@@ -172,6 +230,13 @@ export function parseStoryScript(text: string): StoryParseResult {
     }
     if (at === null) at = lastTime + 4;
     lastTime = at;
+
+    const headlineMatch = HEADLINE_WORDS.exec(body);
+    if (headlineMatch) {
+      const headline = parseHeadline(headlineMatch[1], optionParts, at, where, problems);
+      if (headline) headlines.push(headline);
+      return;
+    }
 
     const step = newStoryStep({ at });
     const routeParts = body.split(/\s*(?:->|→|=>)\s*|\s+to\s+(?=[A-Z])/);
@@ -252,12 +317,13 @@ export function parseStoryScript(text: string): StoryParseResult {
     steps.push(step);
   });
   steps.sort((a, b) => a.at - b.at);
-  return { steps, problems };
+  headlines.sort((a, b) => a.at - b.at);
+  return { steps, headlines, problems };
 }
 
 /** Writes steps back out as lines, so the list and the typed text stay interchangeable. */
-export function storyScriptFromSteps(steps: MapStoryStep[]): string {
-  return steps
+export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadline[] = []): string {
+  const lines = steps
     .map((step) => {
       const minutes = Math.floor(step.at / 60);
       const seconds = step.at - minutes * 60;
@@ -273,6 +339,11 @@ export function storyScriptFromSteps(steps: MapStoryStep[]): string {
       if (step.colorIndex !== null) options.push(`colour ${step.colorIndex + 1}`);
       return `${time} ${storyStepTarget(step)}${options.length ? ` | ${options.join(' | ')}` : ''}`;
     })
+    .map((line, index) => ({ at: steps[index].at, line }));
+  for (const headline of headlines) lines.push({ at: headline.at, line: headlineLine(headline) });
+  return lines
+    .sort((a, b) => a.at - b.at)
+    .map((entry) => entry.line)
     .join('\n');
 }
 
@@ -611,7 +682,15 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     const points = itemPoints(steps[index]);
     for (let j = index + 1; j < steps.length; j += 1) {
       const view = views[j];
-      if (!view || steps[j].kind === 'world' || steps[j].kind === 'route') continue;
+      if (!view || steps[j].kind === 'route') continue;
+      if (steps[j].kind === 'world') {
+        // Pulling back to the world keeps countries and routes, but city
+        // markers with picture cards placed close up would pile into one spot.
+        if (steps[index].kind === 'place' && steps[index].icon && seenZoom[index] / Math.max(0.2, view.zoom) > 2.5) {
+          return Math.round(steps[j].at * fps) + Math.round(travelFull * 0.2);
+        }
+        continue;
+      }
       // Close-up detail (a cluster of cities) would only crowd a much wider view.
       const crowded = seenZoom[index] / Math.max(0.2, view.zoom) > 3;
       if (crowded || points.length === 0 || !points.every((point) => shows(view, point))) {
@@ -738,7 +817,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     keyframes.length > 0
       ? { ...base.camera, enabled: true, keyframes }
       : base.camera;
-  const fitted = Math.max(1, Math.round(lastFrame + Math.max(0, story.endHoldSeconds) * fps));
+  const headlineEnd = Math.max(0, ...(story.headlines ?? []).map((headline) => (headline.until ?? headline.at + 2) * fps));
+  const fitted = Math.max(1, Math.round(Math.max(lastFrame, headlineEnd) + Math.max(0, story.endHoldSeconds) * fps));
   // A length typed for the clip (to match the narration) wins over the fitted one.
   const suggestedDuration = story.clipSeconds ? Math.max(1, Math.round(story.clipSeconds * fps)) : fitted;
   if (lastFrame >= canvas.durationInFrames) {

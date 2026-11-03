@@ -63,6 +63,9 @@ import { reprojectEquirectangular } from '../../core/map/relief';
 import { hashSeed, spreadShapes } from '../../core/map/spread';
 import { BackgroundLayer } from '../background/BackgroundLayer';
 import { iconMarkup } from '../../core/motion/icons';
+import { mapAccentsFor, shade } from '../../core/map/palettes';
+import { SANS_FONT_STACK } from '../../core/fonts';
+import type { MapHeadline } from '../../core/types';
 
 const ANTARCTICA = 'ATA';
 const LABEL_GAP = 10;
@@ -1108,6 +1111,15 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
         ) : null}
       </svg>
 
+      <Headlines
+        headlines={content.story?.headlines ?? []}
+        frame={frame}
+        fps={canvas.fps}
+        canvas={canvas}
+        accent={mapAccentsFor(style.paletteId, style.colors).highlight}
+        dark={isDarkColor(sceneBackground)}
+      />
+
       <BackgroundLayer
         settings={background}
         width={canvas.width}
@@ -1184,6 +1196,85 @@ const Legend: React.FC<{
         ))
       )}
     </g>
+  );
+};
+
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+const easeOutBack = (t: number) => {
+  const c = 1.4;
+  return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
+};
+
+/** Stepped shadows under the letters so they read as raised off the map. */
+const raised = (edge: string, depth: number) =>
+  [
+    ...Array.from({ length: depth }, (_, step) => `${(step + 1) * 0.6}px ${step + 1}px 0 ${edge}`),
+    `0 ${depth * 2.4}px ${depth * 3.5}px rgba(0, 0, 0, 0.28)`,
+  ].join(', ');
+
+/**
+ * Big bold titles over the map, timed to the narration (story headlines).
+ * Each one rises in with a small overshoot, tilted back as if lying on the
+ * map, and fades out when the next starts or its own time runs out.
+ */
+const Headlines: React.FC<{
+  headlines: MapHeadline[];
+  frame: number;
+  fps: number;
+  canvas: { width: number; height: number };
+  accent: string;
+  dark: boolean;
+}> = ({ headlines, frame, fps, canvas, accent, dark }) => {
+  if (headlines.length === 0) return null;
+  const scale = canvas.height / 1080;
+  const sorted = [...headlines].sort((a, b) => a.at - b.at);
+  const ink = dark ? '#F6F3EC' : '#1C1C1E';
+  const inkEdge = dark ? '#8C8A85' : '#5E5E62';
+  const accentEdge = shade(accent, -0.35);
+  return (
+    <AbsoluteFill style={{ pointerEvents: 'none', perspective: 1400 * scale }}>
+      {sorted.map((headline, index) => {
+        const start = headline.at * fps;
+        const next = sorted[index + 1];
+        const end = (headline.until ?? (next ? next.at : Number.POSITIVE_INFINITY)) * fps;
+        const inT = clamp01((frame - start) / (0.5 * fps));
+        const outT = Number.isFinite(end) ? clamp01((end - frame) / (0.35 * fps)) : 1;
+        if (frame < start || outT <= 0) return null;
+        const grow = easeOutBack(inT);
+        const opacity = Math.min(clamp01(inT * 2.2), outT);
+        const lines = headline.main.split('/').map((line) => line.trim()).filter(Boolean);
+        const mainSize = 104 * scale;
+        return (
+          <div
+            key={headline.id}
+            style={{
+              position: 'absolute',
+              left: headline.x * canvas.width,
+              top: headline.y * canvas.height,
+              transform: `translate(-50%, -50%) rotateX(${(14 - 6 * grow).toFixed(2)}deg) translateY(${((1 - grow) * 40 * scale).toFixed(2)}px) scale(${(0.82 + 0.18 * grow).toFixed(4)})`,
+              transformOrigin: '50% 100%',
+              opacity,
+              textAlign: 'left',
+              fontFamily: SANS_FONT_STACK,
+              textTransform: 'uppercase',
+              lineHeight: 0.98,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {headline.top ? (
+              <div style={{ fontSize: mainSize * 0.72, fontWeight: 800, color: accent, letterSpacing: -0.5 * scale, textShadow: raised(accentEdge, 4) }}>
+                {headline.top}
+              </div>
+            ) : null}
+            {lines.map((line, lineIndex) => (
+              <div key={lineIndex} style={{ fontSize: mainSize, fontWeight: 900, color: ink, letterSpacing: -1 * scale, textShadow: raised(inkEdge, 6) }}>
+                {line}
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </AbsoluteFill>
   );
 };
 

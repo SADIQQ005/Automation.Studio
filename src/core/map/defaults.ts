@@ -290,6 +290,7 @@ export function defaultMapAnimation(): MapAnimation {
 export function defaultMapStory(): MapStory {
   return {
     steps: [],
+    headlines: [],
     travelSeconds: 1.6,
     revealSeconds: 0.8,
     previous: 'auto',

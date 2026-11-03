@@ -760,8 +760,19 @@ export const mapStoryStepSchema = z.object({
   icon: z.string().nullable().default(null),
 });
 
+export const mapHeadlineSchema = z.object({
+  id: z.string(),
+  at: z.number().min(0),
+  until: z.number().min(0).nullable().default(null),
+  top: z.string().default(''),
+  main: z.string().default(''),
+  x: z.number().min(0).max(1).default(0.5),
+  y: z.number().min(0).max(1).default(0.22),
+});
+
 export const mapStorySchema = z.object({
   steps: z.array(mapStoryStepSchema).default([]),
+  headlines: z.array(mapHeadlineSchema).default([]),
   travelSeconds: z.number().min(0.1).max(30).default(storyDefaults.travelSeconds),
   revealSeconds: z.number().min(0.05).max(30).default(storyDefaults.revealSeconds),
   previous: z.enum(['auto', 'fade', 'keep']).default(storyDefaults.previous),
