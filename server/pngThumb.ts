@@ -44,46 +44,46 @@ export function pngThumbnail(png: Buffer, thumbWidth = 64, thumbHeight = 36): Ui
   const columnCell = new Int32Array(width);
   for (let x = 0; x < width; x += 1) columnCell[x] = Math.min(thumbWidth - 1, Math.floor((x * thumbWidth) / width));
   let position = 0;
+  const rgb = channels >= 3;
   for (let y = 0; y < height; y += 1) {
     const filter = raw[position];
     position += 1;
-    for (let i = 0; i < stride; i += 1) {
-      const value = raw[position + i];
-      const left = i >= channels ? current[i - channels] : 0;
-      const up = previous[i];
-      const upLeft = i >= channels ? previous[i - channels] : 0;
-      let out: number;
-      switch (filter) {
-        case 1:
-          out = value + left;
-          break;
-        case 2:
-          out = value + up;
-          break;
-        case 3:
-          out = value + ((left + up) >> 1);
-          break;
-        case 4: {
-          const p = left + up - upLeft;
-          const pa = Math.abs(p - left);
-          const pb = Math.abs(p - up);
-          const pc = Math.abs(p - upLeft);
-          out = value + (pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft);
-          break;
-        }
-        default:
-          out = value;
+    // One loop per filter type keeps the per-byte work small.
+    const row = raw.subarray(position, position + stride);
+    if (filter === 0) {
+      current.set(row);
+    } else if (filter === 1) {
+      for (let i = 0; i < channels; i += 1) current[i] = row[i];
+      for (let i = channels; i < stride; i += 1) current[i] = (row[i] + current[i - channels]) & 255;
+    } else if (filter === 2) {
+      for (let i = 0; i < stride; i += 1) current[i] = (row[i] + previous[i]) & 255;
+    } else if (filter === 3) {
+      for (let i = 0; i < channels; i += 1) current[i] = (row[i] + (previous[i] >> 1)) & 255;
+      for (let i = channels; i < stride; i += 1) current[i] = (row[i] + ((current[i - channels] + previous[i]) >> 1)) & 255;
+    } else {
+      for (let i = 0; i < channels; i += 1) current[i] = (row[i] + previous[i]) & 255;
+      for (let i = channels; i < stride; i += 1) {
+        const left = current[i - channels];
+        const up = previous[i];
+        const upLeft = previous[i - channels];
+        const p = left + up - upLeft;
+        const pa = p > left ? p - left : left - p;
+        const pb = p > up ? p - up : up - p;
+        const pc = p > upLeft ? p - upLeft : upLeft - p;
+        current[i] = (row[i] + (pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft)) & 255;
       }
-      current[i] = out & 255;
     }
     position += stride;
-    const rowCell = Math.min(thumbHeight - 1, Math.floor((y * thumbHeight) / height)) * thumbWidth;
-    for (let x = 0; x < width; x += 1) {
-      const i = x * channels;
-      const grey = channels >= 3 ? (current[i] * 0.2126 + current[i + 1] * 0.7152 + current[i + 2] * 0.0722) : current[i];
-      const cell = rowCell + columnCell[x];
-      sums[cell] += grey;
-      counts[cell] += 1;
+    // Every other row and column is plenty for a thumbnail.
+    if ((y & 1) === 0) {
+      const rowCell = Math.min(thumbHeight - 1, Math.floor((y * thumbHeight) / height)) * thumbWidth;
+      for (let x = 0; x < width; x += 2) {
+        const i = x * channels;
+        const grey = rgb ? current[i] * 0.2126 + current[i + 1] * 0.7152 + current[i + 2] * 0.0722 : current[i];
+        const cell = rowCell + columnCell[x];
+        sums[cell] += grey;
+        counts[cell] += 1;
+      }
     }
     const swap = previous;
     previous = current;

@@ -17,11 +17,11 @@ import {
 import { CHROME_MODE, RENDER_ENTRY, compositionIdFor } from '../src/core/render';
 
 /**
- * Draw every frame in software (SwiftShader). With the GPU, Chrome sometimes
- * captures a frame before all of its tiles are painted, and the video shows a
- * flat grey block for one frame where part of the picture should be. Software
- * drawing paints the whole frame before it is captured. RENDER_GL=angle (or
- * another value) switches back to a GPU mode if renders become too slow.
+ * Draw on the GPU (ANGLE, Metal on a Mac): several times faster than software
+ * drawing. The GPU occasionally hands over a frame that is not fully painted,
+ * but every frame is checked before encoding and any such frame is drawn
+ * again (repairFrames.ts), so speed no longer costs a clean picture.
+ * RENDER_GL=swangle switches to software drawing.
  */
 /**
  * How long a page may take to load the app and draw one frame. Remotion's
@@ -31,10 +31,10 @@ import { CHROME_MODE, RENDER_ENTRY, compositionIdFor } from '../src/core/render'
  */
 const RENDER_TIMEOUT_MS = Number(process.env.RENDER_TIMEOUT_MS) || 180_000;
 /** Pages drawing at once. Fewer pages leave each enough of the processor to load. */
-const RENDER_CONCURRENCY = Number(process.env.RENDER_CONCURRENCY) || Math.max(1, Math.min(3, Math.floor(os.cpus().length / 3)));
+const RENDER_CONCURRENCY = Number(process.env.RENDER_CONCURRENCY) || Math.max(1, Math.min(4, Math.floor(os.cpus().length / 2)));
 
 const RENDER_CHROMIUM_OPTIONS = {
-  gl: (process.env.RENDER_GL as 'swangle' | 'angle' | 'egl' | 'swiftshader' | 'vulkan' | 'angle-egl' | undefined) ?? 'swangle',
+  gl: (process.env.RENDER_GL as 'swangle' | 'angle' | 'egl' | 'swiftshader' | 'vulkan' | 'angle-egl' | undefined) ?? 'angle',
 };
 import { isTerminalStatus, type RenderUpdate } from '../src/core/renderJob';
 import { validateRenderRequest } from './validateRenderRequest';
@@ -268,20 +268,36 @@ async function runRender(
         const repair = await repairFrameFiles({
           files,
           onStage: (stage, share) => patch(job, { status: 'rendering', stage, overallProgress: 0.7 + 0.1 * share }),
-          renderFrame: async (frame, output) => {
-            await renderStill({
+          redraw: async (frames) => {
+            // The pages already open draw the suspects again, in one batch.
+            const retryDir = fs.mkdtempSync(path.join(frameDir, 'retry-'));
+            await renderFrames({
               composition: fullComposition,
               serveUrl,
-              output,
-              frame,
               inputProps,
+              outputDir: retryDir,
+              frames,
               imageFormat: 'png',
-              overwrite: true,
               chromeMode: CHROME_MODE,
               chromiumOptions: RENDER_CHROMIUM_OPTIONS,
-      timeoutInMilliseconds: RENDER_TIMEOUT_MS,
+              timeoutInMilliseconds: RENDER_TIMEOUT_MS,
               puppeteerInstance: browser,
+              concurrency: RENDER_CONCURRENCY,
+              cancelSignal: job.cancelSignal,
+              logLevel: 'warn',
+              onBrowserLog,
+              onStart: () => undefined,
+              onFrameUpdate: () => undefined,
             });
+            const drawn = fs
+              .readdirSync(retryDir)
+              .filter((name) => name.endsWith('.png'))
+              .sort()
+              .map((name) => path.join(retryDir, name));
+            // Files come out in frame order, one per requested frame.
+            const sorted = [...frames].sort((x, y) => x - y);
+            const byFrame = new Map(sorted.map((frame, index) => [frame, drawn[index] ?? '']));
+            return frames.map((frame) => byFrame.get(frame) ?? '');
           },
         });
         const fixed = repair.replaced.length;
@@ -319,6 +335,9 @@ async function runRender(
         pixelFormat: 'yuv420p',
         colorSpace: 'bt709',
         crf: 16,
+        // CRF sets the quality; the preset only trades encoding time for file
+        // size, so a fast preset keeps the picture and saves minutes.
+        x264Preset: 'veryfast',
         muted: !hasSound,
         cancelSignal: job.cancelSignal,
         onProgress: (encodedFrames) => {
