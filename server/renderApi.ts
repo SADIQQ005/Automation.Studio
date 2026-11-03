@@ -12,6 +12,17 @@ import {
   type CancelSignal,
 } from '@remotion/renderer';
 import { CHROME_MODE, RENDER_ENTRY, compositionIdFor } from '../src/core/render';
+
+/**
+ * Draw every frame in software (SwiftShader). With the GPU, Chrome sometimes
+ * captures a frame before all of its tiles are painted, and the video shows a
+ * flat grey block for one frame where part of the picture should be. Software
+ * drawing paints the whole frame before it is captured. RENDER_GL=angle (or
+ * another value) switches back to a GPU mode if renders become too slow.
+ */
+const RENDER_CHROMIUM_OPTIONS = {
+  gl: (process.env.RENDER_GL as 'swangle' | 'angle' | 'egl' | 'swiftshader' | 'vulkan' | 'angle-egl' | undefined) ?? 'swangle',
+};
 import { isTerminalStatus, type RenderUpdate } from '../src/core/renderJob';
 import { validateRenderRequest } from './validateRenderRequest';
 import { diskSpaceProblemFor } from './diskSpace';
@@ -168,6 +179,7 @@ async function runRender(
       id: compositionIdFor(project),
       inputProps,
       chromeMode: CHROME_MODE,
+      chromiumOptions: RENDER_CHROMIUM_OPTIONS,
     });
 
     const { canvas } = project;
@@ -196,6 +208,7 @@ async function runRender(
       inputProps,
       overwrite: true,
       chromeMode: CHROME_MODE,
+      chromiumOptions: RENDER_CHROMIUM_OPTIONS,
       cancelSignal: job.cancelSignal,
       logLevel: 'warn',
       onBrowserLog: (log) => {
@@ -366,6 +379,7 @@ export async function handleRenderRequest(
         id: compositionIdFor(validated.project),
         inputProps,
         chromeMode: CHROME_MODE,
+      chromiumOptions: RENDER_CHROMIUM_OPTIONS,
       });
       const { canvas } = validated.project;
       await renderStill({
@@ -377,6 +391,7 @@ export async function handleRenderRequest(
         imageFormat: 'png',
         overwrite: true,
         chromeMode: CHROME_MODE,
+      chromiumOptions: RENDER_CHROMIUM_OPTIONS,
       });
       if (!fs.existsSync(output) || fs.statSync(output).size <= 0) throw new Error('No image was written.');
       revealInFinder(output);
