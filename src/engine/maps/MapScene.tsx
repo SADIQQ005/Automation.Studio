@@ -314,7 +314,7 @@ const FlatReliefLayer: React.FC<{
       opacity={style.reliefOpacity}
       onLoad={() => setLoaded(true)}
       style={{
-        filter: `brightness(${style.reliefBrightness}) contrast(${style.reliefContrast}) saturate(${style.reliefSaturation})`,
+        filter: reliefFilter(style),
       }}
     />
   );
@@ -372,11 +372,20 @@ const GlobeReliefLayer: React.FC<{
         width: canvas.width,
         height: canvas.height,
         opacity: style.reliefOpacity,
-        filter: `brightness(${style.reliefBrightness}) contrast(${style.reliefContrast}) saturate(${style.reliefSaturation})`,
+        filter: reliefFilter(style),
       }}
     />
   );
 };
+/**
+ * Only when the relief is actually adjusted: an unchanged picture gets no
+ * filter, so the browser does not re-filter the whole map as the camera moves.
+ */
+function reliefFilter(style: { reliefBrightness: number; reliefContrast: number; reliefSaturation: number }): string | undefined {
+  if (style.reliefBrightness === 1 && style.reliefContrast === 1 && style.reliefSaturation === 1) return undefined;
+  return `brightness(${style.reliefBrightness}) contrast(${style.reliefContrast}) saturate(${style.reliefSaturation})`;
+}
+
 const labelAnchor = (
   position: MapLabelStyle['position'],
 ): { textAnchor: 'start' | 'middle' | 'end'; baseline: 'middle' | 'auto' | 'hanging' } => {

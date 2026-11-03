@@ -155,7 +155,9 @@ const Frame: React.FC<{
       height: height === 'auto' ? undefined : height,
       transform: `translate(-50%, -50%) translate(${state.dx * view.zoom}px, ${state.dy * view.zoom}px) rotate(${element.rotation}deg) scale(${state.scale * view.zoom})`,
       opacity: state.opacity * fade,
-      mixBlendMode: element.kind === 'image' && element.blendWhite ? 'multiply' : undefined,
+      // Built-in drawings have no white to hide, and a blend mode makes the
+      // browser recomposite everything under the element on every frame.
+      mixBlendMode: element.kind === 'image' && element.blendWhite && !isBuiltInIcon(element.assetId ?? '') ? 'multiply' : undefined,
       filter: state.blur > 0.05 ? `blur(${state.blur.toFixed(2)}px)` : undefined,
       clipPath: state.wipe < 1 ? `inset(-20% ${((1 - state.wipe) * 100).toFixed(2)}% -20% -20%)` : undefined,
       display: 'flex',
@@ -209,7 +211,7 @@ const ImageElement: React.FC<{ element: MotionElement; state: ElementState; asse
             objectFit: element.fit,
             borderRadius: element.cornerRadius,
             // Over its own disc too, not just over the background.
-            mixBlendMode: element.blendWhite && element.disc ? 'multiply' : undefined,
+            mixBlendMode: element.blendWhite && element.disc && !isBuiltInIcon(element.assetId ?? '') ? 'multiply' : undefined,
             filter: [
               element.grayscale > 0 ? `grayscale(${element.grayscale})` : '',
               element.shadow ? 'drop-shadow(0 18px 30px rgba(0,0,0,0.22))' : '',
@@ -534,7 +536,7 @@ const StatElement: React.FC<{ element: MotionElement; state: ElementState; asset
                 opacity={0.55}
               />
             </svg>
-            {icon ? <Img src={icon} style={{ position: 'relative', width: '100%', height: '100%', objectFit: 'contain', mixBlendMode: 'multiply' }} /> : null}
+            {icon ? <Img src={icon} style={{ position: 'relative', width: '100%', height: '100%', objectFit: 'contain', mixBlendMode: icon.startsWith('data:image/svg') ? undefined : 'multiply' }} /> : null}
           </div>
         ) : null}
         <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>

@@ -1,5 +1,6 @@
-import React from 'react';
-import { AbsoluteFill, Img, useCurrentFrame } from 'remotion';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AbsoluteFill, continueRender, delayRender, useCurrentFrame } from 'remotion';
+import { bakeImage, bakedImageNow, noiseTile, type BakeTone } from './bakedTexture';
 import type { BackgroundSettings, BackgroundTexture } from '../../core/types';
 import {
   BACKGROUND_TEXTURE_OPTIONS,
@@ -98,8 +99,39 @@ const wrap = (value: number, size: number): number =>
 
 const curve = (value: number): number => Math.pow(Math.max(0, Math.min(1, value)), 0.72);
 
+/** A canvas the size of the frame, redrawn only when `draw` changes. */
+const FrameCanvas: React.FC<{
+  width: number;
+  height: number;
+  opacity: number;
+  draw: (context: CanvasRenderingContext2D) => void;
+  deps: React.DependencyList;
+}> = ({ width, height, opacity, draw, deps }) => {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    const context = canvas?.getContext('2d');
+    if (!canvas || !context) return;
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    draw(context);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [width, height, ...deps]);
+  return (
+    <canvas
+      ref={ref}
+      width={Math.max(1, Math.round(width))}
+      height={Math.max(1, Math.round(height))}
+      style={{ position: 'absolute', left: 0, top: 0, width, height, opacity, display: 'block', pointerEvents: 'none' }}
+    />
+  );
+};
+
+/**
+ * Generated grain, baked once into a repeating tile (see bakedTexture.ts).
+ * No SVG filter and no blend mode, so nothing is recomputed while the
+ * picture above it moves.
+ */
 const NoiseField: React.FC<{
-  id: string;
   width: number;
   height: number;
   baseFrequency: number | string;
@@ -107,54 +139,64 @@ const NoiseField: React.FC<{
   seed: number;
   lit: boolean;
   opacity: number;
-  blend: React.CSSProperties['mixBlendMode'];
   speckle?: boolean;
-}> = ({
-  id,
-  width,
-  height,
-  baseFrequency,
-  numOctaves,
-  seed,
-  lit,
-  opacity,
-  blend,
-  speckle = false,
-}) => (
-  <AbsoluteFill style={{ opacity, mixBlendMode: blend }}>
-    <svg width={width} height={height} style={{ display: 'block' }}>
-      <defs>
-        <filter id={id} x="0" y="0" width="100%" height="100%">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency={baseFrequency}
-            numOctaves={numOctaves}
-            seed={seed}
-            stitchTiles="stitch"
-            result="noise"
-          />
-          <feColorMatrix in="noise" type="saturate" values="0" result="gray" />
-          {speckle ? (
-            <feComponentTransfer in="gray">
-              <feFuncR type="discrete" tableValues={lit ? '0.3 0.6 0.85 1' : '0 0.05 0.1 0.18'} />
-              <feFuncG type="discrete" tableValues={lit ? '0.3 0.6 0.85 1' : '0 0.05 0.1 0.18'} />
-              <feFuncB type="discrete" tableValues={lit ? '0.3 0.6 0.85 1' : '0 0.05 0.1 0.18'} />
-              <feFuncA type="discrete" tableValues="0 0 0 0 0 0 0.85" />
-            </feComponentTransfer>
-          ) : (
-            <feComponentTransfer in="gray">
-              <feFuncR type="gamma" exponent={lit ? 0.55 : 1.9} />
-              <feFuncG type="gamma" exponent={lit ? 0.55 : 1.9} />
-              <feFuncB type="gamma" exponent={lit ? 0.55 : 1.9} />
-              <feFuncA type="linear" slope={0} intercept={1} />
-            </feComponentTransfer>
-          )}
-        </filter>
-      </defs>
-      <rect width={width} height={height} filter={`url(#${id})`} />
-    </svg>
-  </AbsoluteFill>
+}> = ({ width, height, baseFrequency, numOctaves, seed, lit, opacity, speckle = false }) => (
+  <FrameCanvas
+    width={width}
+    height={height}
+    opacity={opacity}
+    deps={[baseFrequency, numOctaves, seed, lit, speckle]}
+    draw={(context) => {
+      const tile = noiseTile({ baseFrequency, numOctaves, seed, speckle }, lit ? 'screen' : 'multiply');
+      if (!tile) return;
+      const pattern = context.createPattern(tile, 'repeat');
+      if (!pattern) return;
+      context.fillStyle = pattern;
+      context.fillRect(0, 0, width, height);
+    }}
+  />
 );
+
+/**
+ * A photographed texture, baked to black or white with alpha. Rendering
+ * waits for it, so no frame is captured before it is ready.
+ */
+const useBakedImage = (src: string, tone: BakeTone): HTMLCanvasElement | null => {
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(() => bakedImageNow(src, tone) ?? null);
+  useEffect(() => {
+    const ready = bakedImageNow(src, tone);
+    if (ready !== undefined) {
+      setCanvas(ready);
+      return undefined;
+    }
+    const handle = delayRender('Preparing the background texture');
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      continueRender(handle);
+    };
+    let live = true;
+    void bakeImage(src, tone).then((baked) => {
+      if (live) setCanvas(baked);
+      release();
+    });
+    return () => {
+      live = false;
+      release();
+    };
+  }, [src, tone]);
+  return canvas;
+};
+
+const toneFor = (lit: boolean, blend: TextureBlend): BakeTone => (lit || blend === 'screen' ? 'screen' : 'multiply');
+
+const coverRect = (sourceWidth: number, sourceHeight: number, width: number, height: number) => {
+  const scale = Math.max(width / sourceWidth, height / sourceHeight);
+  const w = sourceWidth * scale;
+  const h = sourceHeight * scale;
+  return { x: (width - w) / 2, y: (height - h) / 2, w, h };
+};
 
 /**
  * A photographed texture laid over the frame. It is scaled to cover so it
@@ -167,23 +209,22 @@ const ImageField: React.FC<{
   height: number;
   opacity: number;
   lit: boolean;
-}> = ({ spec, width, height, opacity, lit }) => (
-  <AbsoluteFill style={{ opacity, mixBlendMode: lit ? 'screen' : spec.blend }}>
-    <Img
-      src={spec.src}
-      style={{
-        position: 'absolute',
-        left: 0,
-        top: 0,
-        width,
-        height,
-        objectFit: 'cover',
-        objectPosition: 'center',
-        display: 'block',
+}> = ({ spec, width, height, opacity, lit }) => {
+  const baked = useBakedImage(spec.src, toneFor(lit, spec.blend));
+  return (
+    <FrameCanvas
+      width={width}
+      height={height}
+      opacity={opacity}
+      deps={[baked]}
+      draw={(context) => {
+        if (!baked) return;
+        const rect = coverRect(baked.width, baked.height, width, height);
+        context.drawImage(baked, rect.x, rect.y, rect.w, rect.h);
       }}
     />
-  </AbsoluteFill>
-);
+  );
+};
 
 /**
  * The moving background. The texture is drawn larger than the frame and
@@ -205,26 +246,31 @@ const MovingField: React.FC<{
   const offsetX = -wrap(travel, scaledWidth);
   const offsetY = -wrap(travel * spec.drift, scaledHeight);
 
+  const baked = useBakedImage(spec.src, toneFor(false, blend));
   return (
-    <AbsoluteFill style={{ opacity, mixBlendMode: blend }}>
-      {[0, 1].map((column) =>
-        [0, 1].map((row) => (
-          <Img
-            key={`${column}-${row}`}
-            src={spec.src}
-            style={{
-              position: 'absolute',
-              left: offsetX + column * scaledWidth,
-              top: offsetY + row * scaledHeight,
-              width: scaledWidth,
-              height: scaledHeight,
-              objectFit: 'cover',
-              display: 'block',
-            }}
-          />
-        )),
-      )}
-    </AbsoluteFill>
+    <FrameCanvas
+      width={width}
+      height={height}
+      opacity={opacity}
+      deps={[baked, offsetX, offsetY, scaledWidth, scaledHeight]}
+      draw={(context) => {
+        if (!baked) return;
+        // Cover each copy's cell, the way the old object-fit did.
+        const rect = coverRect(baked.width, baked.height, scaledWidth, scaledHeight);
+        for (const column of [0, 1]) {
+          for (const row of [0, 1]) {
+            const left = offsetX + column * scaledWidth;
+            const top = offsetY + row * scaledHeight;
+            context.save();
+            context.beginPath();
+            context.rect(left, top, scaledWidth, scaledHeight);
+            context.clip();
+            context.drawImage(baked, left + rect.x, top + rect.y, rect.w, rect.h);
+            context.restore();
+          }
+        }
+      }}
+    />
   );
 };
 
@@ -259,7 +305,6 @@ export const BackgroundLayer: React.FC<{
         ] ?? TEXTURE_STYLES.film
       : [];
   const lit = tone === 'dark';
-  const blend: React.CSSProperties['mixBlendMode'] = lit ? 'screen' : 'multiply';
 
   const particleIntensity = curve(settings.particles / 100);
   const speed = 0.15 + (settings.particleSpeed / 100) * 1.6;
@@ -311,7 +356,6 @@ export const BackgroundLayer: React.FC<{
         ? textureLayers.map((layer) => (
             <NoiseField
               key={layer.id}
-              id={layer.id}
               width={width}
               height={height}
               baseFrequency={layer.baseFrequency}
@@ -320,19 +364,14 @@ export const BackgroundLayer: React.FC<{
               lit={lit}
               speckle={layer.speckle}
               opacity={intensity * layer.weight}
-              blend={blend}
             />
           ))
         : null}
 
       {showParticles ? (
-        <AbsoluteFill
-          style={{
-            filter: 'blur(1.5px)',
-            opacity: particleIntensity,
-            mixBlendMode: lit ? 'screen' : 'multiply',
-          }}
-        >
+        // Soft radial dots on ordinary blending: no blur filter or blend
+        // mode over the whole frame.
+        <AbsoluteFill style={{ opacity: particleIntensity }}>
           {MOTES.map((mote, index) => {
             const x = wrap(mote.x0 * width + mote.driftX * travel, width);
             const y = wrap(mote.y0 * height + mote.driftY * travel, height);
