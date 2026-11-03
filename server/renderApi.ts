@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { bundle } from '@remotion/bundler';
 import {
   makeCancelSignal,
+  openBrowser,
   renderMedia,
   renderStill,
   selectComposition,
@@ -26,6 +27,7 @@ const RENDER_CHROMIUM_OPTIONS = {
 import { isTerminalStatus, type RenderUpdate } from '../src/core/renderJob';
 import { validateRenderRequest } from './validateRenderRequest';
 import { diskSpaceProblemFor } from './diskSpace';
+import { repairBrokenFrames } from './repairFrames';
 import type { Project } from '../src/core/types';
 
 const projectRoot = process.cwd();
@@ -247,6 +249,48 @@ async function runRender(
     const { size } = fs.statSync(outputLocation);
     if (size <= 0) {
       throw new Error('The renderer wrote an empty file.');
+    }
+
+    // Read every frame back and redraw any that came out broken, so a finished
+    // render never flickers. RENDER_REPAIR=off skips this.
+    if (process.env.RENDER_REPAIR !== 'off' && !job.cancelled) {
+      patch(job, { status: 'stitching', stage: 'Checking every frame for flicker', overallProgress: 0.97 });
+      const browser = await openBrowser('chrome', { chromiumOptions: RENDER_CHROMIUM_OPTIONS, chromeMode: CHROME_MODE });
+      try {
+        const stillComposition = {
+          ...composition,
+          durationInFrames: totalFrames,
+          fps: canvas.fps,
+          width: canvas.width,
+          height: canvas.height,
+        };
+        const repair = await repairBrokenFrames({
+          video: outputLocation,
+          onStage: (stage) => patch(job, { status: 'stitching', stage, overallProgress: 0.98 }),
+          renderFrame: async (frame, output) => {
+            await renderStill({
+              composition: stillComposition,
+              serveUrl,
+              output,
+              frame,
+              inputProps,
+              imageFormat: 'png',
+              overwrite: true,
+              chromeMode: CHROME_MODE,
+              chromiumOptions: RENDER_CHROMIUM_OPTIONS,
+              puppeteerInstance: browser,
+            });
+          },
+        });
+        if (repair.replaced.length > 0) {
+          console.log(`[render] Redrew ${repair.replaced.length} flickering frame(s): ${repair.replaced.map((frame) => frame + 1).join(', ')}`);
+        }
+      } catch (error) {
+        // The render itself is fine; say so rather than failing it.
+        console.warn('[render] Frame check skipped:', error instanceof Error ? error.message : error);
+      } finally {
+        await browser.close({ silent: true }).catch(() => undefined);
+      }
     }
 
     patch(job, {
