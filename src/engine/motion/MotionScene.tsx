@@ -433,26 +433,11 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
   }
 
   if (element.textStyle === 'ledger') {
-    const rule = Math.max(2, element.fontSize * 0.035);
     return (
       <Frame element={element} state={state} height="auto">
         <div style={{ display: 'flex', alignItems: 'baseline', gap: element.fontSize * 0.3, maxWidth: element.width, justifyContent: blockAlign }}>
-          <span style={{ position: 'relative', display: 'inline-block', flexShrink: 0 }}>
-            <span style={{ ...base, fontFamily: serifFont, color, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', letterSpacing: -element.fontSize * 0.02 }}>{text}</span>
-            {[0, 1].map((index) => (
-              <span
-                key={index}
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  bottom: -rule * (1 + index * 2.4),
-                  height: rule,
-                  width: `${(clamp01(state.mark * 1.3 - index * 0.3) * 100).toFixed(2)}%`,
-                  background: color,
-                }}
-              />
-            ))}
-          </span>
+          {/* A plain figure: no rules under it. */}
+          <span style={{ ...base, fontFamily: serifFont, color, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', letterSpacing: -element.fontSize * 0.02, flexShrink: 0 }}>{text}</span>
           {element.subtext ? (
             <span style={{ fontFamily: SERIF_FONT_STACK, fontStyle: 'italic', fontSize: element.fontSize * 0.31, color: palette.pen, opacity: clamp01(state.mark * 1.5), whiteSpace: 'nowrap' }}>
               ← {element.subtext}
