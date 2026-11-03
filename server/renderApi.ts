@@ -283,6 +283,17 @@ async function runRender(
       if (job.cancelled) throw new Error('cancelled');
 
       patch(job, { status: 'encoding', stage: 'Encoding the MP4', overallProgress: 0.8 });
+      // renderFrames() tidies away its working folders when it finishes, but
+      // stitchFramesToVideo() writes into them; make them again, and forget
+      // any downloaded sound so it is fetched afresh for the mix.
+      const downloadMap = assetsInfo.downloadMap as unknown as Record<string, unknown>;
+      for (const key of ['assetDir', 'downloadDir', 'complexFilter', 'preEncode', 'audioMixing', 'audioPreprocessing', 'stitchFrames', 'compositingDir']) {
+        const dir = downloadMap[key];
+        if (typeof dir === 'string') fs.mkdirSync(dir, { recursive: true });
+      }
+      downloadMap.hasBeenDownloadedMap = {};
+      downloadMap.isDownloadingMap = {};
+      const hasSound = assetsInfo.assets.some((frameAssets) => frameAssets.audioAndVideoAssets.length > 0 || frameAssets.inlineAudioAssets.length > 0);
       await stitchFramesToVideo({
         assetsInfo,
         fps: canvas.fps,
@@ -294,6 +305,7 @@ async function runRender(
         pixelFormat: 'yuv420p',
         colorSpace: 'bt709',
         crf: 16,
+        muted: !hasSound,
         cancelSignal: job.cancelSignal,
         onProgress: (encodedFrames) => {
           patch(job, {
