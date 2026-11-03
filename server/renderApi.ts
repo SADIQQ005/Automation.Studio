@@ -23,6 +23,16 @@ import { CHROME_MODE, RENDER_ENTRY, compositionIdFor } from '../src/core/render'
  * drawing paints the whole frame before it is captured. RENDER_GL=angle (or
  * another value) switches back to a GPU mode if renders become too slow.
  */
+/**
+ * How long a page may take to load the app and draw one frame. Remotion's
+ * 30 seconds is too short on a laptop drawing in software while several pages
+ * load at once (the map data especially): the render then fails with
+ * "Waiting for root component to load".
+ */
+const RENDER_TIMEOUT_MS = Number(process.env.RENDER_TIMEOUT_MS) || 180_000;
+/** Pages drawing at once. Fewer pages leave each enough of the processor to load. */
+const RENDER_CONCURRENCY = Number(process.env.RENDER_CONCURRENCY) || Math.max(1, Math.min(3, Math.floor(os.cpus().length / 3)));
+
 const RENDER_CHROMIUM_OPTIONS = {
   gl: (process.env.RENDER_GL as 'swangle' | 'angle' | 'egl' | 'swiftshader' | 'vulkan' | 'angle-egl' | undefined) ?? 'swangle',
 };
@@ -184,6 +194,7 @@ async function runRender(
       inputProps,
       chromeMode: CHROME_MODE,
       chromiumOptions: RENDER_CHROMIUM_OPTIONS,
+      timeoutInMilliseconds: RENDER_TIMEOUT_MS,
     });
 
     const { canvas } = project;
@@ -225,7 +236,9 @@ async function runRender(
         imageFormat: 'png',
         chromeMode: CHROME_MODE,
         chromiumOptions: RENDER_CHROMIUM_OPTIONS,
+      timeoutInMilliseconds: RENDER_TIMEOUT_MS,
         puppeteerInstance: browser,
+        concurrency: RENDER_CONCURRENCY,
         cancelSignal: job.cancelSignal,
         logLevel: 'warn',
         onBrowserLog,
@@ -266,6 +279,7 @@ async function runRender(
               overwrite: true,
               chromeMode: CHROME_MODE,
               chromiumOptions: RENDER_CHROMIUM_OPTIONS,
+      timeoutInMilliseconds: RENDER_TIMEOUT_MS,
               puppeteerInstance: browser,
             });
           },
@@ -460,6 +474,7 @@ export async function handleRenderRequest(
         inputProps,
         chromeMode: CHROME_MODE,
       chromiumOptions: RENDER_CHROMIUM_OPTIONS,
+      timeoutInMilliseconds: RENDER_TIMEOUT_MS,
       });
       const { canvas } = validated.project;
       await renderStill({
@@ -472,6 +487,7 @@ export async function handleRenderRequest(
         overwrite: true,
         chromeMode: CHROME_MODE,
       chromiumOptions: RENDER_CHROMIUM_OPTIONS,
+      timeoutInMilliseconds: RENDER_TIMEOUT_MS,
       });
       if (!fs.existsSync(output) || fs.statSync(output).size <= 0) throw new Error('No image was written.');
       revealInFinder(output);
