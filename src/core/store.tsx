@@ -33,6 +33,7 @@ import type {
   MotionProject,
   TimelineProject,
   ScreenshotProject,
+  MatchCutProject,
   VintageAnimation,
   VintageContent,
   VintageLook,
@@ -48,6 +49,7 @@ import {
   SAMPLE_VINTAGE_PROJECT,
   SAMPLE_MOTION_PROJECT,
   SAMPLE_SCREENSHOT_PROJECT,
+  SAMPLE_MATCHCUT_PROJECT,
 } from './project';
 import type { VintageIssue } from './vintage/validate';
 import { validateVintage } from './vintage/validate';
@@ -146,6 +148,8 @@ interface WorkspaceValue {
   updateMotion: (updater: (current: MotionProject) => MotionProject) => void;
   /** Changes the Clean Screenshot project. */
   updateScreenshot: (updater: (current: ScreenshotProject) => ScreenshotProject) => void;
+  /** Changes the Match Cut project. */
+  updateMatchCut: (updater: (current: MatchCutProject) => MatchCutProject) => void;
   /** Writes a built story into the map, optionally setting the clip length without rescaling any timing. */
   applyMapStory: (patch: Partial<MapContent>, durationInFrames: number | null) => void;
   setMapAnimation: (patch: Partial<MapAnimation>) => void;
@@ -165,7 +169,7 @@ const WorkspaceContext = createContext<WorkspaceValue | undefined>(undefined);
 
 const VIEW_IDS: ViewId[] = ['editor', 'projects', 'themes'];
 /** The sections in the app. Text Card, Article and Picture Animation were retired; their old project files still open. */
-const COMPOSITION_TYPES: CompositionType[] = ['chart', 'motion', 'timeline', 'map', 'vintage', 'screenshot'];
+const COMPOSITION_TYPES: CompositionType[] = ['chart', 'motion', 'timeline', 'map', 'matchcut', 'vintage', 'screenshot'];
 
 function isViewId(value: string | undefined): value is ViewId {
   return value !== undefined && (VIEW_IDS as string[]).includes(value);
@@ -210,6 +214,9 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
   const [screenshotProject, setScreenshotProject] = useState<Project>(
     () => restored?.screenshot ?? SAMPLE_SCREENSHOT_PROJECT,
   );
+  const [matchCutProject, setMatchCutProject] = useState<Project>(
+    () => restored?.matchcut ?? SAMPLE_MATCHCUT_PROJECT,
+  );
   const [articleTool, setArticleTool] = useState<AnnotationTool>('select');
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
 
@@ -227,6 +234,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         vintage: vintageProject,
         motion: motionProject,
         screenshot: screenshotProject,
+        matchcut: matchCutProject,
       });
     }, 400);
     return () => clearTimeout(timer);
@@ -242,6 +250,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     vintageProject,
     motionProject,
     screenshotProject,
+    matchCutProject,
   ]);
 
   const selectView = useCallback((next: ViewId) => setView(next), []);
@@ -269,6 +278,8 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         setMotionProject(project);
       } else if (project.compositionType === 'screenshot') {
         setScreenshotProject(project);
+      } else if (project.compositionType === 'matchcut') {
+        setMatchCutProject(project);
       } else {
         setChartProject(project);
       }
@@ -297,6 +308,8 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         setMotionProject((current) => updater(current));
       } else if (module === 'screenshot') {
         setScreenshotProject((current) => updater(current));
+      } else if (module === 'matchcut') {
+        setMatchCutProject((current) => updater(current));
       } else {
         setChartProject((current) => updater(current));
       }
@@ -313,6 +326,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     setVintageProject((current) => ({ ...current, theme }));
     setMotionProject((current) => ({ ...current, theme }));
     setScreenshotProject((current) => ({ ...current, theme }));
+    setMatchCutProject((current) => ({ ...current, theme }));
     setTextCardProject((current) => {
       if (current.compositionType !== 'text-card') return current;
       return {
@@ -825,6 +839,10 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     setMotionProject((current) => (current.compositionType === 'motion' ? updater(current) : current));
   }, []);
 
+  const updateMatchCut = useCallback((updater: (current: MatchCutProject) => MatchCutProject) => {
+    setMatchCutProject((current) => (current.compositionType === 'matchcut' ? updater(current) : current));
+  }, []);
+
   const updateScreenshot = useCallback((updater: (current: ScreenshotProject) => ScreenshotProject) => {
     setScreenshotProject((current) => (current.compositionType === 'screenshot' ? updater(current) : current));
   }, []);
@@ -1078,7 +1096,9 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
                   ? motionProject
                   : module === 'screenshot'
                     ? screenshotProject
-                    : chartProject;
+                    : module === 'matchcut'
+                      ? matchCutProject
+                      : chartProject;
 
   const resolvedProject = useMemo<Project>(() => {
     if (project.compositionType !== 'chart' || chartAnalysis === null) return project;
@@ -1147,6 +1167,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       updateMotion,
       updateTimeline,
       updateScreenshot,
+      updateMatchCut,
       setMapAnimation,
       importMapReliefAsset,
       clearMapReliefAsset,
@@ -1220,6 +1241,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       updateMotion,
       updateTimeline,
       updateScreenshot,
+      updateMatchCut,
       setMapAnimation,
       importMapReliefAsset,
       clearMapReliefAsset,

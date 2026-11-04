@@ -26,6 +26,7 @@ import { defaultTextCounter } from './text/counter';
 import { defaultChartLook } from './chart/look';
 import { MOTION_ELEMENT_DEFAULTS, defaultMotionContent } from './motion/defaults';
 import { defaultScreenshotContent } from './screenshot/clean';
+import { defaultMatchCutContent, defaultMatchCutShot, defaultMatchCutWords } from './matchcut/defaults';
 import type { ChartContent, Project } from './types';
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Expected a #rrggbb colour.');
@@ -1016,6 +1017,95 @@ export const screenshotAnimationSchema = z.object({
   fadeOut: z.number().min(0).max(30).default(0.3),
 });
 
+
+const matchCutDefaults = defaultMatchCutContent();
+const matchCutShotDefaults = defaultMatchCutShot();
+
+export const matchCutShotSchema = z.object({
+  kind: z.enum(['image', 'video']).default('image'),
+  assetId: z.string().nullable().default(null),
+  videoDuration: z.number().positive().nullable().default(null),
+  trimStart: z.number().min(0).default(0),
+  fit: z.enum(['cover', 'contain']).default(matchCutShotDefaults.fit),
+  anchorX: z.number().min(0).max(1).default(0.5),
+  anchorY: z.number().min(0).max(1).default(0.5),
+  anchorSize: z.number().min(0.01).max(2).default(matchCutShotDefaults.anchorSize),
+  rotation: z.number().min(-360).max(360).default(0),
+  drift: z.number().min(0.5).max(2).default(matchCutShotDefaults.drift),
+});
+
+const matchCutWordDefaults = defaultMatchCutWords();
+
+export const matchCutWordsSchema = z.object({
+  word: z.string().max(60).default(matchCutWordDefaults.word),
+  highlightStyle: z.enum(['marker', 'box', 'underline', 'colour']).default(matchCutWordDefaults.highlightStyle),
+  highlightColor: hexColor.default(matchCutWordDefaults.highlightColor),
+  wordColor: hexColor.default(matchCutWordDefaults.wordColor),
+  textColor: hexColor.default(matchCutWordDefaults.textColor),
+  pageColor: hexColor.default(matchCutWordDefaults.pageColor),
+  pageTone: z.enum(['fixed', 'mixed', 'dark']).default(matchCutWordDefaults.pageTone),
+  wordSize: z.number().min(20).max(400).default(matchCutWordDefaults.wordSize),
+  textScale: z.number().min(0.2).max(1.5).default(matchCutWordDefaults.textScale),
+  cards: z.number().int().min(2).max(60).default(matchCutWordDefaults.cards),
+  sequenceSeconds: z.number().min(0.2).max(120).default(matchCutWordDefaults.sequenceSeconds),
+  mixFonts: z.boolean().default(matchCutWordDefaults.mixFonts),
+  lockWordFont: z.boolean().default(matchCutWordDefaults.lockWordFont),
+  variation: z.number().min(0).max(1).default(matchCutWordDefaults.variation),
+  push: z.number().min(0.5).max(2).default(matchCutWordDefaults.push),
+  source: z.enum(['random', 'custom']).default(matchCutWordDefaults.source),
+  customText: z.string().max(20000).default(''),
+  relatedWords: z.string().max(2000).default(''),
+  blur: z.number().min(0).max(40).default(matchCutWordDefaults.blur),
+  focusShape: z.enum(['spot', 'line']).default(matchCutWordDefaults.focusShape),
+  focusSize: z.number().min(0).max(1).default(matchCutWordDefaults.focusSize),
+  focusSoftness: z.number().min(0).max(1).default(matchCutWordDefaults.focusSoftness),
+  cutBlur: z.number().min(0).max(1).default(matchCutWordDefaults.cutBlur),
+  roughness: z.number().min(0).max(1).default(matchCutWordDefaults.roughness),
+  boil: z.boolean().default(matchCutWordDefaults.boil),
+  seed: z.number().int().min(0).max(1000000).default(1),
+});
+
+export const matchCutContentSchema = z.object({
+  mode: z.enum(['shots', 'words']).default('shots'),
+  words: matchCutWordsSchema.default(() => defaultMatchCutWords()),
+  shotA: matchCutShotSchema.default(() => defaultMatchCutShot()),
+  shotB: matchCutShotSchema.default(() => defaultMatchCutShot()),
+  transition: z
+    .object({
+      style: z.enum(['zoom', 'whip', 'spin', 'iris', 'dissolve']).default(matchCutDefaults.transition.style),
+      cutAt: z.number().min(0).max(600).default(matchCutDefaults.transition.cutAt),
+      duration: z.number().min(0.05).max(20).default(matchCutDefaults.transition.duration),
+      ramp: z.enum(['slow-fast', 'fast-slow', 'slow-fast-slow', 'even']).default(matchCutDefaults.transition.ramp),
+      rampStrength: z.number().min(1).max(8).default(matchCutDefaults.transition.rampStrength),
+      intensity: z.number().min(1).max(12).default(matchCutDefaults.transition.intensity),
+      direction: z.enum(['left', 'right', 'up', 'down']).default(matchCutDefaults.transition.direction),
+      spinDegrees: z.number().min(-720).max(720).default(matchCutDefaults.transition.spinDegrees),
+    })
+    .default(() => ({ ...matchCutDefaults.transition })),
+  finish: z
+    .object({
+      presetId: z.string().default(matchCutDefaults.finish.presetId),
+      motionBlur: z.number().min(0).max(1).default(matchCutDefaults.finish.motionBlur),
+      flash: z.number().min(0).max(1).default(matchCutDefaults.finish.flash),
+      flashColor: hexColor.default(matchCutDefaults.finish.flashColor),
+      chromatic: z.number().min(0).max(1).default(matchCutDefaults.finish.chromatic),
+      grain: z.number().min(0).max(1).default(matchCutDefaults.finish.grain),
+      grainSize: z.number().min(0.5).max(3).default(matchCutDefaults.finish.grainSize),
+      texture: z.enum(['none', 'paper', 'dust', 'dots']).default(matchCutDefaults.finish.texture),
+      textureAmount: z.number().min(0).max(1).default(matchCutDefaults.finish.textureAmount),
+      vignette: z.number().min(0).max(1).default(matchCutDefaults.finish.vignette),
+      lightLeak: z.number().min(0).max(1).default(matchCutDefaults.finish.lightLeak),
+      lightLeakColor: hexColor.default(matchCutDefaults.finish.lightLeakColor),
+      shake: z.number().min(0).max(1).default(matchCutDefaults.finish.shake),
+    })
+    .default(() => ({ ...matchCutDefaults.finish })),
+});
+
+export const matchCutAnimationSchema = z.object({
+  fadeIn: z.number().min(0).max(30).default(0.3),
+  fadeOut: z.number().min(0).max(30).default(0.4),
+});
+
 const projectCommonShape = {
   id: z.string().min(1),
   schemaVersion: z.number().int().min(1),
@@ -1033,6 +1123,12 @@ export const projectSchema = z.discriminatedUnion('compositionType', [
     compositionType: z.literal('motion'),
     content: motionContentSchema,
     animation: motionAnimationSchema.default(() => ({ fadeIn: 0.3, fadeOut: 0.4 })),
+  }),
+  z.object({
+    ...projectCommonShape,
+    compositionType: z.literal('matchcut'),
+    content: matchCutContentSchema,
+    animation: matchCutAnimationSchema.default(() => ({ fadeIn: 0.3, fadeOut: 0.4 })),
   }),
   z.object({
     ...projectCommonShape,

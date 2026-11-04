@@ -9,6 +9,7 @@ import mapSample from '../../samples/projects/sample-map.json';
 import vintageSample from '../../samples/projects/sample-vintage.json';
 import motionSample from '../../samples/projects/sample-motion.json';
 import screenshotSample from '../../samples/projects/sample-screenshot.json';
+import matchCutSample from '../../samples/projects/sample-matchcut.json';
 import type {
   ArticleProject,
   ChartProject,
@@ -21,6 +22,7 @@ import type {
   VintageProject,
   MotionProject,
   ScreenshotProject,
+  MatchCutProject,
 } from './types';
 import { clearedMapContent } from './map/defaults';
 import { parseProject } from './schema';
@@ -121,4 +123,10 @@ export const SAMPLE_SCREENSHOT_PROJECT = loadSample<ScreenshotProject>(
   screenshotSample,
   'samples/projects/sample-screenshot.json',
   'screenshot',
+);
+
+export const SAMPLE_MATCHCUT_PROJECT = loadSample<MatchCutProject>(
+  matchCutSample,
+  'samples/projects/sample-matchcut.json',
+  'matchcut',
 );

@@ -52,6 +52,7 @@ import { VintageMaterial } from './VintageEditor';
 import { MapStoryPanel } from './MapStoryEditor';
 import { MotionAssetsPanel, MotionElementsPanel, MotionStoryPanel } from './MotionEditor';
 import { ScreenshotMaterial } from './ScreenshotEditor';
+import { MatchCutMaterial } from './MatchCutEditor';
 import { ChartMomentsPanel } from './ChartLookEditor';
 import {
   ColorField,
@@ -1426,7 +1427,9 @@ export const LeftPanel: React.FC = () => {
   const isVintageModule = module === 'vintage' && project.compositionType === 'vintage';
   const isMotionModule = module === 'motion' && project.compositionType === 'motion';
   const isScreenshotModule = module === 'screenshot' && project.compositionType === 'screenshot';
+  const isMatchCutModule = module === 'matchcut' && project.compositionType === 'matchcut';
   const isEditable =
+    isMatchCutModule ||
     isMotionModule ||
     isScreenshotModule ||
     isVintageModule ||
@@ -1458,6 +1461,8 @@ export const LeftPanel: React.FC = () => {
           <MotionAssetsPanel project={project} />
         ) : isScreenshotModule ? (
           <ScreenshotMaterial project={project} />
+        ) : isMatchCutModule ? (
+          <MatchCutMaterial project={project} />
         ) : (
           <Notice>This module has no editable material.</Notice>
         )}

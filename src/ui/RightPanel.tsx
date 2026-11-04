@@ -46,6 +46,7 @@ import { DEFAULT_BACKGROUND } from '../core/types';
 import { ChartLookPanel } from './ChartLookEditor';
 import { MotionScenePanel } from './MotionEditor';
 import { ScreenshotFramingPanel } from './ScreenshotEditor';
+import { MatchCutFinishPanel, MatchCutMovePanel } from './MatchCutEditor';
 import { resolvedLook } from '../core/chart/look';
 import { VintageAnimationPanel, VintageLookPanel, VintageStillExport, VintageTitlePanel } from './VintageEditor';
 import { validateMapAnimation } from '../core/map/validate';
@@ -676,7 +677,9 @@ export const RightPanel: React.FC = () => {
   const isVintageModule = module === 'vintage' && project.compositionType === 'vintage';
   const isMotionModule = module === 'motion' && project.compositionType === 'motion';
   const isScreenshotModule = module === 'screenshot' && project.compositionType === 'screenshot';
+  const isMatchCutModule = module === 'matchcut' && project.compositionType === 'matchcut';
   const isRenderable =
+    isMatchCutModule ||
     isMotionModule ||
     isScreenshotModule ||
     isVintageModule ||
@@ -936,6 +939,8 @@ export const RightPanel: React.FC = () => {
           <MotionScenePanel project={project} />
         ) : isScreenshotModule ? (
           <ScreenshotFramingPanel project={project} />
+        ) : isMatchCutModule ? (
+          <MatchCutMovePanel project={project} />
         ) : (
           <Notice tone="pending">
             {COMPOSITION_LABEL[module]} gets its motion in Phase {MODULE_PHASE[module]}. The timing
@@ -975,6 +980,12 @@ export const RightPanel: React.FC = () => {
       {isTextCardModule && project.animation.preset === 'counter-tag' ? (
         <PanelSection title="Counter tag" hint={project.animation.counter?.keepCounting ? 'Keeps counting' : 'Lands'}>
           <CounterTagPanel project={project} />
+        </PanelSection>
+      ) : null}
+
+      {isMatchCutModule ? (
+        <PanelSection title="Finish" hint={project.content.finish.presetId === 'custom' ? 'Custom' : 'Preset'}>
+          <MatchCutFinishPanel project={project} />
         </PanelSection>
       ) : null}
 

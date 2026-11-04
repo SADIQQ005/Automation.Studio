@@ -1,0 +1,146 @@
+{
+  "project": {
+    "id": "project-sample-matchcut",
+    "schemaVersion": 9,
+    "name": "Sample Match Cut",
+    "compositionType": "matchcut",
+    "canvas": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 30,
+      "durationInFrames": 150
+    },
+    "theme": {
+      "id": "documentary-warm",
+      "name": "Documentary Warm",
+      "description": "Paper-white surfaces, warm accent, restrained cultural-documentary palette.",
+      "colors": {
+        "background": "#F7F5F0",
+        "surface": "#FCFBF8",
+        "ink": "#202020",
+        "inkMuted": "#6B6862",
+        "accent": "#D97736",
+        "border": "#E4DFD5",
+        "grid": "#DEDAD0",
+        "highlight": "#F2C9A6",
+        "series": [
+          "#202020",
+          "#D97736",
+          "#6B6862",
+          "#4E7C7B",
+          "#A63D2F"
+        ]
+      },
+      "typography": {
+        "display": "\"Source Serif 4 Variable\", Georgia, serif",
+        "body": "\"Inter Variable\", system-ui, sans-serif",
+        "mono": "\"SFMono-Regular\", \"Menlo\", monospace"
+      }
+    },
+    "background": {
+      "color": "#F4F3F0",
+      "texture": 4,
+      "textureStyle": "film",
+      "particles": 0,
+      "particleSpeed": 35,
+      "vignette": 5,
+      "glow": 40,
+      "movingTextureStyle": "dotted-motion",
+      "movingTextureOpacity": 30,
+      "movingTextureSpeed": 30
+    },
+    "assets": [],
+    "exportSettings": {
+      "filename": "sample-matchcut.mp4",
+      "outputDirectory": "./out",
+      "container": "mp4",
+      "videoCodec": "h264",
+      "pixelFormat": "yuv420p",
+      "includeAudio": false
+    },
+    "content": {
+      "mode": "shots",
+      "words": {
+        "word": "manufacturing",
+        "highlightStyle": "marker",
+        "highlightColor": "#FFD23F",
+        "wordColor": "#111111",
+        "textColor": "#1C1C1C",
+        "pageColor": "#F4F1EA",
+        "pageTone": "mixed",
+        "wordSize": 120,
+        "textScale": 0.62,
+        "cards": 10,
+        "sequenceSeconds": 3.5,
+        "mixFonts": true,
+        "lockWordFont": false,
+        "variation": 0.5,
+        "push": 1.04,
+        "source": "random",
+        "customText": "",
+        "seed": 1,
+        "relatedWords": "",
+        "blur": 6,
+        "focusShape": "spot",
+        "focusSize": 0.3,
+        "focusSoftness": 0.6,
+        "cutBlur": 0.3,
+        "roughness": 0.6,
+        "boil": true
+      },
+      "shotA": {
+        "kind": "image",
+        "assetId": null,
+        "videoDuration": null,
+        "trimStart": 0,
+        "fit": "cover",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "anchorSize": 0.25,
+        "rotation": 0,
+        "drift": 1.04
+      },
+      "shotB": {
+        "kind": "image",
+        "assetId": null,
+        "videoDuration": null,
+        "trimStart": 0,
+        "fit": "cover",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "anchorSize": 0.25,
+        "rotation": 0,
+        "drift": 1.04
+      },
+      "transition": {
+        "style": "zoom",
+        "cutAt": 2.5,
+        "duration": 1.2,
+        "ramp": "slow-fast-slow",
+        "rampStrength": 3,
+        "intensity": 3,
+        "direction": "left",
+        "spinDegrees": 90
+      },
+      "finish": {
+        "presetId": "clean-zoom",
+        "motionBlur": 0.6,
+        "flash": 0,
+        "flashColor": "#FFFFFF",
+        "chromatic": 0.15,
+        "grain": 0.25,
+        "grainSize": 1.2,
+        "texture": "none",
+        "textureAmount": 0.3,
+        "vignette": 0.25,
+        "lightLeak": 0,
+        "lightLeakColor": "#FF9A4A",
+        "shake": 0.15
+      }
+    },
+    "animation": {
+      "fadeIn": 0.3,
+      "fadeOut": 0.4
+    }
+  }
+}

@@ -7,8 +7,8 @@ It is a conventional graphics and rendering tool, not an AI video generator. Eve
 generated programmatically from your own source material with deterministic frame-based
 rendering, and finished clips are exported as MP4 for use in DaVinci Resolve.
 
-Sections: Motion Graphics, Chart, Timeline Animation, Map Animation, Vintage Film and Clean
-Screenshot. Text Card, Article & Newspaper and Picture Animation were retired from the app (their
+Sections: Motion Graphics, Chart, Timeline Animation, Map Animation, Match Cut, Vintage Film and Clean
+Screenshot, chosen from the section menu at the top left. Text Card, Article & Newspaper and Picture Animation were retired from the app (their
 code and old project files remain readable; a slow push on a photo is now a Motion Graphics
 picture with "Slow push-in"). Every section starts on the same studio background — clean
 off-white with the faintest warmth, almost no grain and barely any edge shading — and the
@@ -190,6 +190,55 @@ withhold the export; everything else is a warning. The map sample renders with
 `npm run render:samples map` and checks that the sea, land, camera move, highlight and routes reach
 the MP4. The bundled data is regenerated from the Natural Earth downloads with
 `python3 scripts/map-data/build_map_data.py <folder with the unzipped files>`.
+
+## Make a match cut
+
+Choose **Match Cut** from the section menu (top left). A match cut joins two shots on something they
+share — a round shape, a skyline, a position in the frame — so the eye carries straight across the
+cut.
+
+1. **Input material** (left): import a picture or a video for **Shot A** (before the cut) and
+   **Shot B** (after it). Click or drag on each picture to put the ring on the matching thing, then
+   size the ring to it ("Size of the matching thing") and turn it if the shapes need lining up. At
+   the cut both shots draw the ring in the same place at the same size. "Drift while held" adds a
+   slow push before and after the move. Videos are copied into `media/` like Vintage Film.
+2. **Animation** (right): pick a preset or set the move yourself.
+   - **Style**: Zoom (punch into the point and land on it), Whip (a smeared pan), Spin (zoom with a
+     turn), Iris (the next shot opens out of the matching shape) or Dissolve (a lined-up cross-fade).
+   - **Cut at** and **Move length** in seconds. The cut always lands exactly on "Cut at".
+   - **Speed ramp**: Slow → fast (accelerates into the cut), Fast → slow (bursts off the first shot
+     and glides in), Slow → fast → slow (fastest on the cut) or Even, with **Ramp strength** for
+     how hard it bites. The curve drawn under the buttons shows the speed with the cut marked.
+3. **Finish** (right): motion blur that follows the speed, colour fringes, shake on landing, a
+   flash on the cut, a light leak, vignette, film grain and a paper, dust or dot surface.
+
+The timeline bar shows shot A, the move into the cut, the move out of it and shot B.
+
+### Word match cut
+
+Switch **Kind** to **Word match cut**. One word stays fixed in the middle of the frame while the
+page around it cuts from one to the next — new text, new font, new paper.
+
+- **The word** and its **Highlight**: a marker swipe, a box, a thick underline or just colour, in
+  any colour (with quick swatches), plus the word's own colour and size. The marks are drawn as if
+  by hand — two passes, uneven ends, a frayed edge — with a **Hand-drawn roughness** slider and an
+  optional **boil** that redraws the edge a few times a second.
+- **Text around it**: **Written for the word** builds real sentences around it — the words just
+  before lead into it ("The rise of …", "Officials say …") and the words after finish the sentence
+  ("… is reshaping the world economy."), while the lines above and below are sentences on the same
+  subject, some naming the word again. Add **Related words** (e.g. factories, Shenzhen, yuan) to
+  steer what they talk about. Or choose **My text** and paste sentences or headlines that use the
+  word; each card picks one, with the word in its real place. **Shuffle** deals new text, fonts and
+  pages.
+- **Focus**: blur the text around the word while the word stays sharp — set the blur, whether a
+  spot around the word or its whole line stays sharp, how big that sharp area is and how soft its
+  edge is, plus a quick blur burst over everything as each card lands.
+- **Pages**: one colour, mixed papers or dark; change the font every card (optionally keeping the
+  word in one font) and a **Variation** slider for tilt, size and spacing.
+- **Animation** (right): how many **Cards** over how many seconds, and the same **Speed ramp** —
+  slow → fast makes the cuts come quicker and quicker, fast → slow slows them onto the last card,
+  which holds to the end. The Finish panel adds a flash and a jolt on each cut, grain, texture and
+  vignette.
 
 ## Turn a photo or video into old film
 

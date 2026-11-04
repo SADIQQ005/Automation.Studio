@@ -9,7 +9,8 @@ export type CompositionType =
   | 'map'
   | 'vintage'
   | 'motion'
-  | 'screenshot';
+  | 'screenshot'
+  | 'matchcut';
 
 export interface CanvasSettings {
   width: number;
@@ -1419,8 +1420,173 @@ export interface ScreenshotProject extends ProjectCommon {
   animation: ScreenshotAnimation;
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Match Cut                                                            */
+/* ------------------------------------------------------------------ */
+
+/** One side of the cut: a still or a video, and the point in it that matches the other shot. */
+export interface MatchCutShot {
+  kind: 'image' | 'video';
+  assetId: string | null;
+  /** Video only: the source length in seconds, read on import. */
+  videoDuration: number | null;
+  /** Video only: where in the source this shot starts, in seconds. */
+  trimStart: number;
+  fit: 'cover' | 'contain';
+  /** The matching point, as a fraction of the picture across (0 left, 1 right). */
+  anchorX: number;
+  /** The matching point, as a fraction of the picture down (0 top, 1 bottom). */
+  anchorY: number;
+  /** How big the matching thing is, as a fraction of the frame height. The two shots are scaled so these meet at the cut. */
+  anchorSize: number;
+  /** Turn the shot so the matching shapes line up, in degrees. */
+  rotation: number;
+  /** A slow drift while the shot is held: 1 is still, above 1 pushes in. */
+  drift: number;
+}
+
+/**
+ * How the first shot hands over to the second:
+ * - zoom: punch into the matching point, land on the same point in the next shot
+ * - whip: a fast pan that smears across the frame
+ * - spin: zoom with a turn
+ * - iris: the next shot opens from the matching shape outwards
+ * - dissolve: both shots lined up on the matching point and cross-faded
+ */
+export type MatchCutStyle = 'zoom' | 'whip' | 'spin' | 'iris' | 'dissolve';
+
+/** The speed ramp across the transition. */
+export type MatchCutRamp = 'slow-fast' | 'fast-slow' | 'slow-fast-slow' | 'even';
+
+export type MatchCutDirection = 'left' | 'right' | 'up' | 'down';
+
+export type MatchCutTexture = 'none' | 'paper' | 'dust' | 'dots';
+
+export interface MatchCutTransition {
+  style: MatchCutStyle;
+  /** When the cut lands, in seconds from the start of the clip. */
+  cutAt: number;
+  /** How long the move lasts, in seconds (half before the cut, half after for an even ramp). */
+  duration: number;
+  ramp: MatchCutRamp;
+  /** How hard the ramp bites: 1 is gentle, 5 is a snap. */
+  rampStrength: number;
+  /** How hard the move pushes: the zoom factor at the cut, or for a whip how long the smear is. */
+  intensity: number;
+  direction: MatchCutDirection;
+  /** Spin only: degrees turned through the cut. */
+  spinDegrees: number;
+}
+
+export interface MatchCutFinish {
+  /** The preset last applied, or 'custom' once anything is edited. */
+  presetId: string;
+  /** Motion blur that follows the speed of the move, 0 to 1. */
+  motionBlur: number;
+  /** A flash of light on the cut, 0 to 1. */
+  flash: number;
+  flashColor: string;
+  /** Red and blue fringes pulling apart at speed, 0 to 1. */
+  chromatic: number;
+  grain: number;
+  /** Grain size, 0.5 (fine) to 3 (coarse). */
+  grainSize: number;
+  texture: MatchCutTexture;
+  textureAmount: number;
+  vignette: number;
+  /** A warm wash of light sweeping through the cut, 0 to 1. */
+  lightLeak: number;
+  lightLeakColor: string;
+  /** A short camera shake as the cut lands, 0 to 1. */
+  shake: number;
+}
+
+
+/** A match cut between two shots, or a word match cut: one word held still while the text around it changes. */
+export type MatchCutMode = 'shots' | 'words';
+
+/** How the held word is marked: a highlighter swipe, a box around it, a thick underline, or just its colour. */
+export type WordHighlightStyle = 'marker' | 'box' | 'underline' | 'colour';
+
+/** The page the text sits on for each card: always the set colour, or a varied mix of paper tones. */
+export type WordPageTone = 'fixed' | 'mixed' | 'dark';
+
+export interface MatchCutWords {
+  /** The word (or short phrase) that stays fixed in the centre of every card. */
+  word: string;
+  highlightStyle: WordHighlightStyle;
+  highlightColor: string;
+  /** The held word's own colour (for the colour style this is the highlight). */
+  wordColor: string;
+  textColor: string;
+  pageColor: string;
+  pageTone: WordPageTone;
+  /** Size of the held word, in pixels. */
+  wordSize: number;
+  /** Size of the surrounding text compared with the word, 0.3 to 1.2. */
+  textScale: number;
+  /** How many cards (cuts) the sequence runs through. */
+  cards: number;
+  /** Seconds the cutting sequence lasts; the last card holds to the end of the clip. */
+  sequenceSeconds: number;
+  /** Change the font from card to card. */
+  mixFonts: boolean;
+  /** Keep the held word in one font even when the surrounding text changes font. */
+  lockWordFont: boolean;
+  /** How much each card differs (tilt, size, line spacing, paper), 0 to 1. */
+  variation: number;
+  /** A slow push in on the word while each card is up, 1 is still. */
+  push: number;
+  /** Where the surrounding text comes from: generated filler, or lines you paste in. */
+  source: 'random' | 'custom';
+  /** Your own text (sentences or headlines) used around the word when the source is custom. */
+  customText: string;
+  /** Words on the same subject (comma separated) that the generated sentences talk about. Empty uses general economics. */
+  relatedWords: string;
+  /** How soft the text around the word goes, in pixels of blur (0 keeps everything sharp). */
+  blur: number;
+  /** What stays sharp: a spot around the word, or the word's whole line. */
+  focusShape: 'spot' | 'line';
+  /** How big the sharp area is, 0 (just the word) to 1 (most of the frame). */
+  focusSize: number;
+  /** How gradually sharp turns to soft, 0 (a hard edge) to 1 (very gradual). */
+  focusSoftness: number;
+  /** An extra burst of blur over everything on each cut, 0 to 1. */
+  cutBlur: number;
+  /** How hand-drawn the highlight looks: 0 is a clean edge, 1 a rough, wobbly pen line. */
+  roughness: number;
+  /** Redraw the highlight's rough edge a few times a second, like hand-drawn animation. */
+  boil: boolean;
+  /** Change it to reshuffle the random text, fonts and tilts. */
+  seed: number;
+}
+
+export interface MatchCutContent {
+  mode: MatchCutMode;
+  words: MatchCutWords;
+  shotA: MatchCutShot;
+  shotB: MatchCutShot;
+  transition: MatchCutTransition;
+  finish: MatchCutFinish;
+}
+
+export interface MatchCutAnimation {
+  /** Seconds fading up at the start. */
+  fadeIn: number;
+  /** Seconds fading down at the end. */
+  fadeOut: number;
+}
+
+export interface MatchCutProject extends ProjectCommon {
+  compositionType: 'matchcut';
+  content: MatchCutContent;
+  animation: MatchCutAnimation;
+}
+
 export type Project =
   | MotionProject
+  | MatchCutProject
   | ScreenshotProject
   | VintageProject
   | ChartProject
@@ -1440,6 +1606,7 @@ export const COMPOSITION_LABEL: Record<CompositionType, string> = {
   vintage: 'Vintage Film Studio',
   motion: 'Motion Graphics Studio',
   screenshot: 'Clean Screenshot Studio',
+  matchcut: 'Match Cut Studio',
 };
 
 export const MODULE_PHASE: Record<CompositionType, number> = {
@@ -1452,4 +1619,5 @@ export const MODULE_PHASE: Record<CompositionType, number> = {
   vintage: 9,
   motion: 10,
   screenshot: 10,
+  matchcut: 11,
 };

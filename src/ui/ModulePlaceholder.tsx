@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eraser, Film, Globe, Image, LineChart, Newspaper, Sparkles, Timer, Type } from 'lucide-react';
+import { Eraser, Film, Scissors, Globe, Image, LineChart, Newspaper, Sparkles, Timer, Type } from 'lucide-react';
 import { COMPOSITION_LABEL, MODULE_PHASE } from '../core/types';
 import type { CompositionType } from '../core/types';
 
@@ -13,6 +13,7 @@ const MODULE_ICON: Record<CompositionType, React.ElementType> = {
   vintage: Film,
   motion: Sparkles,
   screenshot: Eraser,
+  matchcut: Scissors,
 };
 
 const MODULE_COPY: Record<CompositionType, string> = {
@@ -29,6 +30,7 @@ const MODULE_COPY: Record<CompositionType, string> = {
   vintage: 'The vintage module renders a real composition. If you are seeing this, the project model lost its content.',
   motion: 'The motion graphics module renders a real composition. If you are seeing this, the project model lost its content.',
   screenshot: 'The screenshot module renders a real composition. If you are seeing this, the project model lost its content.',
+  matchcut: 'The match cut module renders a real composition. If you are seeing this, the project model lost its content.',
 };
 
 const MODULE_PLANNED: Record<CompositionType, boolean> = {
@@ -41,6 +43,7 @@ const MODULE_PLANNED: Record<CompositionType, boolean> = {
   vintage: false,
   motion: false,
   screenshot: false,
+  matchcut: false,
 };
 
 export const ModulePlaceholder: React.FC<{ module: CompositionType }> = ({ module }) => {

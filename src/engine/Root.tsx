@@ -7,6 +7,7 @@ import { MapScene } from './maps/MapScene';
 import { VintageScene } from './vintage/VintageScene';
 import { MotionScene } from './motion/MotionScene';
 import { ScreenshotScene } from './screenshot/ScreenshotScene';
+import { MatchCutScene } from './matchcut/MatchCutScene';
 import {
   SAMPLE_CHART_PROJECT,
   SAMPLE_TIMELINE_PROJECT,
@@ -14,6 +15,7 @@ import {
   SAMPLE_VINTAGE_PROJECT,
   SAMPLE_MOTION_PROJECT,
   SAMPLE_SCREENSHOT_PROJECT,
+  SAMPLE_MATCHCUT_PROJECT,
 } from '../core/project';
 
 export const RemotionRoot: React.FC = () => {
@@ -77,6 +79,15 @@ export const RemotionRoot: React.FC = () => {
         width={SAMPLE_SCREENSHOT_PROJECT.canvas.width}
         height={SAMPLE_SCREENSHOT_PROJECT.canvas.height}
         defaultProps={{ project: SAMPLE_SCREENSHOT_PROJECT }}
+      />
+      <Composition
+        id="MatchCutScene"
+        component={MatchCutScene}
+        durationInFrames={SAMPLE_MATCHCUT_PROJECT.canvas.durationInFrames}
+        fps={SAMPLE_MATCHCUT_PROJECT.canvas.fps}
+        width={SAMPLE_MATCHCUT_PROJECT.canvas.width}
+        height={SAMPLE_MATCHCUT_PROJECT.canvas.height}
+        defaultProps={{ project: SAMPLE_MATCHCUT_PROJECT }}
       />
       <Composition
         id="EditorialTitle"

@@ -95,6 +95,7 @@ export interface PersistedWorkspace {
   vintage: Project | null;
   motion?: Project | null;
   screenshot?: Project | null;
+  matchcut?: Project | null;
 }
 
 export function saveWorkspace(workspace: PersistedWorkspace): void {
@@ -152,5 +153,6 @@ export function loadWorkspace(): PersistedWorkspace | null {
     vintage: readProject('vintage'),
     motion: readProject('motion'),
     screenshot: readProject('screenshot'),
+    matchcut: readProject('matchcut'),
   };
 }

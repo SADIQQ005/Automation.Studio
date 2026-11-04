@@ -20,6 +20,7 @@ const RENDERABLE_TYPES: CompositionType[] = [
   'vintage',
   'motion',
   'screenshot',
+  'matchcut',
 ];
 
 export function validateRenderRequest(input: unknown, projectRoot: string): RenderRequestValidation {

@@ -9,6 +9,8 @@ import { timelineScrollEnd, timelineScrollFrames } from '../core/timeline/timeli
 import { sortedCameraKeyframes } from '../core/map/geometry';
 import { itemEndFrame } from '../core/map/timing';
 import { durationInSeconds, formatSeconds, startEndLabel } from '../core/utils';
+import { cutWindow } from '../core/matchcut/transition';
+import { cardStarts } from '../core/matchcut/words';
 
 interface TimelineProps {
   playerRef: React.RefObject<PlayerRef | null>;
@@ -189,6 +191,39 @@ const phaseBars = (project: Project): TimelineBar[] => {
       }));
   }
 
+  if (project.compositionType === 'matchcut' && project.content.mode === 'words') {
+    const fps = project.canvas.fps;
+    const total = project.canvas.durationInFrames;
+    const starts = cardStarts(project.content.words, project.content.transition.ramp, project.content.transition.rampStrength).map((start) =>
+      Math.round(start * fps),
+    );
+    return starts.map((start, index) => {
+      const end = index + 1 < starts.length ? starts[index + 1] : total;
+      return {
+        key: `card-${index}`,
+        left: Math.min(start, total),
+        width: Math.max(1, Math.min(end, total) - start),
+        color: index % 2 === 0 ? 'var(--studio-accent)' : 'var(--studio-ink)',
+        opacity: index % 2 === 0 ? 0.6 : 0.35,
+      };
+    });
+  }
+
+  if (project.compositionType === 'matchcut') {
+    const fps = project.canvas.fps;
+    const total = project.canvas.durationInFrames;
+    const win = cutWindow(project.content);
+    const start = Math.max(0, Math.round(win.start * fps));
+    const end = Math.min(total, Math.round(win.end * fps));
+    const cut = Math.round(win.cut * fps);
+    return [
+      { key: 'shot-a', left: 0, width: Math.max(0, start), color: 'var(--studio-ink)', opacity: 0.3 },
+      { key: 'move-in', left: start, width: Math.max(1, cut - start), color: 'var(--studio-accent)', opacity: 0.55 },
+      { key: 'move-out', left: cut, width: Math.max(1, end - cut), color: 'var(--studio-accent)', opacity: 0.85 },
+      { key: 'shot-b', left: end, width: Math.max(0, total - end), color: 'var(--studio-ink)', opacity: 0.45 },
+    ];
+  }
+
   if (project.compositionType === 'screenshot') {
     return [{ key: 'page', left: 0, width: project.canvas.durationInFrames, color: 'var(--studio-accent)', opacity: 0.5 }];
   }
@@ -312,6 +347,15 @@ const phaseLabel = (project: Project): string => {
     const kinds = new Map<string, number>();
     for (const element of content.elements) kinds.set(element.kind, (kinds.get(element.kind) ?? 0) + 1);
     return [`${content.elements.length} elements`, ...[...kinds.entries()].map(([kind, count]) => `${count} ${kind}`), `${content.camera.length} camera moves`].join(' · ');
+  }
+  if (project.compositionType === 'matchcut' && project.content.mode === 'words') {
+    const { words } = project.content;
+    return `Word match cut · “${words.word.trim()}” · ${words.cards} cards over ${words.sequenceSeconds.toFixed(2)}s · ${words.highlightStyle} ${words.highlightColor}`;
+  }
+  if (project.compositionType === 'matchcut') {
+    const { transition, finish } = project.content;
+    const ramp = { 'slow-fast': 'slow → fast', 'fast-slow': 'fast → slow', 'slow-fast-slow': 'slow → fast → slow', even: 'even' }[transition.ramp];
+    return `${transition.style} · cut at ${transition.cutAt.toFixed(2)}s · ${transition.duration.toFixed(2)}s move · ${ramp} · ${finish.presetId}`;
   }
   if (project.compositionType === 'screenshot') {
     return project.content.cleanedAssetId ? 'Cleaned to white' : project.content.sourceAssetId ? 'Not cleaned yet' : 'No screenshot';

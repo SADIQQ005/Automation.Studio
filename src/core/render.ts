@@ -11,6 +11,7 @@ export const MAP_COMPOSITION_ID = 'MapScene';
 export const VINTAGE_COMPOSITION_ID = 'VintageScene';
 export const MOTION_COMPOSITION_ID = 'MotionScene';
 export const SCREENSHOT_COMPOSITION_ID = 'ScreenshotScene';
+export const MATCHCUT_COMPOSITION_ID = 'MatchCutScene';
 export const RENDER_PROPS_PATH = 'render-props.json';
 export const CHROME_MODE = 'chrome-for-testing';
 
@@ -24,6 +25,7 @@ export function compositionIdFor(project: Project): string {
   if (project.compositionType === 'vintage') return VINTAGE_COMPOSITION_ID;
   if (project.compositionType === 'motion') return MOTION_COMPOSITION_ID;
   if (project.compositionType === 'screenshot') return SCREENSHOT_COMPOSITION_ID;
+  if (project.compositionType === 'matchcut') return MATCHCUT_COMPOSITION_ID;
   throw new Error(
     `No renderable composition is registered for this project type. Registered compositions: ${[
       RENDER_COMPOSITION_ID,
@@ -33,6 +35,9 @@ export function compositionIdFor(project: Project): string {
       TIMELINE_COMPOSITION_ID,
       MAP_COMPOSITION_ID,
       VINTAGE_COMPOSITION_ID,
+      MOTION_COMPOSITION_ID,
+      SCREENSHOT_COMPOSITION_ID,
+      MATCHCUT_COMPOSITION_ID,
     ].join(', ')}.`,
   );
 }

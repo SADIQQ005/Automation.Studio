@@ -11,6 +11,7 @@ import { MapScene } from '../engine/maps/MapScene';
 import { VintageScene } from '../engine/vintage/VintageScene';
 import { MotionScene } from '../engine/motion/MotionScene';
 import { ScreenshotScene } from '../engine/screenshot/ScreenshotScene';
+import { MatchCutScene } from '../engine/matchcut/MatchCutScene';
 import { IssueList } from './IssueList';
 import { ModulePlaceholder } from './ModulePlaceholder';
 import { Notice } from './primitives';
@@ -68,6 +69,9 @@ const MotionPreview: React.FC<{ project: Project }> = ({ project }) =>
 const ScreenshotPreview: React.FC<{ project: Project }> = ({ project }) =>
   project.compositionType === 'screenshot' ? <ScreenshotScene project={project} /> : null;
 
+const MatchCutPreview: React.FC<{ project: Project }> = ({ project }) =>
+  project.compositionType === 'matchcut' ? <MatchCutScene project={project} /> : null;
+
 const PlayerError: React.FC<{ error: Error }> = ({ error }) => (
   <div
     style={{
@@ -108,7 +112,9 @@ export const EditorStage: React.FC = () => {
   const isVintageModule = module === 'vintage' && project.compositionType === 'vintage';
   const isMotionModule = module === 'motion' && project.compositionType === 'motion';
   const isScreenshotModule = module === 'screenshot' && project.compositionType === 'screenshot';
+  const isMatchCutModule = module === 'matchcut' && project.compositionType === 'matchcut';
   const isRenderableModule =
+    isMatchCutModule ||
     isMotionModule ||
     isScreenshotModule ||
     isVintageModule ||
@@ -236,7 +242,9 @@ export const EditorStage: React.FC = () => {
                 ? MotionPreview
                 : isScreenshotModule
                   ? ScreenshotPreview
-                  : ChartPreview;
+                  : isMatchCutModule
+                    ? MatchCutPreview
+                    : ChartPreview;
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-[var(--studio-bg)]">
