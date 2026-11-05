@@ -1,7 +1,7 @@
 {
   "project": {
     "id": "sample-article",
-    "schemaVersion": 9,
+    "schemaVersion": 10,
     "name": "Sample Article Clip",
     "compositionType": "article",
     "canvas": {

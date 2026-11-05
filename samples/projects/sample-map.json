@@ -1,7 +1,7 @@
 {
   "project": {
     "id": "project-sample-map",
-    "schemaVersion": 9,
+    "schemaVersion": 10,
     "name": "Sample Map",
     "compositionType": "map",
     "canvas": {

@@ -1,7 +1,7 @@
 {
   "project": {
     "id": "project-sample-matchcut",
-    "schemaVersion": 9,
+    "schemaVersion": 10,
     "name": "Sample Match Cut",
     "compositionType": "matchcut",
     "canvas": {

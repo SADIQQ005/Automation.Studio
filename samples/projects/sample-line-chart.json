@@ -1,7 +1,7 @@
 {
   "project": {
     "id": "project-sample-line-chart",
-    "schemaVersion": 9,
+    "schemaVersion": 10,
     "name": "Sample Line Chart",
     "compositionType": "chart",
     "canvas": {

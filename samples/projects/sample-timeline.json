@@ -1,7 +1,7 @@
 {
   "project": {
     "id": "project-sample-timeline",
-    "schemaVersion": 9,
+    "schemaVersion": 10,
     "name": "Sample Timeline",
     "canvas": {
       "width": 1920,

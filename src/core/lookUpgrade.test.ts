@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SAMPLE_MOTION_PROJECT } from './project';
 import type { MotionProject } from './types';
 import { needsLookUpgrade, upgradeLook } from './lookUpgrade';
+import { defaultMotionPalette } from './motion/defaults';
 
 const oldMotion = (): MotionProject => {
   const project = structuredClone(SAMPLE_MOTION_PROJECT) as MotionProject;
@@ -31,7 +32,8 @@ describe('moving older work onto the Marginal Notes look', () => {
     expect(after.background.color).toBe('#FCFBF8');
     expect(after.background.texture).toBe(10);
     expect(after.theme.id).toBe('marginal-notes');
-    expect(after.content.palette.accent).toBe('#C8402B');
+    // The current default motion colours, whatever they are (the flat infographic look since schema 10).
+    expect(after.content.palette).toEqual(defaultMotionPalette());
     expect(after.content.echo.enabled).toBe(false);
     expect(after.content.elements.find((element) => element.text === 'German industry')?.textStyle).toBe('highlight');
     expect(needsLookUpgrade(after)).toBe(false);

@@ -1,7 +1,7 @@
 {
   "project": {
     "id": "project-sample-text-card",
-    "schemaVersion": 9,
+    "schemaVersion": 10,
     "name": "Sample Text Card",
     "compositionType": "text-card",
     "canvas": {
