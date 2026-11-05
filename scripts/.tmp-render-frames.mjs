@@ -1,0 +1,20 @@
+import path from 'node:path';
+import fs from 'node:fs';
+import { bundle } from '@remotion/bundler';
+import { openBrowser, renderFrames, selectComposition } from '@remotion/renderer';
+
+const root='/Users/dicco/Documents/Automation.Studio';
+const props=JSON.parse(fs.readFileSync('/var/folders/j1/cg84qcn17bvcbhlmdc6wfh8c0000gn/T/opencode/motion-props.json','utf8'));
+const gl=process.env.RGL||'angle';
+const outDir='/var/folders/j1/cg84qcn17bvcbhlmdc6wfh8c0000gn/T/opencode/render-'+gl+'-c'+process.argv[2];
+const concurrency=Number(process.argv[2]);
+const frames=process.argv.slice(3).map(Number);
+fs.rmSync(outDir,{recursive:true,force:true});fs.mkdirSync(outDir,{recursive:true});
+const serveUrl=await bundle({entryPoint:path.join(root,'src/engine/index.ts'),publicDir:null,onProgress:()=>{}});
+const browser=await openBrowser('chrome',{chromiumOptions:{gl},chromeMode:'chrome-for-testing'});
+const selected=await selectComposition({serveUrl,id:'MotionScene',inputProps:props,chromeMode:'chrome-for-testing',chromiumOptions:{gl},timeoutInMilliseconds:180000});
+const composition={...selected,durationInFrames:345,fps:30,width:1920,height:1080};
+const t0=Date.now();
+await renderFrames({composition,serveUrl,inputProps:props,outputDir:outDir,frames,imageFormat:'png',chromeMode:'chrome-for-testing',chromiumOptions:{gl},timeoutInMilliseconds:180000,puppeteerInstance:browser,concurrency,logLevel:'warn',onStart:()=>{},onFrameUpdate:()=>{}});
+await browser.close({silent:true});
+console.log('rendered',frames.length,'frames in',((Date.now()-t0)/1000).toFixed(1),'s');
