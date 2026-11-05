@@ -16,19 +16,16 @@ export function motionId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${counter}`;
 }
 
-/**
- * The Marginal Notes palette: navy ink on paper white, a red pen for marks
- * and notes, and a yellow highlighter.
- */
+/** Flat infographic colours: dark ink, a warm field, and restrained berry and teal accents. */
 export function defaultMotionPalette(): MotionPalette {
   return {
-    accent: '#C8402B',
-    ink: '#1E2840',
-    muted: '#5C6478',
+    accent: '#963A5B',
+    ink: '#292927',
+    muted: '#6F777C',
     onAccent: '#FFFFFF',
-    card: '#FFFFFF',
-    highlight: '#FFDF5E',
-    pen: '#C8402B',
+    card: '#F1F1EB',
+    highlight: '#5D9296',
+    pen: '#963A5B',
   };
 }
 
@@ -93,6 +90,23 @@ const BASE: Omit<MotionElement, 'id' | 'name' | 'kind'> = {
   dotEnd: false,
   shape: 'disc',
   softness: 0,
+  meterStyle: 'bar',
+  value: 72,
+  valueMax: 100,
+  valuePrefix: '',
+  valueSuffix: '%',
+  valueDecimals: 0,
+  segments: 0,
+  trackColor: null,
+  showValue: true,
+  flagCode: 'US',
+  flagShape: 'rect',
+  flagPole: false,
+  pulseStyle: 'ring',
+  pulseColor: null,
+  pulseSpeed: 0.9,
+  pulseIntensity: 1.2,
+  pulseTarget: null,
 };
 
 /** Sensible starting values for each kind, so a new element looks right before it is touched. */
@@ -112,6 +126,45 @@ const KIND_DEFAULTS: Record<MotionElementKind, Partial<MotionElement>> = {
     fontWeight: 700,
     align: 'left',
     countUp: true,
+  },
+  meter: {
+    width: 560,
+    height: 170,
+    enter: 'fade',
+    text: 'Renewable electricity',
+    subtext: 'Share of the grid',
+    note: '',
+    font: 'sans',
+    fontSize: 46,
+    fontWeight: 700,
+    align: 'left',
+    value: 72,
+    valueMax: 100,
+    valueSuffix: '%',
+    countUp: true,
+  },
+  flag: {
+    width: 300,
+    height: 230,
+    enter: 'pop',
+    flagCode: 'US',
+    text: 'United States',
+    font: 'sans',
+    fontSize: 30,
+    fontWeight: 600,
+    align: 'center',
+    blendWhite: false,
+    cornerRadius: 4,
+  },
+  pulse: {
+    width: 280,
+    height: 280,
+    enter: 'fade',
+    pulseStyle: 'ring',
+    pulseSpeed: 0.9,
+    pulseIntensity: 1.2,
+    strokeWidth: 4,
+    opacity: 1,
   },
   arrow: { enter: 'draw', enterDuration: 0.8, width: 0, height: 0, arrowStyle: 'editorial', strokeWidth: 4, curve: 0.3 },
   flow: { enter: 'draw', enterDuration: 1.6, width: 0, height: 0, strokeWidth: 22, waviness: 0.55, head: true, curve: 0 },

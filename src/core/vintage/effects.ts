@@ -149,14 +149,32 @@ export interface Rect {
   height: number;
 }
 
-const ASPECT_RATIO: Record<Exclude<VintageAspect, 'full'>, number> = {
+const ASPECT_RATIO: Record<Exclude<VintageAspect, 'full' | 'tv'>, number> = {
   '4:3': 4 / 3,
   '1.37:1': 1.37,
 };
 
+/** Where the old-television window sits: a share of the frame height, at its own ratio, shifted sideways if asked. */
+export function tvWindow(
+  tv: { height: number; ratio: number; offsetX: number } | undefined,
+  canvas: CanvasSettings,
+): Rect {
+  const share = clamp(tv?.height ?? 0.88, 0.3, 1);
+  const ratio = clamp(tv?.ratio ?? 1.38, 0.5, 3);
+  const height = Math.round(canvas.height * share);
+  const width = Math.min(canvas.width, Math.round(height * ratio));
+  const x = Math.round((canvas.width - width) / 2 + clamp(tv?.offsetX ?? 0, -0.5, 0.5) * canvas.width);
+  return { x: clamp(x, 0, canvas.width - width), y: Math.round((canvas.height - height) / 2), width, height };
+}
+
 /** The picture area inside the frame: full, or a narrower old-film frame centred with black bars. */
-export function pictureArea(aspect: VintageAspect, canvas: CanvasSettings): Rect {
+export function pictureArea(
+  aspect: VintageAspect,
+  canvas: CanvasSettings,
+  tv?: { height: number; ratio: number; offsetX: number },
+): Rect {
   if (aspect === 'full') return { x: 0, y: 0, width: canvas.width, height: canvas.height };
+  if (aspect === 'tv') return tvWindow(tv, canvas);
   const ratio = ASPECT_RATIO[aspect];
   const width = Math.min(canvas.width, Math.round(canvas.height * ratio));
   const height = Math.min(canvas.height, Math.round(width / ratio));

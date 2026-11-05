@@ -203,7 +203,7 @@ export function counterEntranceAt(
     case 'pop': {
       // Overshoots once and settles: a stamped-on feel.
       const scale = t <= 0 ? 0.6 : 1 + Math.sin(t * Math.PI * 1.25) * 0.12 * (1 - t) - 0.4 * (1 - t) ** 3;
-      return { opacity: Math.min(1, t * 3), scale, offsetY: 0, rotate: (1 - t) * -3 };
+      return { opacity: Math.min(1, t * 3), scale, offsetY: 0, rotate: t >= 1 ? 0 : (1 - t) * -3 };
     }
     case 'slide-up': {
       const eased = 1 - (1 - t) ** 3;

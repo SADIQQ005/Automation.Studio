@@ -18,10 +18,15 @@ import {
   defaultVintageAnimation,
   defaultVintageContent,
   defaultVintageText,
+  defaultVintageTvFrame,
+  defaultVintageFocusBox,
+  defaultVintageSourceLabel,
+  defaultVintageWatermark,
   VINTAGE_PLAYBACK_MAX,
   VINTAGE_PLAYBACK_MIN,
 } from './vintage/defaults';
 import { defaultVintageLook } from './vintage/presets';
+import { defaultMapWatermark } from './map/badges';
 import { defaultTextCounter } from './text/counter';
 import { defaultChartLook } from './chart/look';
 import { MOTION_ELEMENT_DEFAULTS, defaultMotionContent } from './motion/defaults';
@@ -604,6 +609,9 @@ export const mapLabelStyleSchema = z.object({
   size: z.number().min(4).max(400),
   weight: z.number().min(100).max(900),
   color: hexColor.nullable().default(null),
+  backgroundColor: hexColor.nullable().default(null),
+  paddingX: z.number().min(0).max(100).default(8),
+  paddingY: z.number().min(0).max(100).default(4),
   position: labelPositionSchema.default('right'),
   offsetX: z.number().default(0),
   offsetY: z.number().default(0),
@@ -651,15 +659,45 @@ export const mapHighlightSchema = z.object({
   enabled: z.boolean().default(true),
 });
 
+export const mapCalloutSchema = z.object({
+  id: z.string().min(1),
+  place: mapPlaceSchema,
+  style: z.enum(['stat', 'meter', 'flag']).default('stat'),
+  text: z.string().default(''),
+  subtext: z.string().default(''),
+  note: z.string().default(''),
+  value: z.number().default(0),
+  max: z.number().positive().default(100),
+  prefix: z.string().default(''),
+  suffix: z.string().default(''),
+  decimals: z.number().int().min(0).max(6).default(0),
+  meterStyle: z.enum(['bar', 'ring']).default('bar'),
+  icon: z.string().nullable().default(null),
+  flag: z.string().nullable().default(null),
+  color: hexColor.default('#C8402B'),
+  showValue: z.boolean().default(true),
+  width: z.number().min(120).max(1200).default(360),
+  timing: mapTimingSchema,
+  exitFrame: exitFrameSchema,
+  exitDuration: z.number().int().min(0).default(15),
+  enabled: z.boolean().default(true),
+});
+
 export const mapMarkerSchema = z.object({
   id: z.string().min(1),
   place: mapPlaceSchema,
-  shape: z.enum(['dot', 'ring', 'pin', 'square']).default('dot'),
+  shape: z.enum(['dot', 'ring', 'pin', 'square', 'hexagon', 'star', 'none']).default('dot'),
   color: hexColor,
   size: z.number().min(1).max(200),
   pulse: z.boolean().default(false),
+  pulseStyle: z.enum(['ring', 'beacon', 'glow', 'dashed', 'burst']).default('ring'),
+  pulseSpeed: z.number().min(0.1).max(5).default(1),
+  pulseScale: z.number().min(1).max(6).default(2.2),
+  pulseColor: z.string().nullable().default(null),
   showLabel: z.boolean().default(true),
   icon: z.string().nullable().default(null),
+  flag: z.string().nullable().default(null),
+  photoAssetId: z.string().nullable().default(null),
   label: labelDefault({ size: 26, position: 'right', offsetX: 6 }),
   timing: mapTimingSchema,
   exitFrame: exitFrameSchema,
@@ -744,6 +782,88 @@ export const mapTextSchema = z.object({
 
 const storyDefaults = defaultMapStory();
 
+const badgeKindSchema = z.enum(['portrait', 'org', 'flag', 'icon']);
+const badgeSideSchema = z.enum(['a', 'b', 'c', 'neutral']);
+const badgeEntranceSchema = z.enum(['pop', 'draw', 'drop', 'flip']);
+
+export const mapBadgeSchema = z.object({
+  id: z.string().min(1),
+  kind: badgeKindSchema,
+  slug: z.string().default(''),
+  assetId: z.string().nullable().default(null),
+  builtIn: z.string().nullable().default(null),
+  label: z.string().default(''),
+  place: mapPlaceSchema,
+  offsetX: z.number().default(0),
+  offsetY: z.number().default(0),
+  size: z.number().min(20).max(600).default(166),
+  sides: z.number().int().min(5).max(8).default(6),
+  side: badgeSideSchema.default('a'),
+  rimColor: hexColor.default('#D6453D'),
+  rimWidth: z.number().min(0).max(30).default(3),
+  fillColor: hexColor.default('#D6453D'),
+  tint: z.number().min(0).max(1).default(0.32),
+  iconColor: hexColor.default('#F2C230'),
+  halo: z.boolean().default(false),
+  country: z.string().nullable().default(null),
+  flagFallback: z.boolean().default(true),
+  baseZoom: z.number().positive().nullable().optional(),
+  entrance: badgeEntranceSchema.default('pop'),
+  plateEntrance: z.enum(['slide', 'wipe', 'type']).default('slide'),
+  exit: z.enum(['shrink', 'fade', 'flip']).default('shrink'),
+  timing: mapTimingSchema,
+  exitFrame: exitFrameSchema,
+  exitDuration: z.number().int().min(0).default(12),
+  enabled: z.boolean().default(true),
+});
+
+export const mapConnectorSchema = z.object({
+  id: z.string().min(1),
+  from: z.string(),
+  to: z.string(),
+  dash: z.enum(['solid', 'dashed']).default('solid'),
+  color: hexColor.default('#D6453D'),
+  width: z.number().min(0.5).max(30).default(3),
+  bend: z.number().min(-1).max(1).default(0.18),
+  dot: z.boolean().default(true),
+  timing: mapTimingSchema,
+  exitFrame: exitFrameSchema,
+  exitDuration: z.number().int().min(0).default(12),
+  enabled: z.boolean().default(true),
+});
+
+export const mapWatermarkSchema = z.object({
+  enabled: z.boolean().default(true),
+  assetId: z.string().nullable().default(null),
+  corner: z.enum(['top-left', 'top-right', 'bottom-left', 'bottom-right']).default('top-left'),
+  width: z.number().min(0.01).max(0.5).default(0.06),
+  opacity: z.number().min(0).max(1).default(0.7),
+});
+
+export const mapBadgeRequestSchema = z.object({
+  kind: badgeKindSchema,
+  slug: z.string(),
+  label: z.string().default(''),
+  at: z.string().nullable().default(null),
+  place: mapPlaceSchema.nullable().default(null),
+  side: badgeSideSchema.nullable().default(null),
+  entrance: badgeEntranceSchema.nullable().default(null),
+  country: z.string().nullable().optional(),
+  scale: z.number().min(0.2).max(3).nullable().optional(),
+});
+
+export const mapLinkRequestSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  dash: z.enum(['solid', 'dashed']).default('solid'),
+});
+
+export const mapSiteRequestSchema = z.object({
+  label: z.string(),
+  at: z.string().nullable().default(null),
+  place: mapPlaceSchema.nullable().default(null),
+});
+
 export const mapStoryStepSchema = z.object({
   id: z.string().min(1),
   at: z.number().min(0),
@@ -759,6 +879,16 @@ export const mapStoryStepSchema = z.object({
   showLabels: z.boolean().default(true),
   colorIndex: z.number().int().min(0).max(20).nullable().default(null),
   icon: z.string().nullable().default(null),
+  callout: mapCalloutSchema.nullable().optional(),
+  badges: z.array(mapBadgeRequestSchema).optional(),
+  links: z.array(mapLinkRequestSchema).optional(),
+  site: mapSiteRequestSchema.nullable().optional(),
+  pulse: z.enum(['ring', 'burst']).nullable().optional(),
+  pulseAt: z.string().nullable().optional(),
+  pulsePlace: mapPlaceSchema.nullable().optional(),
+  plate: z.string().nullable().optional(),
+  clearPrevious: z.boolean().optional(),
+  keepPrevious: z.boolean().optional(),
 });
 
 export const mapHeadlineSchema = z.object({
@@ -785,6 +915,8 @@ export const mapStorySchema = z.object({
   dimOthers: z.number().min(0).max(1).default(storyDefaults.dimOthers),
   placeZoom: z.number().min(1).max(MAP_ZOOM_MAX).default(storyDefaults.placeZoom),
   endHoldSeconds: z.number().min(0).max(60).default(storyDefaults.endHoldSeconds),
+  badgeScale: z.number().min(0.4).max(2).optional(),
+  badgeCrowdShrink: z.boolean().optional(),
 });
 
 export const mapContentSchema = z.object({
@@ -795,7 +927,15 @@ export const mapContentSchema = z.object({
   routes: z.array(mapRouteSchema).default([]),
   choropleth: mapChoroplethSchema.default(() => defaultChoropleth()),
   text: mapTextSchema.default(() => defaultMapText()),
+  callouts: z.array(mapCalloutSchema).default([]),
   story: mapStorySchema.default(() => defaultMapStory()),
+  badges: z.array(mapBadgeSchema).default([]),
+  connectors: z.array(mapConnectorSchema).default([]),
+  assetAliases: z.record(z.string(), z.array(z.string())).default({}),
+  assetFraming: z
+    .record(z.string(), z.object({ x: z.number().min(0).max(1).default(0.5), y: z.number().min(0).max(1).default(0.5), zoom: z.number().min(1).max(6).default(1) }))
+    .default({}),
+  watermark: mapWatermarkSchema.default(() => defaultMapWatermark()),
 });
 
 export const mapAnimationSchema = z.object({
@@ -857,7 +997,7 @@ export const vintageContentSchema = z.object({
   sourceKind: z.enum(['image', 'video']).default('image'),
   assetId: z.string().nullable().default(null),
   fit: z.enum(['cover', 'contain']).default('cover'),
-  aspect: z.enum(['full', '4:3', '1.37:1']).default(vintageDefaults.aspect),
+  aspect: z.enum(['full', '4:3', '1.37:1', 'tv']).default(vintageDefaults.aspect),
   trimStart: z.number().min(0).default(0),
   videoDuration: z.number().positive().nullable().default(null),
   playbackRate: z.number().min(VINTAGE_PLAYBACK_MIN).max(VINTAGE_PLAYBACK_MAX).default(1),
@@ -870,6 +1010,46 @@ export const vintageContentSchema = z.object({
   fillBehind: z.enum(['black', 'blur']).default('black'),
   look: vintageLookSchema.default(() => defaultVintageLook()),
   text: vintageTextSchema.default(() => defaultVintageText()),
+  tv: z
+    .object({
+      height: z.number().min(0.3).max(1).default(0.88),
+      ratio: z.number().min(0.5).max(3).default(1.38),
+      offsetX: z.number().min(-0.5).max(0.5).default(0),
+      borderColor: hexColor.default('#C9B48A'),
+      borderWidth: z.number().min(0).max(20).default(2),
+      curvature: z.number().min(0).max(1).default(0.5),
+      transitionIn: z.enum(['flicker', 'fade']).default('flicker'),
+      transitionOut: z.enum(['roll', 'fade']).default('roll'),
+    })
+    .default(() => defaultVintageTvFrame()),
+  focusBox: z
+    .object({
+      enabled: z.boolean().default(false),
+      x: z.number().min(0).max(1).default(0.1),
+      y: z.number().min(0).max(1).default(0.3),
+      width: z.number().min(0.01).max(1).default(0.2),
+      height: z.number().min(0.01).max(1).default(0.35),
+      color: hexColor.default('#C9B48A'),
+      startFrame: z.number().int().min(0).default(30),
+      drawFrames: z.number().int().min(0).default(14),
+      endFrame: z.number().int().min(0).nullable().default(null),
+    })
+    .default(() => defaultVintageFocusBox()),
+  sourceLabel: z
+    .object({
+      text: z.string().default(''),
+      startFrame: z.number().int().min(0).default(12),
+      holdFrames: z.number().int().min(0).nullable().default(120),
+    })
+    .default(() => defaultVintageSourceLabel()),
+  watermark: z
+    .object({
+      enabled: z.boolean().default(true),
+      assetId: z.string().nullable().default(null),
+      width: z.number().min(0.01).max(0.5).default(0.06),
+      opacity: z.number().min(0).max(1).default(0.7),
+    })
+    .default(() => defaultVintageWatermark()),
 });
 
 export const vintageAnimationSchema = z.object({
@@ -890,7 +1070,7 @@ const motionExitSchema = z.enum(['none', 'fade', 'sink', 'to-left', 'to-right', 
 export const motionElementSchema = z.object({
   id: z.string().min(1),
   name: z.string().default(''),
-  kind: z.enum(['image', 'text', 'stat', 'arrow', 'flow', 'line', 'shape']),
+  kind: z.enum(['image', 'text', 'stat', 'meter', 'flag', 'pulse', 'arrow', 'flow', 'line', 'shape']),
   enabled: z.boolean().default(true),
   x: z.number().default(motionBase.x),
   y: z.number().default(motionBase.y),
@@ -945,6 +1125,23 @@ export const motionElementSchema = z.object({
   dotEnd: z.boolean().default(false),
   shape: z.enum(['disc', 'ring', 'rect', 'rounded', 'pen-circle']).default('disc'),
   softness: z.number().min(0).max(300).default(0),
+  meterStyle: z.enum(['bar', 'ring']).default(motionBase.meterStyle),
+  value: z.number().min(0).max(1e15).default(motionBase.value),
+  valueMax: z.number().positive().max(1e15).default(motionBase.valueMax),
+  valuePrefix: z.string().default(motionBase.valuePrefix),
+  valueSuffix: z.string().default(motionBase.valueSuffix),
+  valueDecimals: z.number().int().min(0).max(6).default(motionBase.valueDecimals),
+  segments: z.number().int().min(0).max(100).default(motionBase.segments),
+  trackColor: hexColor.nullable().default(null),
+  showValue: z.boolean().default(motionBase.showValue),
+  flagCode: z.string().default(motionBase.flagCode),
+  flagShape: z.enum(['rect', 'round']).default(motionBase.flagShape),
+  flagPole: z.boolean().default(motionBase.flagPole),
+  pulseStyle: z.enum(['ring', 'beacon', 'glow']).default(motionBase.pulseStyle),
+  pulseColor: hexColor.nullable().default(null),
+  pulseSpeed: z.number().min(0.1).max(5).default(motionBase.pulseSpeed),
+  pulseIntensity: z.number().min(0).max(4).default(motionBase.pulseIntensity),
+  pulseTarget: z.string().nullable().default(null),
 });
 
 const motionDefaults = defaultMotionContent();

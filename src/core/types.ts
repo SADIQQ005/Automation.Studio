@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 export type CompositionType =
   | 'chart'
@@ -626,7 +626,187 @@ export type MapCameraPath = 'direct' | 'fly';
 
 export type MapLabelPosition = 'right' | 'left' | 'top' | 'bottom' | 'center';
 
-export type MapMarkerShape = 'dot' | 'ring' | 'pin' | 'square';
+/** 'star' is a named site (a facility, a city), 'none' draws only the label (a country plate) or the pulse. */
+export type MapMarkerShape = 'dot' | 'ring' | 'pin' | 'square' | 'hexagon' | 'star' | 'none';
+
+/** 'dashed' is a dashed ring that grows and fades; 'burst' adds radiating ticks for an event at a place. */
+export type MapPulseStyle = 'ring' | 'beacon' | 'glow' | 'dashed' | 'burst';
+
+export type MapCalloutStyle = 'stat' | 'meter' | 'flag';
+
+export type MapCalloutMeterStyle = 'bar' | 'ring';
+
+export interface MapCallout {
+  id: string;
+  place: MapPlace;
+  style: MapCalloutStyle;
+  text: string;
+  subtext: string;
+  note: string;
+  value: number;
+  max: number;
+  prefix: string;
+  suffix: string;
+  decimals: number;
+  meterStyle: MapCalloutMeterStyle;
+  /** A built-in drawing ("icon:factory") shown beside the figure. */
+  icon: string | null;
+  /** A built-in country flag (ISO alpha-2), for the flag style. */
+  flag: string | null;
+  color: string;
+  showValue: boolean;
+  width: number;
+  timing: KeyframeTiming;
+  exitFrame: number | null;
+  exitDuration: number;
+  enabled: boolean;
+}
+
+/* ---------------------------- Map badges --------------------------- */
+
+/** What a hexagon badge holds: a person's photo, an organisation's logo, a flag, or an icon. */
+export type MapBadgeKind = 'portrait' | 'org' | 'flag' | 'icon';
+
+/** How a badge arrives: pop with a small overshoot, rim draws on first, drops in, or flips round. */
+export type MapBadgeEntrance = 'pop' | 'draw' | 'drop' | 'flip';
+
+/** How the label plate under a badge arrives. */
+export type MapPlateEntrance = 'slide' | 'wipe' | 'type';
+
+/** How a badge leaves: shrinks to its point, fades, or flips away. */
+export type MapBadgeExit = 'shrink' | 'fade' | 'flip';
+
+/** The side a badge belongs to: its rim and tint use that side's colour for the whole video. */
+export type MapBadgeSide = 'a' | 'b' | 'c' | 'neutral';
+
+/**
+ * A polygon badge on the map with a picture inside and a black label plate
+ * under it. The picture is found by name: an upload called
+ * `portrait__kim-il-sung.jpg` fills every badge whose kind is portrait and
+ * slug is kim-il-sung. Until one arrives, the badge shows the side colour
+ * with the initials, so a draft still plays.
+ */
+export interface MapBadge {
+  id: string;
+  kind: MapBadgeKind;
+  /** The name the beat script asked for, e.g. "kim-il-sung" (an "@1994" ending asks for a dated photo). */
+  slug: string;
+  /** Pins one upload; null finds the picture by name. */
+  assetId: string | null;
+  /** Used when no upload matches: a built-in icon ("icon:factory") or flag (ISO alpha-2). */
+  builtIn: string | null;
+  /** The plate text; empty shows no plate. */
+  label: string;
+  place: MapPlace;
+  /** Nudge from the place, in pixels at 1080p. */
+  offsetX: number;
+  offsetY: number;
+  /** Badge width in pixels at 1080p. */
+  size: number;
+  /** 6 for a hexagon, 7 for a heptagon. */
+  sides: number;
+  side: MapBadgeSide;
+  rimColor: string;
+  rimWidth: number;
+  /** Behind a logo or icon. */
+  fillColor: string;
+  /** How strongly a portrait is tinted in its side colour, 0 to 1. */
+  tint: number;
+  /** Colour of a built-in icon. */
+  iconColor: string;
+  /** A soft white glow behind the badge (used for flags). */
+  halo: boolean;
+  /**
+   * The country the person or organisation belongs to (ISO alpha-2, or a
+   * name like "north-korea"). Until their picture is uploaded the badge
+   * shows that country's flag instead of initials.
+   */
+  country: string | null;
+  /** Show the country's flag while the picture is missing. */
+  flagFallback: boolean;
+  /**
+   * The camera zoom the badge was placed at. When the camera pulls back wider
+   * the badge shrinks with the map (down to under half), so badges kept on
+   * screen from an earlier beat do not crowd a wider shot. Null keeps one size.
+   */
+  baseZoom?: number | null;
+  entrance: MapBadgeEntrance;
+  plateEntrance: MapPlateEntrance;
+  exit: MapBadgeExit;
+  timing: KeyframeTiming;
+  exitFrame: number | null;
+  exitDuration: number;
+  enabled: boolean;
+}
+
+/** A line between two badges: solid for a documented link, dashed for a reported or uncertain one. */
+export interface MapConnector {
+  id: string;
+  /** Badge ids or slugs at each end. */
+  from: string;
+  to: string;
+  dash: 'solid' | 'dashed';
+  color: string;
+  width: number;
+  /** How far the line bows, as a share of its length (0 is straight). */
+  bend: number;
+  /** A dot runs along the line while it draws. */
+  dot: boolean;
+  timing: KeyframeTiming;
+  exitFrame: number | null;
+  exitDuration: number;
+  enabled: boolean;
+}
+
+/** The channel logo in a corner of the frame. */
+export interface MapWatermark {
+  enabled: boolean;
+  /** Pins one upload; null uses an upload named logo__<anything>. */
+  assetId: string | null;
+  corner: MapCorner;
+  /** Width as a share of the frame width. */
+  width: number;
+  opacity: number;
+}
+
+/** A badge a story beat asks for, as typed: `[PORTRAIT:kim-il-sung] "KIM IL SUNG" at Pyongyang side b flip`. */
+export interface MapBadgeRequest {
+  kind: MapBadgeKind;
+  slug: string;
+  label: string;
+  /** The place as typed after "at", or null to sit on the beat's own place. */
+  at: string | null;
+  place: MapPlace | null;
+  side: MapBadgeSide | null;
+  entrance: MapBadgeEntrance | null;
+  /** The flag to show until the picture arrives, as typed after "flag" (else the country at the place). */
+  country?: string | null;
+  /** Size against the usual one for its kind: 0.75 for "small", 1.3 for "large", or "size 80%". */
+  scale?: number | null;
+}
+
+/** How an uploaded picture sits in a badge: the point kept in the middle and how far in. */
+export interface MapAssetFraming {
+  /** The point of the picture kept in the badge's centre, as shares of its width and height. */
+  x: number;
+  y: number;
+  /** 1 fills the badge with the picture's short side; 2 is twice as close. */
+  zoom: number;
+}
+
+/** A link a story beat asks for: `link kim-il-sung -> bill-clinton` or `dashed a -> b`. */
+export interface MapLinkRequest {
+  from: string;
+  to: string;
+  dash: 'solid' | 'dashed';
+}
+
+/** A named site a story beat asks for: a star and a plain label, no plate. */
+export interface MapSiteRequest {
+  label: string;
+  at: string | null;
+  place: MapPlace | null;
+}
 
 export type MapRouteCurve = 'great-circle' | 'arc' | 'straight';
 
@@ -734,6 +914,10 @@ export interface MapLabelStyle {
   size: number;
   weight: number;
   color: string | null;
+  /** Solid rectangular tag behind the label, or null for no tag. */
+  backgroundColor: string | null;
+  paddingX: number;
+  paddingY: number;
   position: MapLabelPosition;
   offsetX: number;
   offsetY: number;
@@ -793,9 +977,20 @@ export interface MapMarker {
   color: string;
   size: number;
   pulse: boolean;
+  pulseStyle: MapPulseStyle;
+  /** Ring cycles per second. */
+  pulseSpeed: number;
+  /** How far the pulse grows past the marker, 1 to 4. */
+  pulseScale: number;
+  /** Ring colour; null uses the marker colour. */
+  pulseColor: string | null;
   showLabel: boolean;
   /** A built-in drawing ("icon:factory") shown on a small card above the point. */
   icon?: string | null;
+  /** A built-in country flag (ISO alpha-2) beside the point. */
+  flag?: string | null;
+  /** An uploaded portrait or organisation image, shown inside a hexagon marker. */
+  photoAssetId?: string | null;
   label: MapLabelStyle;
   timing: KeyframeTiming;
   exitFrame: number | null;
@@ -912,6 +1107,25 @@ export interface MapStoryStep {
   colorIndex: number | null;
   /** A built-in drawing: on a card above a place, or moving along a route. */
   icon: string | null;
+  /** A figure, meter, or flag card anchored to this beat's place. */
+  callout?: MapCallout | null;
+  /** Hexagon badges (people, organisations, flags, icons) this beat brings on. */
+  badges?: MapBadgeRequest[];
+  /** Lines between badges. */
+  links?: MapLinkRequest[];
+  /** A named site: a star and a plain caps label. */
+  site?: MapSiteRequest | null;
+  /** A ring (or a burst) at the beat's place: a test, a launch, an announcement. */
+  pulse?: 'ring' | 'burst' | null;
+  /** Where the pulse goes, as typed after "at"; null puts it on the beat's place. */
+  pulseAt?: string | null;
+  pulsePlace?: MapPlace | null;
+  /** A large black country plate at the beat's place. */
+  plate?: string | null;
+  /** Clears what earlier beats left on the map as this beat starts. */
+  clearPrevious?: boolean;
+  /** Leaves earlier beats' badges on even though this beat brings its own. */
+  keepPrevious?: boolean;
 }
 
 /**
@@ -965,6 +1179,10 @@ export interface MapStory {
   placeZoom: number;
   /** Seconds the last shot holds when the clip length is set from the story. */
   endHoldSeconds: number;
+  /** Every badge's size against the usual one, 0.4 to 2. */
+  badgeScale?: number;
+  /** Beats with several badges make them smaller, so they leave the map readable. */
+  badgeCrowdShrink?: boolean;
 }
 
 export interface MapContent {
@@ -975,8 +1193,20 @@ export interface MapContent {
   routes: MapRoute[];
   choropleth: MapChoropleth;
   text: MapText;
+  /** Stat, meter and flag cards anchored to places on the map. */
+  callouts?: MapCallout[];
   /** Steps timed to the narration that build the camera moves and highlights. */
   story?: MapStory;
+  /** Hexagon badges for people, organisations, flags and icons. */
+  badges?: MapBadge[];
+  /** Lines between badges. */
+  connectors?: MapConnector[];
+  /** Other names an upload may carry for a slug: { "kim-il-sung": ["president-kim"] }. */
+  assetAliases?: Record<string, string[]>;
+  /** How each uploaded picture is framed in its badges, by asset id; set once, used by every badge. */
+  assetFraming?: Record<string, MapAssetFraming>;
+  /** The channel logo in a corner. */
+  watermark?: MapWatermark;
 }
 
 export interface MapAnimation {
@@ -987,7 +1217,8 @@ export interface MapAnimation {
 }
 
 /** The picture area: the whole frame, or a narrower old-film frame with black bars at the sides. */
-export type VintageAspect = 'full' | '4:3' | '1.37:1';
+/** 'tv' is a rounded old-television window on black, smaller than the frame, with a thin cream-gold border. */
+export type VintageAspect = 'full' | '4:3' | '1.37:1' | 'tv';
 
 export type VintageVignetteShape = 'box' | 'oval';
 
@@ -1067,6 +1298,58 @@ export interface VintageText {
   endFrame: number | null;
 }
 
+/** The old-television window: its size and place, border, screen curve and how it arrives and leaves. */
+export interface VintageTvFrame {
+  /** Window height as a share of the frame height. */
+  height: number;
+  /** Window width over height. */
+  ratio: number;
+  /** Shift from the centre as a share of the frame width (negative is left). */
+  offsetX: number;
+  borderColor: string;
+  borderWidth: number;
+  /** A gentle bulge of the screen and darker corners, 0 to 1. */
+  curvature: number;
+  /** Arrives with a short flicker up from black, or a plain fade. */
+  transitionIn: 'flicker' | 'fade';
+  /** Leaves with a quick roll and flicker, or a plain fade. */
+  transitionOut: 'roll' | 'fade';
+}
+
+/** A thin rounded box drawn on over a person or detail the narration names, then faded. */
+export interface VintageFocusBox {
+  enabled: boolean;
+  /** Box position and size as shares of the picture (0–1). */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+  startFrame: number;
+  /** Frames the box takes to draw on. */
+  drawFrames: number;
+  /** Frame it fades on, or null to keep it. */
+  endFrame: number | null;
+}
+
+/** A short source label in the lower-left corner, shown on first use of a clip. */
+export interface VintageSourceLabel {
+  text: string;
+  startFrame: number;
+  /** How long it stays, in frames; null keeps it. */
+  holdFrames: number | null;
+}
+
+/** The channel logo over the black surround. */
+export interface VintageWatermark {
+  enabled: boolean;
+  /** Pins one upload; null uses an upload named logo__<anything>. */
+  assetId: string | null;
+  /** Width as a share of the frame width. */
+  width: number;
+  opacity: number;
+}
+
 export interface VintageContent {
   sourceKind: 'image' | 'video';
   assetId: string | null;
@@ -1088,6 +1371,11 @@ export interface VintageContent {
   fillBehind: 'black' | 'blur';
   look: VintageLook;
   text: VintageText;
+  /** Used when the frame is the old-television window. */
+  tv?: VintageTvFrame;
+  focusBox?: VintageFocusBox;
+  sourceLabel?: VintageSourceLabel;
+  watermark?: VintageWatermark;
 }
 
 export interface VintageAnimation {
@@ -1156,7 +1444,17 @@ export interface VintageProject extends ProjectCommon {
 /* Motion Graphics                                                      */
 /* ------------------------------------------------------------------ */
 
-export type MotionElementKind = 'image' | 'text' | 'stat' | 'arrow' | 'flow' | 'line' | 'shape';
+export type MotionElementKind =
+  | 'image'
+  | 'text'
+  | 'stat'
+  | 'meter'
+  | 'flag'
+  | 'pulse'
+  | 'arrow'
+  | 'flow'
+  | 'line'
+  | 'shape';
 
 /**
  * How text is dressed: plain words, a bold heading, an orange tag, a label
@@ -1220,6 +1518,15 @@ export type MotionArrowStyle = 'bold' | 'thin' | 'dashed' | 'editorial' | 'pen' 
 
 /** pen-circle is a hand-drawn ring that draws itself around something. */
 export type MotionShape = 'disc' | 'ring' | 'rect' | 'rounded' | 'pen-circle';
+
+/** A horizontal progress bar, or a ring gauge that fills clockwise. */
+export type MotionMeterStyle = 'bar' | 'ring';
+
+/** A plain rectangle flag, or a round badge. */
+export type MotionFlagShape = 'rect' | 'round';
+
+/** An expanding ring, a beacon of several rings, or a soft glow. */
+export type MotionPulseStyle = 'ring' | 'beacon' | 'glow';
 
 /** One end of an arrow, flow or line: an element's edge, or a fixed point in the frame. */
 export interface MotionAnchor {
@@ -1309,6 +1616,39 @@ export interface MotionElement {
   shape: MotionShape;
   /** Blur of a shape's edge, in pixels. */
   softness: number;
+
+  /* meter */
+  /** A horizontal bar or a ring gauge. */
+  meterStyle: MotionMeterStyle;
+  /** The value shown and filled; it counts up from zero as the element enters. */
+  value: number;
+  valueMax: number;
+  valuePrefix: string;
+  valueSuffix: string;
+  valueDecimals: number;
+  /** Split a bar into this many blocks; 0 draws one smooth bar. */
+  segments: number;
+  /** The unfilled part of a bar or ring; null uses a faint palette tint. */
+  trackColor: string | null;
+  showValue: boolean;
+
+  /* flag */
+  /** ISO2 code of a country in the built-in flag set. */
+  flagCode: string;
+  flagShape: MotionFlagShape;
+  /** Hang the flag from a pole. */
+  flagPole: boolean;
+
+  /* pulse */
+  /** A ring, a beacon of rings, or a soft glow for tense moments. */
+  pulseStyle: MotionPulseStyle;
+  pulseColor: string | null;
+  /** Cycles per second. */
+  pulseSpeed: number;
+  /** How far the emphasis grows: 1 is gentle, 2.5 is urgent. */
+  pulseIntensity: number;
+  /** The element to pulse around; null uses this element's own box. */
+  pulseTarget: string | null;
 }
 
 export interface MotionCameraKey {

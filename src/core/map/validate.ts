@@ -3,6 +3,14 @@ import { countryById } from './data';
 import { parseChoropleth } from './choropleth';
 import { MAP_ZOOM_MAX, MAP_ZOOM_MIN } from './defaults';
 import { itemEndFrame } from './timing';
+import { findFlag } from '../infographic/flags';
+import { assetReport, badgeFlag } from './badges';
+import type { AssetRequest } from './badges';
+
+/** A built-in flag or icon stands in for a flag or icon badge with no upload. */
+function builtInFor(request: AssetRequest, content: MapContent): boolean {
+  return (content.badges ?? []).some((badge) => badge.kind === request.kind && badge.slug === request.slug && Boolean(badge.builtIn));
+}
 
 export interface MapIssue {
   severity: 'error' | 'warning';
@@ -252,6 +260,27 @@ export function validateMap(input: MapValidationInput): MapIssue[] {
     checkTiming(issues, name, route.timing, canvas, route.timing.startFrame + route.timing.durationInFrames);
   });
 
+  (content.callouts ?? []).forEach((callout, index) => {
+    const name = `Callout ${index + 1}${callout.text ? ` (${callout.text})` : ''}`;
+    const place = callout.place;
+    if (!Number.isFinite(place.lon) || place.lat < -90 || place.lat > 90 || place.lon < -180 || place.lon > 180) {
+      issues.push(asError('callout-place', `${name} needs a valid point (longitude -180 to 180, latitude -90 to 90).`));
+    }
+    if (callout.style === 'flag' && callout.flag && !findFlag(callout.flag)) {
+      issues.push(asWarning('callout-flag', `${name} uses "${callout.flag}", which is not in the built-in flag set.`));
+    }
+    if (callout.style === 'meter' && callout.max <= 0) {
+      issues.push(asError('callout-max', `${name} needs a maximum above zero.`));
+    }
+    checkTiming(issues, name, callout.timing, canvas, callout.timing.startFrame + callout.timing.durationInFrames);
+  });
+
+  content.markers.forEach((marker, index) => {
+    if (marker.flag && !findFlag(marker.flag)) {
+      issues.push(asWarning('marker-flag', `Marker ${index + 1} uses "${marker.flag}", which is not in the built-in flag set.`));
+    }
+  });
+
   if (choropleth.enabled) {
     const parsed = parseChoropleth(choropleth.rawInput);
     if (parsed.rows.length === 0) {
@@ -319,6 +348,32 @@ export function validateMap(input: MapValidationInput): MapIssue[] {
         0,
       ),
     );
+  }
+
+  // Badges render a placeholder until their picture arrives, so a missing upload is a warning, not a block.
+  const missing = assetReport(input.assets, content).filter(
+    (entry) => !entry.asset && !(entry.request.kind === 'flag' || entry.request.kind === 'icon' ? builtInFor(entry.request, content) : false),
+  );
+  if (missing.length > 0) {
+    const names = missing.slice(0, 6).map((entry) => `${entry.request.kind}__${entry.request.slug}`);
+    const flagged = missing.filter((entry) =>
+      (content.badges ?? []).some((badge) => badge.kind === entry.request.kind && badge.slug === entry.request.slug && badgeFlag(badge, input.assets, content)),
+    ).length;
+    issues.push(
+      asWarning(
+        'missing-badge-assets',
+        `${missing.length} badge ${missing.length === 1 ? 'picture is' : 'pictures are'} still missing: ${names.join(', ')}${missing.length > 6 ? '…' : ''}.`,
+        `Upload files with those names (e.g. portrait__kim-il-sung.jpg) under Badge pictures. Until then ${
+          flagged > 0 ? `${flagged === missing.length ? 'each shows' : `${flagged} show`} their country's flag${flagged < missing.length ? ' and the rest their initials' : ''}` : 'each shows its initials'
+        }.`,
+      ),
+    );
+  }
+  for (const connector of content.connectors ?? []) {
+    const ends = (content.badges ?? []).filter((badge) => [connector.from, connector.to].includes(badge.id) || [connector.from, connector.to].includes(badge.slug));
+    if (connector.enabled && ends.length < 2) {
+      issues.push(asWarning('connector-ends', `A link between "${connector.from}" and "${connector.to}" is missing a badge at one end, so it is not drawn.`));
+    }
   }
 
   const introProblem = timingProblem(animation.intro);

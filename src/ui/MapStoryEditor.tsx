@@ -64,6 +64,7 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
       built.content.highlights.filter((item) => item.id.startsWith('story-')).length + ' highlights',
       built.content.routes.filter((item) => item.id.startsWith('story-')).length + ' routes',
       built.content.markers.filter((item) => item.id.startsWith('story-')).length + ' markers',
+      (built.content.callouts ?? []).filter((item) => item.id.startsWith('story-')).length + ' callouts',
     ].join(', ');
     setResult([
       `Built ${made}; the clip runs ${(built.suggestedDuration / fps).toFixed(1)}s.`,
@@ -98,9 +99,26 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
         <div className="mt-1.5">
           <span className="font-mono">label: text</span>, <span className="font-mono">zoom 4</span>, <span className="font-mono">spread</span> (fills like an invasion),{' '}
           <span className="font-mono">keep camera</span>, <span className="font-mono">follow</span> (a route the camera flies along),{' '}
-          <span className="font-mono">no highlight</span>, <span className="font-mono">names</span> (show country or city names), <span className="font-mono">icon factory</span> (a drawing on a card under a city, or moving along a route; any built-in icon from Motion Graphics), <span className="font-mono">colour 2</span>. A big raised title on its own line:{' '}
+          <span className="font-mono">no highlight</span>, <span className="font-mono">names</span> (show country or city names), <span className="font-mono">icon factory</span> (a drawing on a card under a city, or moving along a route; any built-in icon from Motion Graphics), <span className="font-mono">colour 2</span>, <span className="font-mono">flag DE</span> (a 41-country flag card), <span className="font-mono">callout "4.2M" "GDP" "2025"</span> (a figure card), <span className="font-mono">meter 72% "Renewables" | max 100</span> or <span className="font-mono">gauge 63% "Debt"</span> (a bar or ring gauge). A big raised title on its own line:{' '}
           <span className="font-mono">0:08 headline "an entire" "industrial system"</span> (one text for a single heavy line, two for a small coloured line on top; add{' '}
-          <span className="font-mono">| until 0:12</span> or <span className="font-mono">| at 50% 30%</span>). The map shows no text
+          <span className="font-mono">| until 0:12</span> or <span className="font-mono">| at 50% 30%</span>).
+          <span className="mt-1.5 block">
+            Badges and links:{' '}
+            <span className="font-mono">[PORTRAIT:kim-il-sung] "KIM IL SUNG"</span> (a hexagon photo with a name plate; also{' '}
+            <span className="font-mono">[ORG:united-nations]</span>, <span className="font-mono">[FLAG:north-korea]</span>,{' '}
+            <span className="font-mono">[ICON:uranium-ore]</span>), followed by <span className="font-mono">at Pyongyang</span> or{' '}
+            <span className="font-mono">at 39.8, 125.75</span>, <span className="font-mono">side b</span> (the second side's colour) and{' '}
+            <span className="font-mono">pop</span>, <span className="font-mono">draw</span>, <span className="font-mono">drop</span> or{' '}
+            <span className="font-mono">flip</span>, and <span className="font-mono">small</span>, <span className="font-mono">large</span> or{' '}
+            <span className="font-mono">size 80%</span>; <span className="font-mono">link kim-il-sung -&gt; bill-clinton</span> (solid, documented) or{' '}
+            <span className="font-mono">dashed a -&gt; b</span> (reported); <span className="font-mono">site "YONGBYON" at 39.8, 125.75</span> (a star and
+            a plain label); <span className="font-mono">pulse</span> or <span className="font-mono">burst</span> (a dashed ring at the place, or <span className="font-mono">burst at 28.8, 64.95</span>);{' '}
+            <span className="font-mono">plate "CHINA"</span> (a large black plate). Pictures are found by name under Badge pictures; each beat's badges
+            move differently from the one before. What a beat adds stays while the story is on that subject (a move next door keeps it in frame,
+            smaller), and is replaced when a later beat there brings its own; <span className="font-mono">clear</span> clears it,{' '}
+            <span className="font-mono">keep previous</span> stacks the new badges with it.
+          </span>
+          The map shows no text
           unless you ask for it with a label or names. Regions such as
           Europe, Western Africa, Middle East, EU, Southeast Asia, Scandinavia or BRICS work too.
         </div>
@@ -177,6 +195,21 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
           </div>
           <SliderField label="Fade other countries" value={Math.round(story.dimOthers * 100)} min={0} max={100} suffix="%" onChange={(value) => setStory({ dimOthers: value / 100 })} />
           <SliderField label="Space around each area" value={Math.round(story.padding * 100)} min={0} max={200} suffix="%" onChange={(value) => setStory({ padding: value / 100 })} />
+          <SliderField
+            label="Badge size"
+            value={Math.round((story.badgeScale ?? 1) * 100)}
+            min={40}
+            max={200}
+            step={5}
+            suffix="%"
+            hint="All badges at once; a beat can still say small, large or size 80% on one badge. Build again to apply."
+            onChange={(value) => setStory({ badgeScale: value / 100 })}
+          />
+          <ToggleRow
+            label="Shrink badges when a beat has three or more"
+            checked={story.badgeCrowdShrink !== false}
+            onChange={(badgeCrowdShrink) => setStory({ badgeCrowdShrink })}
+          />
           <p className="mb-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">Change any of these, then build again.</p>
 
           {story.steps.length > 0 ? (

@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "remotion:preview": "remotion studio src/engine/index.ts --chrome-mode=chrome-for-testing",
-    "remotion:render": "remotion render src/engine/index.ts ChartScene out/chart.mp4 --props=render-props.json --pixel-format=yuv420p --color-space=bt709 --chrome-mode=chrome-for-testing",
+    "remotion:render": "remotion render src/engine/index.ts ChartScene out/chart.mp4 --props=render-props.json --pixel-format=yuv420p --color-space=bt709 --chrome-mode=chrome-for-testing --gl=swangle --concurrency=1",
     "render:samples": "node scripts/render-samples.mjs",
     "make:sample-picture": "node scripts/make-sample-picture.mjs",
     "make:sample-article": "node scripts/make-sample-article.mjs",

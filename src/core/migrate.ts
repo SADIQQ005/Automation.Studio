@@ -1,4 +1,5 @@
 import { DEFAULT_BACKGROUND, SCHEMA_VERSION } from './types';
+import { defaultMotionPalette } from './motion/defaults';
 import {
   TIMELINE_DWELL_RATIO as DEFAULT_DWELL_RATIO,
   TIMELINE_SPEED_DEFAULT as DEFAULT_SPEED,
@@ -139,6 +140,30 @@ export const MIGRATIONS: MigrationMap = {
   7: (raw) => ({ ...raw, schemaVersion: 8 }),
   // Version 9 adds the vintage composition and video assets. Existing projects are unchanged.
   8: (raw) => ({ ...raw, schemaVersion: 9 }),
+  // Version 10 moves untouched motion defaults to the flat infographic look.
+  9: (raw) => {
+    if (raw.compositionType !== 'motion') return { ...raw, schemaVersion: 10 };
+    const content = isRecord(raw.content) ? raw.content : {};
+    const palette = isRecord(content.palette) ? content.palette : {};
+    const background = isRecord(raw.background) ? raw.background : {};
+    const oldDefaultPalette =
+      palette.accent === '#C8402B' && palette.ink === '#1E2840' && palette.muted === '#5C6478' &&
+      palette.onAccent === '#FFFFFF' && palette.card === '#FFFFFF' && palette.highlight === '#FFDF5E' && palette.pen === '#C8402B';
+    const oldDefaultBackground =
+      String(background.color ?? '').toUpperCase() === '#FCFBF8' && background.texture === 4 && background.textureStyle === 'film' &&
+      background.particles === 0 && background.vignette === 5 && background.glow === 40 && background.ruled === 11 &&
+      background.movingTextureOpacity === 30 && background.movingTextureSpeed === 30;
+    return {
+      ...raw,
+      schemaVersion: 10,
+      ...(oldDefaultBackground ? {
+        background: { ...background, color: '#F1F1EB', texture: 0, particles: 0, vignette: 0, glow: 0, ruled: 0, movingTexture: false, movingTextureOpacity: 0 },
+      } : {}),
+      ...(oldDefaultPalette ? {
+        content: { ...content, palette: defaultMotionPalette() },
+      } : {}),
+    };
+  },
 };
 
 export function applyMigrations(

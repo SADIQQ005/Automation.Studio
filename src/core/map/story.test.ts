@@ -178,9 +178,11 @@ describe('building a story', () => {
   it('fills in story settings for older map projects', () => {
     const raw = JSON.parse(JSON.stringify(SAMPLE_MAP_PROJECT));
     delete raw.content.story;
+    delete raw.content.callouts;
     const result = parseProject(raw);
     if (!result.ok) throw new Error(result.problems.join('; '));
     expect((result.project as MapProject).content.story).toEqual(defaultMapStory());
+    expect((result.project as MapProject).content.callouts).toEqual([]);
   });
 });
 
@@ -197,6 +199,30 @@ describe('story automation', () => {
   it('keeps story lines on the visible map', () => {
     const built = buildMapStory(contentWith('fill'), canvas, { ...defaultMapStory(), steps: parseStoryScript('0:00 world\n0:01 Shanghai -> New York').steps });
     expect(built.content.routes[0].stayOnMap).toBe(true);
+  });
+
+  it('anchors figure, meter and flag cards to the beat place', () => {
+    const script = [
+      '0:00 world',
+      '0:01 Germany | callout "4.2M" "Jobs" "2025" | colour 2',
+      '0:03 China | meter 72% "Renewables"',
+      '0:05 Brazil | gauge 63.5% "Debt" | max 100',
+      '0:07 France | flag FR "France"',
+    ].join('\n');
+    const { steps, problems } = parseStoryScript(script);
+    expect(problems).toEqual([]);
+    expect(steps.map((step) => step.callout?.style)).toEqual([undefined, 'stat', 'meter', 'meter', 'flag']);
+    expect(steps[1].callout).toMatchObject({ text: '4.2M', subtext: 'Jobs', note: '2025', place: { label: 'Germany' } });
+    expect(steps[2].callout).toMatchObject({ value: 72, suffix: '%', max: 100, text: 'Renewables', meterStyle: 'bar' });
+    expect(steps[3].callout).toMatchObject({ value: 63.5, max: 100, meterStyle: 'ring' });
+    expect(steps[4].callout).toMatchObject({ flag: 'FR', text: 'France', place: { label: 'France' } });
+    const built = buildMapStory(contentWith('fill'), canvas, { ...defaultMapStory(), steps });
+    expect(built.content.callouts ?? []).toHaveLength(4);
+    expect((built.content.callouts ?? []).every((callout) => callout.id.startsWith(STORY_PREFIX))).toBe(true);
+    expect((built.content.callouts ?? [])[0].timing.startFrame).toBeGreaterThanOrEqual(30);
+    const again = parseStoryScript(storyScriptFromSteps(steps));
+    expect(again.problems).toEqual([]);
+    expect(again.steps.map((step) => step.callout?.style)).toEqual([undefined, 'stat', 'meter', 'meter', 'flag']);
   });
 
   it('puts no text on the map unless a beat asks for it', () => {

@@ -7,6 +7,7 @@ import {
   cameraAt,
   type CameraView,
   displayText,
+  elementBox,
   elementStateAt,
   flowGeometry,
   anchorPoint,
@@ -15,19 +16,28 @@ import {
 } from '../../core/motion/animate';
 import { isDarkColor } from '../../core/utils';
 import { BackgroundLayer } from '../background/BackgroundLayer';
-import { SANS_FONT_STACK, SERIF_FONT_STACK } from '../../core/fonts';
+import { SANS_FONT_STACK } from '../../core/fonts';
 import { CONDENSED_FONT_STACK } from '../../core/text/counter';
 import { DEFAULT_ICON_COLORS, iconDataUrl, isBuiltInIcon, type IconColors } from '../../core/motion/icons';
-import { bracePath, highlighterPath, penArrow, penCirclePath, quadAt, underlinePaths } from '../../core/motion/marks';
+import { bracePath, quadAtDistance, quadLength } from '../../core/motion/marks';
+import { findFlag, flagMarkup } from '../../core/infographic/flags';
+import { filledSegments, formatMeterValue, gaugeDash, meterFraction } from '../../core/infographic/meters';
 
 const FONTS: Record<MotionElement['font'], string> = {
   sans: SANS_FONT_STACK,
-  serif: SERIF_FONT_STACK,
+  serif: SANS_FONT_STACK,
   condensed: CONDENSED_FONT_STACK,
 };
 
 /** The colours built-in icons are drawn in, taken from the scene so they always match. */
-const iconColors = (palette: MotionPalette): IconColors => ({ ...DEFAULT_ICON_COLORS, ink: palette.ink, accent: palette.highlight });
+const iconColors = (palette: MotionPalette, tint?: string | null): IconColors => ({
+  ...DEFAULT_ICON_COLORS,
+  ink: tint ?? palette.ink,
+  light: palette.card,
+  mid: tint ?? DEFAULT_ICON_COLORS.mid,
+  accent: tint ?? palette.accent,
+  alternate: tint ?? palette.highlight,
+});
 
 const clamp01 = (value: number) => (value < 0 ? 0 : value > 1 ? 1 : value);
 
@@ -39,7 +49,8 @@ const Underlined: React.FC<{ children: React.ReactNode; color: string; progress:
   seed,
   size,
 }) => {
-  const paths = underlinePaths(seed);
+  void seed;
+  const paths = ['M 1 8 L 99 8', 'M 5 17 L 95 17'];
   return (
     <span style={{ position: 'relative', display: 'inline-block' }}>
       {children}
@@ -75,14 +86,16 @@ const Underlined: React.FC<{ children: React.ReactNode; color: string; progress:
   );
 };
 
-/** Text on an organic highlighter swipe that sweeps in from the left. */
+/** Text on a flat highlight block that sweeps in from the left. */
 const Highlighted: React.FC<{ children: React.ReactNode; color: string; progress: number; seed: string; size: number }> = ({
   children,
   color,
   progress,
   seed,
   size,
-}) => (
+}) => {
+  void seed;
+  return (
   <span style={{ position: 'relative', display: 'inline-block', padding: `0 ${size * 0.2}px` }}>
     <svg
       viewBox="0 0 100 100"
@@ -94,15 +107,15 @@ const Highlighted: React.FC<{ children: React.ReactNode; color: string; progress
         width: '100%',
         height: '90%',
         overflow: 'visible',
-        transform: 'rotate(-1deg)',
         clipPath: `inset(-10% ${((1 - clamp01(progress)) * 100).toFixed(2)}% -10% -2%)`,
       }}
     >
-      <path d={highlighterPath(seed)} fill={color} opacity={0.88} />
+      <rect x="0" y="8" width="100" height="84" rx="2" fill={color} />
     </svg>
     <span style={{ position: 'relative' }}>{children}</span>
   </span>
-);
+  );
+};
 
 /** Splits "Why factories are leaving *Germany*" into plain and marked parts. */
 const markedParts = (text: string): { text: string; marked: boolean }[] =>
@@ -114,9 +127,9 @@ const markedParts = (text: string): { text: string; marked: boolean }[] =>
     );
 
 
-const assetSource = (assets: AssetRef[], id: string | null, palette?: MotionPalette): string | null => {
+const assetSource = (assets: AssetRef[], id: string | null, palette?: MotionPalette, tint?: string | null): string | null => {
   if (!id) return null;
-  if (isBuiltInIcon(id)) return iconDataUrl(id, palette ? iconColors(palette) : DEFAULT_ICON_COLORS);
+  if (isBuiltInIcon(id)) return iconDataUrl(id, palette ? iconColors(palette, tint) : DEFAULT_ICON_COLORS);
   const asset = assets.find((entry) => entry.id === id);
   if (!asset) return null;
   if (asset.dataUrl) return asset.dataUrl;
@@ -184,8 +197,7 @@ const Disc: React.FC<{ element: MotionElement; palette: MotionPalette }> = ({ el
         transform: 'translate(-50%, -50%)',
         borderRadius: '50%',
         background: element.discColor ?? palette.accent,
-        opacity: 0.32,
-        filter: 'blur(2px)',
+        opacity: 0.24,
       }}
     />
   );
@@ -197,7 +209,7 @@ const ImageElement: React.FC<{ element: MotionElement; state: ElementState; asse
   assets,
   palette,
 }) => {
-  const src = assetSource(assets, element.assetId, palette);
+  const src = assetSource(assets, element.assetId, palette, element.color);
   return (
     <Frame element={element} state={state}>
       <Disc element={element} palette={palette} />
@@ -212,12 +224,7 @@ const ImageElement: React.FC<{ element: MotionElement; state: ElementState; asse
             borderRadius: element.cornerRadius,
             // Over its own disc too, not just over the background.
             mixBlendMode: element.blendWhite && element.disc && !isBuiltInIcon(element.assetId ?? '') ? 'multiply' : undefined,
-            filter: [
-              element.grayscale > 0 ? `grayscale(${element.grayscale})` : '',
-              element.shadow ? 'drop-shadow(0 18px 30px rgba(0,0,0,0.22))' : '',
-            ]
-              .filter(Boolean)
-              .join(' ') || undefined,
+            filter: element.grayscale > 0 ? `grayscale(${element.grayscale})` : undefined,
           }}
         />
       ) : (
@@ -227,7 +234,7 @@ const ImageElement: React.FC<{ element: MotionElement; state: ElementState; asse
             width: '100%',
             height: '100%',
             border: `3px dashed ${palette.muted}`,
-            borderRadius: 12,
+            borderRadius: 0,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -306,7 +313,8 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
           style={{
             width: element.width,
             background: element.fill ?? palette.card,
-            boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
+            border: `1px solid ${palette.muted}33`,
+            boxShadow: 'none',
             padding: `${element.fontSize * 0.45}px ${element.fontSize * 0.6}px`,
             textAlign: element.align,
           }}
@@ -338,7 +346,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
   }
 
   const blockAlign = element.align === 'center' ? 'center' : element.align === 'right' ? 'flex-end' : 'flex-start';
-  const serifFont = element.font === 'sans' ? SERIF_FONT_STACK : font;
+  const serifFont = font;
 
   if (element.textStyle === 'highlight' || element.textStyle === 'underline') {
     const Mark = element.textStyle === 'highlight' ? Highlighted : Underlined;
@@ -352,7 +360,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
             </Mark>
           ))}
           {element.subtext ? (
-            <span style={{ fontFamily: SERIF_FONT_STACK, fontStyle: 'italic', fontSize: element.fontSize * 0.68, color: palette.pen, textAlign: element.align, marginTop: element.fontSize * 0.1 }}>
+            <span style={{ fontFamily: SANS_FONT_STACK, fontStyle: 'italic', fontSize: element.fontSize * 0.68, color: palette.pen, textAlign: element.align, marginTop: element.fontSize * 0.1 }}>
               {element.subtext}
             </span>
           ) : null}
@@ -379,7 +387,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
             {text}
           </span>
           {element.subtext ? (
-            <span style={{ fontFamily: SERIF_FONT_STACK, fontSize: element.fontSize * 0.76, color: palette.muted, textAlign: element.align, lineHeight: 1.25, whiteSpace: 'pre-wrap' }}>
+            <span style={{ fontFamily: SANS_FONT_STACK, fontSize: element.fontSize * 0.76, color: palette.muted, textAlign: element.align, lineHeight: 1.25, whiteSpace: 'pre-wrap' }}>
               {element.subtext}
             </span>
           ) : null}
@@ -391,10 +399,10 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
   if (element.textStyle === 'note' || element.textStyle === 'footnote' || element.textStyle === 'section') {
     const style: React.CSSProperties =
       element.textStyle === 'note'
-        ? { fontFamily: SERIF_FONT_STACK, fontStyle: 'italic', fontWeight: Math.min(element.fontWeight, 500), color: element.color ?? palette.pen, lineHeight: 1.15 }
+        ? { fontFamily: SANS_FONT_STACK, fontStyle: 'italic', fontWeight: Math.min(element.fontWeight, 500), color: element.color ?? palette.pen, lineHeight: 1.15 }
         : element.textStyle === 'section'
-          ? { fontFamily: SERIF_FONT_STACK, fontWeight: 700, color: element.color ?? palette.pen, lineHeight: 1 }
-          : { fontFamily: SERIF_FONT_STACK, fontWeight: 400, color: element.color ?? palette.muted };
+          ? { fontFamily: SANS_FONT_STACK, fontWeight: 700, color: element.color ?? palette.pen, lineHeight: 1 }
+          : { fontFamily: SANS_FONT_STACK, fontWeight: 400, color: element.color ?? palette.muted };
     return (
       <Frame element={element} state={state} height="auto">
         <div style={{ ...base, ...style, maxWidth: element.width }}>{text}</div>
@@ -415,7 +423,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
               borderRadius: '50%',
               background: element.fill ?? palette.pen,
               color: palette.onAccent,
-              fontFamily: SERIF_FONT_STACK,
+              fontFamily: SANS_FONT_STACK,
               fontWeight: 700,
               fontSize: element.fontSize * 0.72,
               display: 'flex',
@@ -439,7 +447,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
           {/* A plain figure: no rules under it. */}
           <span style={{ ...base, fontFamily: serifFont, color, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', letterSpacing: -element.fontSize * 0.02, flexShrink: 0 }}>{text}</span>
           {element.subtext ? (
-            <span style={{ fontFamily: SERIF_FONT_STACK, fontStyle: 'italic', fontSize: element.fontSize * 0.31, color: palette.pen, opacity: clamp01(state.mark * 1.5), whiteSpace: 'nowrap' }}>
+            <span style={{ fontFamily: SANS_FONT_STACK, fontStyle: 'italic', fontSize: element.fontSize * 0.31, color: palette.pen, opacity: clamp01(state.mark * 1.5), whiteSpace: 'nowrap' }}>
               ← {element.subtext}
             </span>
           ) : null}
@@ -450,7 +458,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
 
   return (
     <Frame element={element} state={state} height="auto">
-      <div style={{ ...base, color, maxWidth: element.width, fontFamily: element.textStyle === 'heading' && element.font === 'sans' ? SERIF_FONT_STACK : font }}>
+      <div style={{ ...base, color, maxWidth: element.width, fontFamily: element.textStyle === 'heading' && element.font === 'sans' ? SANS_FONT_STACK : font }}>
         {lines(text).map((line, index) => (
           <div key={index}>
             {line
@@ -495,10 +503,10 @@ const StatElement: React.FC<{ element: MotionElement; state: ElementState; asset
           width: '100%',
           height: '100%',
           background: element.fill ?? palette.card,
-          opacity: 0.94,
+          opacity: 1,
           border: `1.5px solid ${palette.muted}33`,
-          borderRadius: 10,
-          boxShadow: '0 6px 22px rgba(0,0,0,0.08)',
+          borderRadius: 0,
+          boxShadow: 'none',
           display: 'flex',
           alignItems: 'center',
           padding: pad,
@@ -545,6 +553,307 @@ const StatElement: React.FC<{ element: MotionElement; state: ElementState; asset
   );
 };
 
+
+/** A clean editor-style progress bar or ring gauge, filled from its value. */
+const MeterElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette }> = ({
+  element,
+  state,
+  assets,
+  palette,
+}) => {
+  const value = element.value * state.count;
+  const fraction = meterFraction(value, element.valueMax);
+  const shown = formatMeterValue(value, {
+    prefix: element.valuePrefix,
+    suffix: element.valueSuffix,
+    decimals: element.valueDecimals,
+  });
+  const color = element.color ?? palette.accent;
+  const fill = element.fill ?? palette.accent;
+  const track = element.trackColor ?? `${palette.muted}2E`;
+  const icon = assetSource(assets, element.iconAssetId, palette);
+  const labelSize = Math.max(10, element.fontSize * 0.33);
+  const noteSize = Math.max(9, element.fontSize * 0.27);
+  const barHeight = Math.max(5, Math.min(element.strokeWidth, 40));
+  const segments = Math.max(0, Math.round(element.segments));
+  const filled = filledSegments(fraction, segments);
+
+  if (element.meterStyle === 'ring') {
+    const size = Math.max(80, Math.min(element.width, element.height));
+    const stroke = Math.max(3, Math.min(element.strokeWidth, size * 0.18));
+    const radius = size / 2 - stroke / 2 - 2;
+    const { circumference, dash } = gaugeDash(fraction, radius);
+    return (
+      <Frame element={element} state={state} width={size} height={size}>
+        <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+          <svg width="100%" height="100%" viewBox={`0 0 ${size} ${size}`} style={{ overflow: 'visible' }}>
+            <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={track} strokeWidth={stroke} />
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={radius}
+              fill="none"
+              stroke={fill}
+              strokeWidth={stroke}
+              strokeLinecap="round"
+              strokeDasharray={`${dash} ${circumference}`}
+              transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            />
+          </svg>
+          <div
+            style={{
+              position: 'absolute',
+              inset: stroke * 1.6,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: size * 0.025,
+              textAlign: 'center',
+            }}
+          >
+            {icon ? <Img src={icon} style={{ width: size * 0.22, height: size * 0.22, objectFit: 'contain' }} /> : null}
+            {element.showValue ? (
+              <span
+                style={{
+                  fontFamily: FONTS[element.font],
+                  fontSize: Math.min(element.fontSize, size * 0.24),
+                  fontWeight: element.fontWeight,
+                  color,
+                  lineHeight: 1,
+                  fontVariantNumeric: 'tabular-nums',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {shown}
+              </span>
+            ) : null}
+            {element.text ? (
+              <span style={{ fontFamily: SANS_FONT_STACK, fontSize: labelSize, fontWeight: 600, color: palette.ink, lineHeight: 1.1, maxWidth: size * 0.7 }}>
+                {element.text}
+              </span>
+            ) : null}
+            {element.subtext ? (
+              <span style={{ fontFamily: SANS_FONT_STACK, fontSize: noteSize, color: palette.muted, lineHeight: 1.1, maxWidth: size * 0.7 }}>{element.subtext}</span>
+            ) : null}
+          </div>
+        </div>
+      </Frame>
+    );
+  }
+
+  return (
+    <Frame element={element} state={state} height="auto">
+      <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: Math.max(6, element.fontSize * 0.12), textAlign: element.align }}>
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: element.fontSize * 0.3, textAlign: 'left' }}>
+          {icon ? <Img src={icon} style={{ width: element.fontSize * 1.15, height: element.fontSize * 1.15, objectFit: 'contain', flexShrink: 0 }} /> : null}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {element.text ? (
+              <div
+                style={{
+                  fontFamily: SANS_FONT_STACK,
+                  fontSize: labelSize,
+                  fontWeight: 700,
+                  letterSpacing: '0.05em',
+                  textTransform: 'uppercase',
+                  color: palette.muted,
+                  lineHeight: 1.1,
+                }}
+              >
+                {element.text}
+              </div>
+            ) : null}
+            {element.showValue ? (
+              <div
+                style={{
+                  fontFamily: FONTS[element.font],
+                  fontSize: element.fontSize,
+                  fontWeight: element.fontWeight,
+                  color,
+                  lineHeight: 1.02,
+                  fontVariantNumeric: 'tabular-nums',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {shown}
+              </div>
+            ) : null}
+          </div>
+          {element.subtext ? (
+            <div style={{ fontFamily: SANS_FONT_STACK, fontSize: noteSize, color: palette.muted, textAlign: 'right', maxWidth: element.width * 0.38, lineHeight: 1.2 }}>
+              {element.subtext}
+            </div>
+          ) : null}
+        </div>
+        <div
+          style={{
+            position: 'relative',
+            height: barHeight,
+            borderRadius: 0,
+            background: track,
+            overflow: 'hidden',
+            display: segments > 1 ? 'flex' : 'block',
+            gap: segments > 1 ? Math.max(2, barHeight * 0.22) : 0,
+          }}
+        >
+          {segments > 1
+            ? Array.from({ length: segments }, (_, index) => (
+                <div
+                  key={index}
+                  style={{
+                    flex: 1,
+                    height: '100%',
+                    borderRadius: 0,
+                    background: index < filled ? fill : 'transparent',
+                    opacity: index < filled ? 1 : 0,
+                  }}
+                />
+              ))
+            : (
+              <div
+                style={{
+                  width: `${(fraction * 100).toFixed(3)}%`,
+                  height: '100%',
+                  borderRadius: 0,
+                  background: fill,
+                }}
+              />
+            )}
+        </div>
+        {element.note ? (
+          <div style={{ fontFamily: SANS_FONT_STACK, fontSize: noteSize, color: palette.muted, lineHeight: 1.25 }}>{element.note}</div>
+        ) : null}
+      </div>
+    </Frame>
+  );
+};
+
+/** A country flag from the built-in set, with an optional caption and pole. */
+const FlagElement: React.FC<{ element: MotionElement; state: ElementState; palette: MotionPalette }> = ({ element, state, palette }) => {
+  const markup = flagMarkup(element.flagCode);
+  const width = Math.max(40, element.width);
+  const flagWidth = width;
+  const flagHeight = element.flagShape === 'round' ? width : width * (2 / 3);
+  const pole = element.flagPole;
+  const poleWidth = Math.max(3, width * 0.018);
+  const align = element.align === 'left' ? 'flex-start' : element.align === 'right' ? 'flex-end' : 'center';
+  return (
+    <Frame element={element} state={state} height="auto">
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: align, gap: Math.max(4, element.fontSize * 0.22) }}>
+        <div style={{ position: 'relative', width: pole ? width + poleWidth * 2 : width, height: pole ? flagHeight * 1.3 : flagHeight }}>
+          {pole ? (
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: -flagHeight * 0.16,
+                width: poleWidth,
+                height: '100%',
+                borderRadius: poleWidth / 2,
+                background: palette.ink,
+              }}
+            />
+          ) : null}
+          <div
+            style={{
+              position: 'absolute',
+              left: pole ? poleWidth * 1.4 : 0,
+              top: 0,
+              width: flagWidth,
+              height: flagHeight,
+              borderRadius: element.flagShape === 'round' ? '50%' : Math.max(2, element.cornerRadius),
+              overflow: 'hidden',
+              border: `1.5px solid ${palette.muted}66`,
+              boxShadow: 'none',
+              background: palette.card,
+            }}
+          >
+            {markup ? (
+              <svg viewBox="0 0 60 40" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" dangerouslySetInnerHTML={{ __html: markup }} />
+            ) : (
+              <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: palette.muted, fontFamily: SANS_FONT_STACK, fontSize: flagHeight * 0.22 }}>
+                Flag
+              </div>
+            )}
+          </div>
+        </div>
+        {element.text ? (
+          <span style={{ fontFamily: SANS_FONT_STACK, fontSize: element.fontSize, fontWeight: element.fontWeight, color: element.color ?? palette.ink, lineHeight: 1.1, textAlign: element.align }}>
+            {element.text}
+          </span>
+        ) : null}
+        {element.subtext ? (
+          <span style={{ fontFamily: SANS_FONT_STACK, fontSize: element.fontSize * 0.6, fontWeight: 500, color: palette.muted, lineHeight: 1.2, textAlign: element.align }}>
+            {element.subtext}
+          </span>
+        ) : null}
+      </div>
+    </Frame>
+  );
+};
+
+/** An emphasis ring, beacon or glow for tense moments, optionally around another element. */
+const PulseElement: React.FC<{ element: MotionElement; state: ElementState; elements: MotionElement[]; palette: MotionPalette }> = ({
+  element,
+  state,
+  elements,
+  palette,
+}) => {
+  const target = element.pulseTarget ? elements.find((entry) => entry.id === element.pulseTarget) ?? null : null;
+  const box = target ? elementBox(target) : null;
+  const size = box
+    ? Math.max(box.x1 - box.x0, box.y1 - box.y0) * (1.1 + element.pulseIntensity * 0.35)
+    : Math.max(40, Math.min(element.width, element.height));
+  const pseudo: MotionElement = box
+    ? {
+        ...element,
+        x: (box.x0 + box.x1) / 2,
+        y: (box.y0 + box.y1) / 2,
+        width: size,
+        height: size,
+      }
+    : { ...element, width: size, height: size };
+  const color = element.pulseColor ?? palette.pen;
+  const period = 1 / Math.max(0.15, element.pulseSpeed);
+  const cycle = ((state.since / period) % 1 + 1) % 1;
+  const strength = Math.max(0.1, element.pulseIntensity);
+  const stroke = Math.max(0.7, (element.strokeWidth * 100) / Math.max(40, size));
+  const rings =
+    element.pulseStyle === 'beacon'
+      ? [0, 1 / 3, 2 / 3].map((offset) => (cycle + offset) % 1)
+      : [cycle];
+  return (
+    <Frame element={pseudo} state={state} width={size} height={size}>
+      <svg width="100%" height="100%" viewBox="0 0 100 100" style={{ overflow: 'visible' }}>
+        {element.pulseStyle === 'glow' ? (
+          <>
+            {[0.32, 0.44, 0.56].map((radius, index) => (
+              <circle key={index} cx={50} cy={50} r={radius * 100 * (0.72 + (1 - cycle) * 0.28) * Math.max(1, strength * 0.8)} fill={color} opacity={(1 - cycle) * (0.2 - index * 0.045)} />
+            ))}
+          </>
+        ) : (
+          rings.map((phase, index) => {
+            const radius = 26 + phase * 24 * strength;
+            return (
+              <circle
+                key={index}
+                cx={50}
+                cy={50}
+                r={radius}
+                fill="none"
+                stroke={color}
+                strokeWidth={stroke}
+                opacity={(1 - phase) * (0.9 - index * 0.16)}
+              />
+            );
+          })
+        )}
+        {element.pulseStyle !== 'glow' ? <circle cx={50} cy={50} r={2.2} fill={color} opacity={0.6} /> : null}
+      </svg>
+    </Frame>
+  );
+};
+
 const ShapeElement: React.FC<{ element: MotionElement; state: ElementState; palette: MotionPalette }> = ({ element, state, palette }) => {
   if (element.shape === 'pen-circle') {
     const stroke = element.strokeColor ?? element.color ?? palette.pen;
@@ -555,13 +864,14 @@ const ShapeElement: React.FC<{ element: MotionElement; state: ElementState; pale
       // The loop draws itself; it is never wiped.
       <Frame element={element} state={{ ...state, wipe: 1 }}>
         <svg width={w} height={h} style={{ overflow: 'visible' }}>
-          <path
-            d={penCirclePath(w / 2, h / 2, Math.max(4, w / 2 - pad), Math.max(4, h / 2 - pad), element.id)}
+          <ellipse
+            cx={w / 2}
+            cy={h / 2}
+            rx={Math.max(4, w / 2 - pad)}
+            ry={Math.max(4, h / 2 - pad)}
             fill="none"
             stroke={stroke}
             strokeWidth={element.strokeWidth}
-            strokeLinecap="round"
-            strokeLinejoin="round"
             pathLength={1}
             strokeDasharray={1}
             strokeDashoffset={1 - clamp01(state.draw)}
@@ -675,32 +985,6 @@ const LineElement: React.FC<{ element: MotionElement; state: ElementState; eleme
     </defs>
   );
 
-  if (element.arrowStyle === 'pen') {
-    // A tapered red-pen stroke with an open, hooked head.
-    const pen = penArrow(start, control, tip, sw * 1.8, element.id, element.head);
-    const hookProgress = clamp01((draw - 0.82) / 0.18);
-    return svg(
-      <>
-        {reveal(pen.spine, sw * 6 + 10)}
-        <path d={pen.body} fill={color} mask={`url(#${maskId})`} />
-        {pen.hooks.map((d, index) => (
-          <path
-            key={index}
-            d={d}
-            fill="none"
-            stroke={color}
-            strokeWidth={pen.hookWidth}
-            strokeLinecap="round"
-            pathLength={1}
-            strokeDasharray={1}
-            strokeDashoffset={1 - hookProgress}
-            opacity={hookProgress > 0 ? 1 : 0}
-          />
-        ))}
-      </>,
-    );
-  }
-
   if (element.arrowStyle === 'brace') {
     // A curly bracket; a positive curve points it down for a left-to-right brace.
     const d = bracePath(start, tip, Math.max(16, sw * 5), element.curve >= 0 ? -1 : 1);
@@ -710,12 +994,12 @@ const LineElement: React.FC<{ element: MotionElement; state: ElementState; eleme
   }
 
   if (element.arrowStyle === 'route') {
-    // Dashes that draw in, a ring at the destination and a token that keeps travelling along.
-    const length = Math.hypot(tip.x - start.x, tip.y - start.y);
-    const travel = Math.max(1.6, length / 380);
-    const after = state.since - element.enterDuration;
-    const u = draw < 1 ? draw : (after / travel) % 1;
-    const token = quadAt(start, control, tip, u);
+    // Dashes draw in as the token follows them once, then the token holds at the destination.
+    const length = quadLength(start, control, tip);
+    const speed = Math.max(0.1, element.loopAmount || 1);
+    const travel = Math.max(0.2, element.enterDuration, length / (380 * speed));
+    const u = clamp01(state.since / travel);
+    const token = quadAtDistance(start, control, tip, u);
     const shaft = `M${start.x.toFixed(1)},${start.y.toFixed(1)} Q${control.x.toFixed(1)},${control.y.toFixed(1)} ${tip.x.toFixed(1)},${tip.y.toFixed(1)}`;
     const tokenColor = palette.pen;
     return svg(
@@ -765,6 +1049,12 @@ const SceneLayer: React.FC<{ project: MotionProject; t: number; clipSeconds: num
             return <TextElement key={element.id} element={element} state={state} palette={palette} />;
           case 'stat':
             return <StatElement key={element.id} element={element} state={state} assets={project.assets} palette={palette} />;
+          case 'meter':
+            return <MeterElement key={element.id} element={element} state={state} assets={project.assets} palette={palette} />;
+          case 'flag':
+            return <FlagElement key={element.id} element={element} state={state} palette={palette} />;
+          case 'pulse':
+            return <PulseElement key={element.id} element={element} state={state} elements={elements} palette={palette} />;
           case 'shape':
             return <ShapeElement key={element.id} element={element} state={state} palette={palette} />;
           case 'arrow':

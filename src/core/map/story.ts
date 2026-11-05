@@ -2,10 +2,19 @@ import { geoCentroid, geoDistance, geoPath } from 'd3';
 import { findBuiltInIcon } from '../motion/icons';
 import type { GeoProjection } from 'd3';
 import type {
+  MapBadge,
+  MapBadgeEntrance,
+  MapBadgeExit,
+  MapBadgeKind,
+  MapBadgeRequest,
+  MapBadgeSide,
+  MapConnector,
+  MapPlateEntrance,
   CanvasSettings,
   MapCameraKeyframe,
   MapContent,
   MapHeadline,
+  MapCallout,
   MapHighlight,
   MapMarker,
   MapPlace,
@@ -14,12 +23,16 @@ import type {
   MapStoryStep,
   MapStyle,
 } from '../types';
-import { countryById, findCountry, mapCountries, normalizeName, searchPlaces } from './data';
+import { countryAt, countryById, findCountry, mapCountries, normalizeName, searchPlaces } from './data';
 import type { LonLat } from './data';
-import { MAP_ZOOM_MAX, defaultLabelStyle, defaultMapStory, newHighlight, newMarker, newRoute } from './defaults';
+import { MAP_ZOOM_MAX, defaultLabelStyle, defaultMapStory, newCallout, newHighlight, newMarker, newRoute } from './defaults';
+import { findFlag } from '../infographic/flags';
+import { parseCounterTarget } from '../text/counter';
+import { formatMeterValue } from '../infographic/meters';
 import { createMapProjection, globeRadius, homeView } from './geometry';
 import type { Point } from './geometry';
-import { mapAccentsFor, shade } from './palettes';
+import { mapAccentsFor, mapPaletteById, shade } from './palettes';
+import { BADGE_ICON_COLOR, BADGE_ICON_FILL, BADGE_SIZES, PLATE_COLOR, assetKindFromWord, flagIso, newBadge, newConnector, normalizeSlug, sideColor } from './badges';
 
 /**
  * The story: a list of beats timed to the narration ("at 0:12, go to France
@@ -196,6 +209,116 @@ function formatStoryTime(at: number): string {
   return `${minutes}:${seconds < 10 ? '0' : ''}${Number.isInteger(seconds) ? seconds : seconds.toFixed(1)}`;
 }
 
+/** A place name, or "lat, lon" coordinates such as "39.8, 125.75" or "39.8N 125.75E". */
+function resolvePlaceOrPoint(text: string): MapPlace | null {
+  const raw = text.trim();
+  const point = /^(-?\d+(?:\.\d+)?)\s*°?\s*([NS])?\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*°?\s*([EW])?$/i.exec(raw);
+  if (point) {
+    let lat = Number(point[1]);
+    let lon = Number(point[3]);
+    if (point[2]?.toUpperCase() === 'S') lat = -Math.abs(lat);
+    if (point[4]?.toUpperCase() === 'W') lon = -Math.abs(lon);
+    if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { label: raw, lon, lat };
+  }
+  return resolvePlace(raw);
+}
+
+const BADGE_ENTRANCES: MapBadgeEntrance[] = ['pop', 'draw', 'drop', 'flip'];
+
+/** Size words a badge can take in a beat, against the usual size for its kind. */
+const BADGE_SIZE_WORDS: Record<string, number> = { tiny: 0.55, small: 0.75, medium: 1, large: 1.3, big: 1.3, huge: 1.6 };
+const SIZE_WORD_FOR: [number, string][] = Object.entries(BADGE_SIZE_WORDS)
+  .filter(([word]) => word !== 'big')
+  .map(([word, value]) => [value, word]);
+
+/** Several badges in one beat each get smaller, so together they still leave the map readable. */
+export function crowdScale(count: number): number {
+  if (count <= 2) return 1;
+  if (count === 3) return 0.88;
+  if (count === 4) return 0.8;
+  return 0.72;
+}
+const PLATE_ENTRANCES: MapPlateEntrance[] = ['slide', 'wipe', 'type'];
+const BADGE_EXITS: MapBadgeExit[] = ['shrink', 'fade', 'flip'];
+
+const BADGE_TAG = /^\[\s*([a-z]+)\s*:\s*([^\]]+?)\s*\]\s*(.*)$/i;
+const BADGE_WORDS = /^(?:badge\s+)?(portrait|person|org|organisation|organization)\s+([^\s"“]+)\s*(.*)$/i;
+const BADGE_PLAIN = /^badge\s+(flag|icon)\s+([^\s"“]+)\s*(.*)$/i;
+
+/** The rest of a badge option: `"KIM IL SUNG" at Pyongyang side b flip`. */
+function parseBadgeRest(kind: MapBadgeKind, slug: string, rest: string, where: string, problems: string[]): MapBadgeRequest {
+  let text = rest.trim();
+  const request: MapBadgeRequest = { kind, slug: normalizeSlug(slug), label: '', at: null, place: null, side: null, entrance: null, country: null };
+  const quoted = /^["“']([^"“”']*)["”']\s*(.*)$/u.exec(text);
+  if (quoted) {
+    request.label = quoted[1].trim();
+    text = quoted[2].trim();
+  }
+  // Settings at the end, in any order: an entrance word, "side b", "flag north-korea".
+  for (let guard = 0; guard < 6; guard += 1) {
+    const entrance = /(?:^|\s)(pop|draw|drop|flip)$/i.exec(text);
+    const sizeWord = /(?:^|\s)(tiny|small|medium|large|big|huge)$/i.exec(text);
+    const sizeNumber = /(?:^|\s)size\s+(\d+(?:\.\d+)?)\s*%?$/i.exec(text);
+    const side = /(?:^|\s)side\s+(a|b|c|neutral)$/i.exec(text);
+    const flag = /(?:^|\s)(?:flag|country)\s+(?:["“']([^"“”']+)["”']|(\S+))$/iu.exec(text);
+    if (entrance) {
+      request.entrance = entrance[1].toLowerCase() as MapBadgeEntrance;
+      text = text.slice(0, entrance.index).trim();
+    } else if (sizeWord) {
+      request.scale = BADGE_SIZE_WORDS[sizeWord[1].toLowerCase()];
+      text = text.slice(0, sizeWord.index).trim();
+    } else if (sizeNumber) {
+      const value = Number(sizeNumber[1]) / 100;
+      if (value < 0.2 || value > 3) problems.push(`${where}: a badge size runs from 20% to 300%.`);
+      else request.scale = value;
+      text = text.slice(0, sizeNumber.index).trim();
+    } else if (side) {
+      request.side = side[1].toLowerCase() as MapBadgeSide;
+      text = text.slice(0, side.index).trim();
+    } else if (flag && kind !== 'flag' && kind !== 'icon') {
+      const name = (flag[1] ?? flag[2]).trim();
+      request.country = flagIso(name) ?? normalizeSlug(name);
+      text = text.slice(0, flag.index).trim();
+    } else break;
+  }
+  const at = /^at\s+(.+)$/i.exec(text);
+  if (at) {
+    request.at = at[1].trim();
+    request.place = resolvePlaceOrPoint(request.at);
+    if (!request.place) problems.push(`${where}: could not find "${request.at}" for the ${kind} badge.`);
+    text = '';
+  }
+  if (text) problems.push(`${where}: did not understand "${text}" after the ${kind} badge.`);
+  return request;
+}
+
+/** A badge option in any of its spellings, or null if the option is something else. */
+function parseBadgeOption(option: string, where: string, problems: string[]): MapBadgeRequest | null | 'footage' {
+  const tag = BADGE_TAG.exec(option);
+  if (tag) {
+    const kind = assetKindFromWord(tag[1]);
+    if (kind === 'footage') return 'footage';
+    if (!kind || kind === 'logo') {
+      problems.push(`${where}: "[${tag[1]}:…]" is not a badge kind; use PORTRAIT, ORG, FLAG or ICON.`);
+      return null;
+    }
+    return parseBadgeRest(kind, tag[2], tag[3], where, problems);
+  }
+  const words = BADGE_WORDS.exec(option) ?? BADGE_PLAIN.exec(option);
+  if (words) {
+    const kind = assetKindFromWord(words[1]);
+    if (kind && kind !== 'footage' && kind !== 'logo') return parseBadgeRest(kind, words[2], words[3], where, problems);
+  }
+  return null;
+}
+
+const LINK_OPTION = /^(link|linked|connect|line|dashed|reported)\s+(.+?)\s*(?:->|→|=>)\s*(.+?)(?:\s+(dashed|solid))?$/i;
+
+const quotedOrRaw = (text: string) => {
+  const quoted = /^["“']([^"“”']*)["”']\s*(.*)$/u.exec(text.trim());
+  return quoted ? { value: quoted[1].trim(), rest: quoted[2].trim() } : { value: '', rest: text.trim() };
+};
+
 /**
  * Reads one beat per line: a time, what to show, and optional settings after a
  * bar. Examples:
@@ -289,27 +412,109 @@ export function parseStoryScript(text: string): StoryParseResult {
     }
 
     let explicitCamera = false;
+    let calloutRequest: Partial<MapCallout> | null = null;
+    let calloutMax: number | null = null;
+    const quotedIn = (text: string) => [...text.matchAll(/["“']([^"“”']*)["”']/g)].map((match) => match[1].trim()).filter(Boolean);
     for (const option of optionParts.map((part) => part.trim()).filter(Boolean)) {
       const key = normalizeName(option);
-      const zoom = /^zoom\s*([\d.]+)$/.exec(key);
+      // Read from the option as typed: the normalised key drops the dot in "zoom 4.5".
+      const zoom = /^zoom\s*(\d+(?:\.\d+)?)$/i.exec(option.trim());
       const color = /^colou?r\s*(\d+)$/.exec(key);
       const label = /^label\s*[:=]?\s*(.*)$/i.exec(option);
       const iconMatch = /^icon\s+(.+)$/i.exec(option.trim());
-      if (iconMatch) {
+      const flagMatch = /^flag\s+(.+)$/i.exec(option.trim());
+      const calloutMatch = /^(?:callout|stat|figure)\s+(.*)$/i.exec(option.trim());
+      const meterMatch = /^(meter|gauge|progress|bar)\s+(.*)$/i.exec(option.trim());
+      const maxMatch = /^max\s+([\d.]+)$/i.exec(option.trim());
+      const badge = parseBadgeOption(option.trim(), where, problems);
+      const linkMatch = LINK_OPTION.exec(option.trim());
+      const siteMatch = /^site\s+(.+)$/i.exec(option.trim());
+      const plateMatch = /^plate\s+(.+)$/i.exec(option.trim());
+      const pulseAtMatch = /^(pulse|ring|burst)\s+at\s+(.+)$/i.exec(option.trim());
+      if (badge === 'footage') {
+        problems.push(`${where}: footage plays in the Vintage Film section; name the upload footage__<name>.mp4 there.`);
+      } else if (badge) {
+        step.badges = [...(step.badges ?? []), badge];
+      } else if (linkMatch) {
+        const dashed = /^(dashed|reported)$/i.test(linkMatch[1]) || linkMatch[4]?.toLowerCase() === 'dashed';
+        step.links = [...(step.links ?? []), { from: normalizeSlug(linkMatch[2]), to: normalizeSlug(linkMatch[3]), dash: dashed ? 'dashed' : 'solid' }];
+      } else if (siteMatch) {
+        const { value, rest } = quotedOrRaw(siteMatch[1]);
+        const at = /^at\s+(.+)$/i.exec(rest);
+        const label = value || rest.replace(/\s+at\s+.*$/i, '').trim();
+        const where2 = at ? at[1].trim() : value ? null : label;
+        const place = where2 ? resolvePlaceOrPoint(where2) : null;
+        if (where2 && !place) problems.push(`${where}: could not find "${where2}" for the site.`);
+        step.site = { label, at: at ? at[1].trim() : null, place };
+      } else if (pulseAtMatch) {
+        step.pulse = pulseAtMatch[1].toLowerCase() === 'burst' ? 'burst' : 'ring';
+        step.pulseAt = pulseAtMatch[2].trim();
+        step.pulsePlace = resolvePlaceOrPoint(step.pulseAt);
+        if (!step.pulsePlace) problems.push(`${where}: could not find "${step.pulseAt}" for the ${pulseAtMatch[1].toLowerCase()}.`);
+      } else if (plateMatch) {
+        const { value, rest } = quotedOrRaw(plateMatch[1]);
+        step.plate = value || rest;
+      } else if (key === 'pulse' || key === 'ring') step.pulse = 'ring';
+      else if (key === 'burst') step.pulse = 'burst';
+      else if (iconMatch) {
         const icon = findBuiltInIcon(iconMatch[1].trim());
         if (icon) step.icon = icon.id;
         else problems.push(`${where}: there is no built-in icon called "${iconMatch[1].trim()}".`);
-      } else if (zoom) step.zoom = Number(zoom[1]);
+      } else if (flagMatch) {
+        const raw = flagMatch[1];
+        const parts = quotedIn(raw);
+        const query = parts.length > 0 && raw.trim().startsWith(parts[0]) ? parts[0] : raw.replace(/["“'].*$/u, '').trim() || parts[0];
+        const flag = findFlag(query || raw);
+        if (!flag) problems.push(`${where}: "${query || raw}" is not in the built-in flag set.`);
+        else calloutRequest = { style: 'flag', flag: flag.iso2, text: parts.length > 1 ? parts.slice(1).join(' ') : flag.name };
+      } else if (calloutMatch) {
+        const [text = '', subtext = '', note = ''] = quotedIn(calloutMatch[1]);
+        if (!text) problems.push(`${where}: a callout needs a figure or word, e.g. callout "4.2M" "GDP".`);
+        else calloutRequest = { style: 'stat', text, subtext, note };
+      } else if (meterMatch) {
+        const valueText = /^\s*["“']?([^"“”'\s]+)["”']?\s*(.*)$/u.exec(meterMatch[2]);
+        const parsedValue = parseCounterTarget(valueText?.[1] ?? '');
+        if (!parsedValue) problems.push(`${where}: give the meter a number, e.g. meter 72% \"Renewables\".`);
+        else {
+          const [label = '', note = ''] = quotedIn(valueText?.[2] ?? '');
+          calloutRequest = {
+            style: 'meter',
+            meterStyle: meterMatch[1].toLowerCase() === 'gauge' ? 'ring' : 'bar',
+            value: parsedValue.value,
+            prefix: parsedValue.prefix.trim(),
+            suffix: parsedValue.suffix.trim(),
+            decimals: parsedValue.decimals,
+            text: label || 'Share',
+            note,
+          };
+        }
+      } else if (maxMatch) calloutMax = Number(maxMatch[1]);
+      else if (zoom) step.zoom = Number(zoom[1]);
       else if (color) step.colorIndex = Math.max(0, Number(color[1]) - 1);
       else if (label) step.label = label[1].trim();
       else if (key === 'spread' || key === 'invade' || key === 'invasion') step.reveal = 'spread';
       else if (key === 'fade') step.reveal = 'fade';
+      else if (['clear', 'clear previous', 'clear all', 'new subject'].includes(key)) step.clearPrevious = true;
+      else if (['keep previous', 'keep all', 'keep badges', 'add'].includes(key)) step.keepPrevious = true;
       else if (['keep camera', 'stay', 'no camera', 'hold'].includes(key)) step.camera = false;
       else if (['follow', 'go', 'move camera', 'camera'].includes(key)) explicitCamera = true;
       else if (['no highlight', 'no fill', 'camera only', 'look'].includes(key)) step.highlight = false;
       else if (['no labels', 'no label', 'unlabelled', 'unlabeled'].includes(key)) step.showLabels = false;
       else if (['names', 'labels', 'show names', 'name'].includes(key)) step.showLabels = true;
       else problems.push(`${where}: did not understand "${option}".`);
+    }
+    if (calloutRequest) {
+      const anchor = storyStepAnchor(step);
+      if (!anchor) problems.push(`${where}: a callout needs a country, city or route to point at.`);
+      else {
+        const percent = String(calloutRequest.suffix ?? '').includes('%');
+        const value = calloutRequest.value ?? 0;
+        step.callout = newCallout(anchor, {
+          ...calloutRequest,
+          icon: calloutRequest.icon ?? step.icon,
+          max: calloutMax ?? (percent ? 100 : Math.max(100, Math.abs(value))),
+        });
+      }
     }
     // A route over the whole world draws in place rather than zooming in on it.
     if (step.kind === 'route' && step.camera && !explicitCamera && lastCameraKind === 'world') step.camera = false;
@@ -337,6 +542,38 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
       if (step.icon) options.push(`icon ${step.icon.replace(/^icon:/, '')}`);
       if (step.label) options.push(`label: ${step.label}`);
       if (step.colorIndex !== null) options.push(`colour ${step.colorIndex + 1}`);
+      const callout = step.callout;
+      if (callout) {
+        if (callout.style === 'flag' && callout.flag) options.push(`flag ${callout.flag}${callout.text ? ` "${callout.text.replace(/"/g, '')}"` : ''}`);
+        else if (callout.style === 'stat') {
+          const parts = [callout.text, callout.subtext, callout.note];
+          while (parts.length > 0 && !parts[parts.length - 1]) parts.pop();
+          if (parts.length > 0) options.push(`callout ${parts.map((part) => `"${part.replace(/"/g, '')}"`).join(' ')}`);
+        } else {
+          const figure = formatMeterValue(callout.value, { prefix: callout.prefix, suffix: callout.suffix, decimals: callout.decimals });
+          const label = callout.text ? ` "${callout.text.replace(/"/g, '')}"` : '';
+          options.push(`${callout.meterStyle === 'ring' ? 'gauge' : 'meter'} ${figure}${label}`);
+        }
+      }
+      for (const badge of step.badges ?? []) {
+        const parts = [`[${badge.kind.toUpperCase()}:${badge.slug}]`];
+        if (badge.label) parts.push(`"${badge.label.replace(/"/g, '')}"`);
+        if (badge.at) parts.push(`at ${badge.at}`);
+        if (badge.country) parts.push(`flag ${badge.country.length === 2 ? badge.country.toLowerCase() : badge.country}`);
+        if (badge.side) parts.push(`side ${badge.side}`);
+        if (badge.scale && badge.scale !== 1) {
+          const word = SIZE_WORD_FOR.find(([value]) => Math.abs(value - badge.scale!) < 1e-6)?.[1];
+          parts.push(word ?? `size ${Math.round(badge.scale * 100)}%`);
+        }
+        if (badge.entrance) parts.push(badge.entrance);
+        options.push(parts.join(' '));
+      }
+      for (const link of step.links ?? []) options.push(`${link.dash === 'dashed' ? 'dashed' : 'link'} ${link.from} -> ${link.to}`);
+      if (step.site) options.push(`site "${step.site.label.replace(/"/g, '')}"${step.site.at ? ` at ${step.site.at}` : ''}`);
+      if (step.pulse) options.push(`${step.pulse === 'burst' ? 'burst' : 'pulse'}${step.pulseAt ? ` at ${step.pulseAt}` : ''}`);
+      if (step.plate) options.push(`plate "${step.plate.replace(/"/g, '')}"`);
+      if (step.clearPrevious) options.push('clear');
+      if (step.keepPrevious) options.push('keep previous');
       return `${time} ${storyStepTarget(step)}${options.length ? ` | ${options.join(' | ')}` : ''}`;
     })
     .map((line, index) => ({ at: steps[index].at, line }));
@@ -587,7 +824,7 @@ export function storyStepAnchor(step: MapStoryStep): MapPlace | null {
 /* ------------------------------------------------------------------ */
 
 export interface StoryBuild {
-  content: Pick<MapContent, 'camera' | 'highlights' | 'markers' | 'routes'>;
+  content: Pick<MapContent, 'camera' | 'highlights' | 'markers' | 'routes' | 'callouts' | 'badges' | 'connectors'>;
   /** The frame the last step finishes revealing. */
   lastFrame: number;
   /** A clip length that ends the configured hold after the last step. */
@@ -598,12 +835,15 @@ export interface StoryBuild {
 const isStoryItem = (item: { id: string }) => item.id.startsWith(STORY_PREFIX);
 
 /** Removes everything a previous build made, keeping hand-made items. */
-export function withoutStoryItems(content: MapContent): Pick<MapContent, 'camera' | 'highlights' | 'markers' | 'routes'> {
+export function withoutStoryItems(content: MapContent): Pick<MapContent, 'camera' | 'highlights' | 'markers' | 'routes' | 'callouts' | 'badges' | 'connectors'> {
   return {
     camera: { ...content.camera, keyframes: content.camera.keyframes.filter((keyframe) => !isStoryItem(keyframe)) },
     highlights: content.highlights.filter((item) => !isStoryItem(item)),
     markers: content.markers.filter((item) => !isStoryItem(item)),
     routes: content.routes.filter((item) => !isStoryItem(item)),
+    callouts: (content.callouts ?? []).filter((item) => !isStoryItem(item)),
+    badges: (content.badges ?? []).filter((item) => !isStoryItem(item)),
+    connectors: (content.connectors ?? []).filter((item) => !isStoryItem(item)),
   };
 }
 
@@ -617,15 +857,27 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
   const fps = canvas.fps;
   const steps = [...story.steps].sort((a, b) => a.at - b.at);
   const accents = mapAccentsFor(content.style.paletteId, content.style.colors);
+  const labelTag = mapPaletteById(content.style.paletteId)?.labelTag;
   const cycle = accents.cycle.length > 0 ? accents.cycle : [accents.highlight];
   // By default a build starts from a clean map: whatever was on it before is cleared.
   const base =
-    story.replaceAll !== false ? { ...withoutStoryItems(content), highlights: [], markers: [], routes: [] } : withoutStoryItems(content);
+    story.replaceAll !== false
+      ? { ...withoutStoryItems(content), highlights: [], markers: [], routes: [], callouts: [], badges: [], connectors: [] }
+      : withoutStoryItems(content);
   const warnings: string[] = [];
   const keyframes: MapCameraKeyframe[] = [];
   const highlights: MapHighlight[] = [];
   const markers: MapMarker[] = [];
   const routes: MapRoute[] = [];
+  const callouts: MapCallout[] = [];
+  const badges: MapBadge[] = [];
+  const connectors: MapConnector[] = [];
+  // Each beat with badges moves differently from the one before (pop, draw, drop, flip…).
+  let badgeTurn = 0;
+  // The entrance the last beat with badges used, so the next one never repeats it (even when a beat names its own).
+  let lastEntrance: MapBadgeEntrance | null = null;
+  const stagger = Math.max(1, Math.round(0.15 * fps));
+  const badgeIn = Math.max(6, Math.round(0.5 * fps));
   const travelFull = Math.max(1, Math.round(story.travelSeconds * fps));
   const reveal = Math.max(1, Math.round(story.revealSeconds * fps));
   const fadeOut = Math.max(1, Math.round(Math.min(story.revealSeconds, 0.6) * fps));
@@ -695,13 +947,78 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
         }
         continue;
       }
-      // Close-up detail (a cluster of cities) would only crowd a much wider view.
-      const crowded = seenZoom[index] / Math.max(0.2, view.zoom) > 3;
+      // Close-up detail (a cluster of cities) would only crowd a much wider view; a country's fill
+      // shrinks with the map, so it stays on while the wider view still shows it.
+      const crowded = steps[index].kind !== 'countries' && seenZoom[index] / Math.max(0.2, view.zoom) > 3;
       if (crowded || points.length === 0 || !points.every((point) => shows(view, point))) {
         return Math.round(steps[j].at * fps) + Math.round(travelFull * 0.2);
       }
     }
     return null;
+  };
+
+  // The view in effect after each step: its own camera move, or whatever the camera last framed.
+  const inEffect: (StoryView | null)[] = [];
+  {
+    let current: StoryView | null = previousView;
+    views.forEach((view) => {
+      if (view) current = view;
+      inEffect.push(current);
+    });
+  }
+  const bringsOwn = (step: MapStoryStep) => (step.badges ?? []).length > 0 || Boolean(step.site);
+  /** The countries a beat is about: its own, or the one its city stands in. Null for the world or a route. */
+  const subjectOf = (step: MapStoryStep): string[] | null => {
+    if (step.kind === 'countries' && step.countryIds.length > 0) return step.countryIds;
+    if (step.kind === 'place' && step.place) {
+      const country = countryAt(step.place.lon, step.place.lat);
+      return country ? [country.id] : null;
+    }
+    return null;
+  };
+  const subjects = steps.map(subjectOf);
+  const sameSubject = (a: number, b: number): boolean | null => {
+    const first = subjects[a];
+    const second = subjects[b];
+    if (!first || !second) return null;
+    return first.some((id) => second.includes(id));
+  };
+  /**
+   * When a beat's badges, links, site and plate leave. They stay while the
+   * story is on the same subject (the same country), and are replaced when a
+   * later beat on that subject brings its own. When the story moves to
+   * another subject they stay in frame, so North Korea's last elements are
+   * still there over a move to China, ready for a return; they clear once two
+   * more beats with their own badges have come and gone elsewhere (the story
+   * has moved on), when the camera moves somewhere they are not, or pulls
+   * back so far they would be specks. "clear" on a beat clears them there;
+   * "keep previous" lets them stay alongside.
+   */
+  const subjectExit = (index: number, points: MapPlace[], fallback: number | null): number | null => {
+    if (story.previous === 'keep') return fallback;
+    const nextStep = steps[index + 1];
+    if (story.previous === 'fade') return nextStep ? Math.round(nextStep.at * fps) : fallback;
+    const seenView = inEffect[index];
+    let elsewhere = 0;
+    for (let j = index + 1; j < steps.length; j += 1) {
+      const later = steps[j];
+      const startJ = Math.round(later.at * fps);
+      if (later.clearPrevious) return startJ;
+      const view = views[j];
+      if (view) {
+        const leaves = points.length > 0 && !points.every((point) => shows(view, point));
+        const specks = seenZoom[index] / Math.max(0.2, view.zoom) > 5;
+        if (leaves || specks) return startJ + Math.round(travelFull * 0.2);
+      }
+      if (!bringsOwn(later) || later.keepPrevious) continue;
+      // Without countries to compare (a city at sea, a route), the same shot counts as the same subject.
+      const there = storyStepAnchor(later) ?? later.badges?.find((badge) => badge.place)?.place ?? later.site?.place ?? null;
+      const same = sameSubject(index, j) ?? (!view || !there || !seenView || shows(seenView, there));
+      if (same) return startJ;
+      elsewhere += 1;
+      if (elsewhere >= 2) return startJ;
+    }
+    return fallback;
   };
 
   steps.forEach((step, index) => {
@@ -737,7 +1054,16 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           : null;
     const exitFrame = exitRaw === null ? null : Math.max(landing + reveal + 1, exitRaw);
 
-    if (step.kind === 'countries' && step.highlight && step.countryIds.length > 0) {
+    // The same countries already lit (a run of beats on one subject): keep that fill on rather than
+    // laying a second one over it, which would darken the country a little more with every beat.
+    const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
+    const alreadyLit =
+      step.kind === 'countries' && step.highlight && !step.label
+        ? highlights.find((item) => sameIds(item.countryIds, step.countryIds) && (item.exitFrame === null || item.exitFrame >= start))
+        : undefined;
+    if (alreadyLit) {
+      alreadyLit.exitFrame = exitFrame === null || alreadyLit.exitFrame === null ? null : Math.max(alreadyLit.exitFrame, exitFrame);
+    } else if (step.kind === 'countries' && step.highlight && step.countryIds.length > 0) {
       const single = step.countryIds.length === 1;
       highlights.push(
         newHighlight(step.countryIds, {
@@ -757,13 +1083,22 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           // Only the text the beat asks for: its label, or the country names with "names".
           labelMode: step.label ? 'custom' : step.showLabels && step.countryIds.length <= 6 ? 'country-names' : 'none',
           labelText: step.label,
-          label: defaultLabelStyle({ position: 'center', size: step.countryIds.length > 3 ? 24 : 30, weight: 700 }),
+          label: defaultLabelStyle({
+            position: 'center',
+            size: step.countryIds.length > 3 ? 24 : 30,
+            weight: 700,
+            backgroundColor: labelTag?.backgroundColor ?? null,
+            color: labelTag?.color ?? null,
+            halo: !labelTag,
+          }),
         }),
       );
       colorTurn += 1;
     }
 
-    if (step.kind === 'place' && step.place && step.highlight) {
+    // A beat with badges, a site, a plate or a pulse shows those instead of the plain marker on its place.
+    const placeTaken = (step.badges ?? []).length > 0 || Boolean(step.site && !step.site.at) || Boolean(step.plate) || Boolean(step.pulse && !step.pulseAt);
+    if (step.kind === 'place' && step.place && step.highlight && !placeTaken) {
       markers.push(
         newMarker(
           { ...step.place, label: step.label || step.place.label },
@@ -776,6 +1111,219 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             icon: step.icon ?? null,
             timing: { startFrame: landing, durationInFrames: Math.max(6, Math.round(reveal * 0.7)), easing: 'ease-out-cubic' },
             exitFrame,
+            exitDuration: fadeOut,
+          },
+        ),
+      );
+    }
+
+    if (step.callout) {
+      const anchor = storyStepAnchor(step) ?? step.callout.place;
+      callouts.push({
+        ...step.callout,
+        id: `${STORY_PREFIX}cl-${index}`,
+        place: anchor,
+        color,
+        timing: { startFrame: landing, durationInFrames: reveal, easing: 'ease-out-cubic' },
+        exitFrame,
+        exitDuration: fadeOut,
+        enabled: true,
+      });
+    }
+
+    let stepEnd = 0;
+    const anchor = storyStepAnchor(step);
+    const requests = step.badges ?? [];
+    // Badges, links, a site and a plate stay while the story is on this subject (see subjectExit); a
+    // pulse marks a moment, so it ends as the next beat starts. A badge the next beat asks for again
+    // at the same spot simply stays.
+    const overlayPoints = [
+      ...requests.map((request) => request.place ?? anchor),
+      step.site ? (step.site.place ?? anchor) : null,
+      step.plate ? anchor : null,
+    ].filter((place): place is MapPlace => Boolean(place));
+    const subjectEnd = subjectExit(index, overlayPoints, null);
+    const overlayExit = subjectEnd === null ? null : Math.max(landing + reveal + 1, subjectEnd);
+    const pulseExit = next ? Math.max(landing + reveal + 1, nextStart) : exitFrame;
+    const samePlace = (a: MapPlace | null, b: MapPlace | null) => Boolean(a && b && Math.abs(a.lon - b.lon) < 1e-6 && Math.abs(a.lat - b.lat) < 1e-6);
+    const carried = (request: MapBadgeRequest, place: MapPlace) =>
+      badges.find(
+        (badge) =>
+          badge.kind === request.kind &&
+          badge.slug === request.slug &&
+          badge.label === request.label &&
+          samePlace(badge.place, place) &&
+          (badge.exitFrame === null || badge.exitFrame >= start - 1),
+      );
+    if (requests.length > 0) {
+      const turn = badgeTurn;
+      badgeTurn += 1;
+      let rotated = BADGE_ENTRANCES[turn % BADGE_ENTRANCES.length];
+      if (rotated === lastEntrance) rotated = BADGE_ENTRANCES[(turn + 1) % BADGE_ENTRANCES.length];
+      lastEntrance = requests.find((request) => request.entrance)?.entrance ?? rotated;
+      const onAnchor = requests.filter((request) => !request.place);
+      requests.forEach((request, b) => {
+        const place = request.place ?? anchor;
+        if (!place) {
+          warnings.push(`Step ${index + 1}: the ${request.kind} badge "${request.slug}" has no place; add "at <place>".`);
+          return;
+        }
+        const side: MapBadgeSide = request.side ?? (request.kind === 'portrait' || request.kind === 'org' ? 'a' : 'neutral');
+        const sideTone = side === 'neutral' ? null : request.side === null && step.colorIndex !== null ? color : sideColor(side, accents);
+        // The usual size for the kind, times the story's badge size, a crowd shrink and the beat's own word.
+        const crowd = story.badgeCrowdShrink === false ? 1 : crowdScale(requests.length);
+        const size = Math.round(BADGE_SIZES[request.kind] * (story.badgeScale ?? 1) * crowd * (request.scale ?? 1));
+        // Badges sharing the beat's place stand side by side; a site or plate there pushes them aside.
+        const row = onAnchor.indexOf(request);
+        const shared = row >= 0 ? onAnchor.length : 1;
+        const nudge = row >= 0 && (step.site || step.plate || step.pulse) && !step.site?.at ? size * 0.42 : 0;
+        const offsetX = row >= 0 ? (row - (shared - 1) / 2) * size * 1.18 + (shared === 1 ? nudge : 0) : 0;
+        const offsetY = row >= 0 && nudge > 0 ? -size * 0.18 : 0;
+        const kept = carried(request, place);
+        if (kept && kept.size === size) {
+          kept.exitFrame = overlayExit;
+          return;
+        }
+        const startFrame = landing + b * stagger;
+        let builtIn: string | null = null;
+        if (request.kind === 'flag') builtIn = flagIso(request.slug);
+        if (request.kind === 'icon') builtIn = findBuiltInIcon(request.slug.replace(/-/g, ' '))?.id ?? findBuiltInIcon(request.slug)?.id ?? null;
+        // The flag that stands in until the picture arrives: as typed, else the country the badge stands
+        // in, else (for the beat's own side) the beat's one country, for a badge out at sea next to it.
+        let country: string | null = request.country ?? null;
+        if (!country && (request.kind === 'portrait' || request.kind === 'org')) {
+          // Only the beat's own side borrows the beat's country; the other side (b, c) at sea gets no flag guessed for it.
+          const ownSide = side === 'a';
+          const under = countryAt(place.lon, place.lat) ?? (ownSide && step.kind === 'countries' && step.countryIds.length === 1 ? countryById(step.countryIds[0]) ?? null : null);
+          country = under ? (under.iso2 && under.iso2 !== '-99' ? under.iso2 : normalizeSlug(under.name)) : null;
+        }
+        badges.push(
+          newBadge(request.kind, request.slug, place, {
+            id: `${STORY_PREFIX}bg-${index}-${b}`,
+            size,
+            baseZoom: seenZoom[index] ?? null,
+            country,
+            label: request.label,
+            builtIn,
+            offsetX,
+            offsetY,
+            side,
+            // A portrait's rim is a deeper shade of its side, so it keeps an edge over a country in the same colour.
+            rimColor: request.kind === 'org' ? '#FFFFFF' : request.kind === 'icon' ? shade(BADGE_ICON_FILL, 0.25) : sideTone ? shade(sideTone, -0.3) : '#D9B44A',
+            fillColor: request.kind === 'icon' ? BADGE_ICON_FILL : (sideTone ?? '#D9B44A'),
+            iconColor: BADGE_ICON_COLOR,
+            entrance: request.entrance ?? rotated,
+            plateEntrance: PLATE_ENTRANCES[turn % PLATE_ENTRANCES.length],
+            exit: BADGE_EXITS[turn % BADGE_EXITS.length],
+            timing: { startFrame, durationInFrames: badgeIn, easing: 'ease-out-cubic' },
+            exitFrame: overlayExit,
+            exitDuration: fadeOut,
+          }),
+        );
+        stepEnd = Math.max(stepEnd, startFrame + badgeIn);
+      });
+    }
+
+    (step.links ?? []).forEach((link, l) => {
+      const find = (slug: string) => [...badges].reverse().find((badge) => normalizeSlug(badge.slug) === normalizeSlug(slug));
+      const from = find(link.from);
+      const to = find(link.to);
+      if (!from || !to) {
+        warnings.push(`Step ${index + 1}: the link ${link.from} -> ${link.to} needs both badges on the map first.`);
+        return;
+      }
+      const startFrame = Math.max(from.timing.startFrame + from.timing.durationInFrames, to.timing.startFrame + to.timing.durationInFrames) + 2 + l * stagger;
+      const duration = Math.max(8, Math.round(0.6 * fps));
+      connectors.push(
+        newConnector(from.id, to.id, {
+          id: `${STORY_PREFIX}cn-${index}-${l}`,
+          dash: link.dash,
+          color: from.side !== 'neutral' ? shade(from.fillColor, -0.3) : accents.route,
+          width: 3.5,
+          // Alternate the bow and the travelling dot from beat to beat.
+          bend: (index + l) % 2 === 0 ? 0.18 : -0.14,
+          dot: (badgeTurn + l) % 2 === 1,
+          timing: { startFrame, durationInFrames: duration, easing: 'ease-in-out-cubic' },
+          exitFrame: overlayExit === null ? null : Math.max(startFrame + duration + 1, overlayExit),
+          exitDuration: fadeOut,
+        }),
+      );
+      stepEnd = Math.max(stepEnd, startFrame + duration);
+    });
+
+    if (step.site) {
+      const place = step.site.place ?? anchor;
+      if (!place) warnings.push(`Step ${index + 1}: the site "${step.site.label}" has no place; add "at <place>".`);
+      else {
+        markers.push(
+          newMarker(
+            { ...place, label: step.site.label },
+            {
+              id: `${STORY_PREFIX}st-${index}`,
+              shape: 'star',
+              color: '#1A1A1A',
+              size: 18,
+              pulse: false,
+              showLabel: Boolean(step.site.label),
+              label: defaultLabelStyle({ size: 22, weight: 700, color: '#1A1A1A', uppercase: true, halo: false, position: 'right', offsetX: 2 }),
+              timing: { startFrame: landing, durationInFrames: Math.max(6, Math.round(reveal * 0.6)), easing: 'ease-out-cubic' },
+              exitFrame: overlayExit,
+              exitDuration: fadeOut,
+            },
+          ),
+        );
+      }
+    }
+
+    const pulsePlace = step.pulsePlace ?? anchor;
+    if (step.pulse && pulsePlace) {
+      markers.push(
+        newMarker(
+          { ...pulsePlace, label: '' },
+          {
+            id: `${STORY_PREFIX}pl-${index}`,
+            shape: 'none',
+            color: '#FFFFFF',
+            size: 84,
+            pulse: true,
+            pulseStyle: step.pulse === 'burst' ? 'burst' : 'dashed',
+            pulseSpeed: 1.6,
+            pulseScale: 2.4,
+            pulseColor: '#FFFFFF',
+            showLabel: false,
+            timing: { startFrame: landing, durationInFrames: 1, easing: 'linear' },
+            exitFrame: pulseExit,
+            exitDuration: fadeOut,
+          },
+        ),
+      );
+    }
+
+    if (step.plate && anchor) {
+      markers.push(
+        newMarker(
+          { ...anchor, label: step.plate },
+          {
+            id: `${STORY_PREFIX}pt-${index}`,
+            shape: 'none',
+            color: PLATE_COLOR,
+            size: 1,
+            pulse: false,
+            showLabel: true,
+            label: defaultLabelStyle({
+              size: 44,
+              weight: 800,
+              color: '#FFFFFF',
+              backgroundColor: PLATE_COLOR,
+              paddingX: 16,
+              paddingY: 6,
+              uppercase: true,
+              halo: false,
+              position: 'center',
+              offsetY: requests.some((request) => !request.place) ? BADGE_SIZES.flag * 0.75 : 0,
+            }),
+            timing: { startFrame: landing + Math.round(reveal * 0.3), durationInFrames: Math.max(6, Math.round(reveal * 0.6)), easing: 'ease-out-cubic' },
+            exitFrame: overlayExit,
             exitDuration: fadeOut,
           },
         ),
@@ -811,7 +1359,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       }
     }
 
-    lastFrame = Math.max(lastFrame, landing + reveal * (step.reveal === 'spread' ? 3 : 1), arrive);
+    lastFrame = Math.max(lastFrame, landing + reveal * (step.reveal === 'spread' ? 3 : 1), step.callout ? landing + reveal : 0, stepEnd, arrive);
     previousAnchor = storyStepAnchor(step) ?? previousAnchor;
   });
 
@@ -836,6 +1384,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       highlights: [...base.highlights, ...highlights],
       markers: [...base.markers, ...markers],
       routes: [...base.routes, ...routes],
+      callouts: [...(base.callouts ?? []), ...callouts],
+      badges: [...(base.badges ?? []), ...badges],
+      connectors: [...(base.connectors ?? []), ...connectors],
     },
     lastFrame,
     suggestedDuration,

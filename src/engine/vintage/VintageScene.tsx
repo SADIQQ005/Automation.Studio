@@ -28,6 +28,9 @@ import {
 } from '../../core/vintage/effects';
 import { validateVintage, vintageAsset, vintageVideoFrames } from '../../core/vintage/validate';
 import { mediaUrl } from '../../core/vintage/media';
+import { defaultVintageFocusBox, defaultVintageSourceLabel, defaultVintageTvFrame, defaultVintageWatermark } from '../../core/vintage/defaults';
+import { watermarkAsset } from '../../core/map/badges';
+import type { VintageFocusBox } from '../../core/types';
 
 const SERIF = '"Source Serif 4 Variable", "Source Serif 4", Georgia, "Times New Roman", serif';
 const SANS = '"Inter Variable", Inter, system-ui, sans-serif';
@@ -198,7 +201,10 @@ export const VintageScene: React.FC<{ project: VintageProject; mediaOrigin?: str
   const film = filmFrameAt(frame, canvas.fps, look.filmRate);
   const flicker = flickerAt(film.index, look.flicker);
   const weave = weaveAt(film.index, look.weave);
-  const area = pictureArea(content.aspect, canvas);
+  const tv = content.tv ?? defaultVintageTvFrame();
+  const isTv = content.aspect === 'tv';
+  const area = pictureArea(content.aspect, canvas, tv);
+  const transition = isTv ? tvTransitionAt(frame, canvas.durationInFrames, animation, tv) : null;
   const local = { x: 0, y: 0, width: area.width, height: area.height };
   const zoom = zoomAt(film.sourceFrame, canvas.durationInFrames, content.zoomStart, content.zoomEnd);
   const rect = mediaRect(
@@ -212,7 +218,7 @@ export const VintageScene: React.FC<{ project: VintageProject; mediaOrigin?: str
   );
   const scratches = scratchesAt(film.index, look.scratches, area.width, area.height);
   const dust = dustAt(film.index, look.dust, area.width, area.height);
-  const black = blackOverlayAt(frame, canvas.durationInFrames, animation);
+  const black = transition ? transition.black : blackOverlayAt(frame, canvas.durationInFrames, animation);
   const grainId = `vintage-grain-${project.id}`.replace(/[^a-zA-Z0-9_-]/g, '-');
   const dustBlurId = `${grainId}-dust`;
 
@@ -292,6 +298,12 @@ export const VintageScene: React.FC<{ project: VintageProject; mediaOrigin?: str
   const edgeMask = edgeMaskStyle(area.width, area.height, look.cornerRadius, look.edgeSoftness);
   const grainFrequency = (0.95 / clamp(look.grainSize, 0.5, 3)).toFixed(3);
 
+  const scale = canvas.height / 1080;
+  const curve = isTv ? clamp(tv.curvature, 0, 1) : 0;
+  const logo = (content.watermark ?? defaultVintageWatermark()).enabled ? watermarkAsset(project.assets, content.watermark ?? defaultVintageWatermark()) : null;
+  const sourceLabel = content.sourceLabel ?? defaultVintageSourceLabel();
+  const labelOpacity = sourceLabelOpacityAt(frame, sourceLabel);
+
   return (
     <AbsoluteFill style={{ backgroundColor: '#000' }}>
       <div
@@ -305,10 +317,17 @@ export const VintageScene: React.FC<{ project: VintageProject; mediaOrigin?: str
           borderRadius: look.cornerRadius,
           backgroundColor: '#000',
           isolation: 'isolate',
-          ...edgeMask,
+          ...(isTv ? {} : edgeMask),
+          ...(transition ? { transform: `scale(${transition.scale.toFixed(4)})`, filter: `brightness(${transition.brightness.toFixed(3)})` } : {}),
         }}
       >
-        <div style={{ position: 'absolute', inset: 0, transform: `translate(${weave.x.toFixed(2)}px, ${weave.y.toFixed(2)}px)` }}>
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            transform: `translate(${weave.x.toFixed(2)}px, ${(weave.y + (transition?.roll ?? 0) * area.height).toFixed(2)}px)${curve > 0 ? ` scale(${(1 + curve * 0.025).toFixed(4)})` : ''}`,
+          }}
+        >
           {fill}
           <div
             style={{
@@ -421,13 +440,172 @@ export const VintageScene: React.FC<{ project: VintageProject; mediaOrigin?: str
         </svg>
 
         <div style={{ position: 'absolute', inset: 0, borderRadius: look.cornerRadius, ...vignetteStyle(look, area) }} />
+
+        {curve > 0 ? (
+          // The screen's curve: darker corners and a soft inner shadow, the way a tube's glass falls away at the edges.
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              borderRadius: look.cornerRadius,
+              background: `radial-gradient(ellipse 75% 70% at 50% 50%, rgba(0,0,0,0) 62%, rgba(0,0,0,${(0.42 * curve).toFixed(3)}) 100%)`,
+              boxShadow: `inset 0 0 ${Math.round(70 * curve * scale)}px rgba(0,0,0,${(0.55 * curve).toFixed(3)})`,
+            }}
+          />
+        ) : null}
+
+        <FocusBox box={content.focusBox ?? defaultVintageFocusBox()} frame={frame} width={area.width} height={area.height} scale={scale} />
       </div>
+
+      {isTv && tv.borderWidth > 0 ? (
+        // The thin cream-gold border just outside the window.
+        <div
+          style={{
+            position: 'absolute',
+            left: area.x - tv.borderWidth * scale * 2,
+            top: area.y - tv.borderWidth * scale * 2,
+            width: area.width + tv.borderWidth * scale * 4,
+            height: area.height + tv.borderWidth * scale * 4,
+            boxSizing: 'border-box',
+            border: `${Math.max(1, tv.borderWidth * scale)}px solid ${tv.borderColor}`,
+            borderRadius: look.cornerRadius + tv.borderWidth * scale * 2,
+            transform: transition ? `scale(${transition.scale.toFixed(4)})` : undefined,
+            opacity: transition ? 1 - transition.black : 1,
+          }}
+        />
+      ) : null}
+
+      {sourceLabel.text.trim() && labelOpacity > 0 ? (
+        <div
+          style={{
+            position: 'absolute',
+            left: (isTv ? area.x : area.x + 24 * scale) + 4 * scale,
+            bottom: isTv ? Math.max(8 * scale, (canvas.height - area.y - area.height) / 2 - 8 * scale) : 22 * scale,
+            color: '#FFFFFF',
+            opacity: 0.7 * labelOpacity,
+            fontFamily: SANS,
+            fontSize: 14 * scale,
+            letterSpacing: '0.04em',
+            textShadow: '0 1px 2px rgba(0,0,0,0.6)',
+          }}
+        >
+          {sourceLabel.text}
+        </div>
+      ) : null}
 
       {!content.text.onFilm ? (
         <div style={{ position: 'absolute', left: area.x, top: area.y, width: area.width, height: area.height }}>{title}</div>
       ) : null}
 
       {black > 0 ? <AbsoluteFill style={{ backgroundColor: '#000', opacity: black }} /> : null}
+
+      {logo?.dataUrl ? (
+        // The channel logo sits on the black surround, above the fades, the way a broadcast bug stays on air.
+        <Img
+          src={logo.dataUrl}
+          style={{
+            position: 'absolute',
+            top: canvas.height * 0.045,
+            left: canvas.height * 0.054,
+            width: canvas.width * (content.watermark ?? defaultVintageWatermark()).width,
+            height: 'auto',
+            opacity: (content.watermark ?? defaultVintageWatermark()).opacity,
+          }}
+        />
+      ) : null}
     </AbsoluteFill>
+  );
+};
+
+/** Pseudo-random 0..1 from a frame number, so a flicker repeats exactly in every render. */
+const noise = (n: number) => {
+  const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/**
+ * The old-television window coming on and going off. In: it fades up from
+ * black with a few frames of flicker and settles from 97% size. Out: the
+ * picture rolls (loses vertical hold), flickers and drops to black.
+ */
+export function tvTransitionAt(
+  frame: number,
+  durationInFrames: number,
+  animation: { fadeInFrames: number; fadeOutFrames: number },
+  tv: { transitionIn: 'flicker' | 'fade'; transitionOut: 'roll' | 'fade' },
+): { black: number; brightness: number; scale: number; roll: number } {
+  let black = 0;
+  let brightness = 1;
+  let scale = 1;
+  let roll = 0;
+  const fadeIn = Math.max(0, animation.fadeInFrames);
+  if (fadeIn > 0 && frame < fadeIn) {
+    const t = frame / fadeIn;
+    black = 1 - t;
+    if (tv.transitionIn === 'flicker') {
+      const flick = noise(frame) > 0.55 ? 0.35 : 0;
+      black = clamp(black + flick * (1 - t), 0, 1);
+      brightness = 1 + (1 - t) * 0.5 * noise(frame + 31);
+      scale = 0.97 + 0.03 * (1 - (1 - t) ** 3);
+    }
+  }
+  const fadeOut = Math.max(0, animation.fadeOutFrames);
+  const fromEnd = durationInFrames - 1 - frame;
+  if (fadeOut > 0 && fromEnd < fadeOut) {
+    const t = 1 - fromEnd / fadeOut;
+    black = Math.max(black, t);
+    if (tv.transitionOut === 'roll') {
+      roll = t * t * 0.35;
+      brightness = Math.max(0.2, 1 + (noise(frame + 7) - 0.5) * 0.8 * t);
+      black = clamp(black + (noise(frame + 13) > 0.6 ? 0.2 * t : 0), 0, 1);
+    }
+  }
+  return { black: clamp(black, 0, 1), brightness, scale, roll };
+}
+
+/** 0..1 for the source label: in over 8 frames, held, out over 8. */
+function sourceLabelOpacityAt(frame: number, label: { startFrame: number; holdFrames: number | null }): number {
+  if (frame < label.startFrame) return 0;
+  const since = frame - label.startFrame;
+  const fadeIn = clamp(since / 8, 0, 1);
+  if (label.holdFrames === null) return fadeIn;
+  const remaining = label.holdFrames - since;
+  return Math.min(fadeIn, clamp(remaining / 8, 0, 1));
+}
+
+/** A thin rounded box drawn on round its outline over a detail the narration names, then faded. */
+const FocusBox: React.FC<{ box: VintageFocusBox; frame: number; width: number; height: number; scale: number }> = ({
+  box,
+  frame,
+  width,
+  height,
+  scale,
+}) => {
+  if (!box.enabled || frame < box.startFrame) return null;
+  const draw = box.drawFrames > 0 ? clamp((frame - box.startFrame) / box.drawFrames, 0, 1) : 1;
+  const eased = 1 - (1 - draw) ** 3;
+  const fade = box.endFrame === null ? 1 : clamp(1 - (frame - box.endFrame) / 10, 0, 1);
+  if (fade <= 0) return null;
+  const x = box.x * width;
+  const y = box.y * height;
+  const w = box.width * width;
+  const h = box.height * height;
+  const radius = Math.min(w, h) * 0.12;
+  return (
+    <svg width={width} height={height} style={{ position: 'absolute', inset: 0, overflow: 'visible' }}>
+      <rect
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        rx={radius}
+        fill="none"
+        stroke={box.color}
+        strokeWidth={Math.max(1.5, 2.5 * scale)}
+        pathLength={1}
+        strokeDasharray={`${eased} 1`}
+        opacity={fade}
+      />
+    </svg>
   );
 };

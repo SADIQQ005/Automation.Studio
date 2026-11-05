@@ -143,6 +143,8 @@ for (const sample of selected) {
       '--pixel-format=yuv420p',
       '--color-space=bt709',
       '--chrome-mode=chrome-for-testing',
+      '--gl=swangle',
+      '--concurrency=1',
     ],
     { cwd: root, stdio: 'inherit', env: { ...process.env, DYLD_LIBRARY_PATH: compositor } },
   );

@@ -102,6 +102,8 @@ export function buildRenderCommand(options: RenderCommandOptions): string {
     shellQuote(options.compositionId),
     shellQuote(options.outputPath),
     `--chrome-mode=${shellQuote(options.chromeMode)}`,
+    '--gl=swangle',
+    '--concurrency=1',
     `--props=${shellQuote(options.propsPath)}`,
   ].join(' ');
 }

@@ -25,6 +25,35 @@ export function quadAt(a: Point, c: Point, b: Point, t: number): Point {
   return { x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y };
 }
 
+/** Locate a point by distance travelled, so a token keeps a steady speed on a curved path. */
+export function quadLength(a: Point, c: Point, b: Point, samples = 64): number {
+  let length = 0;
+  let previous = a;
+  for (let index = 1; index <= samples; index += 1) {
+    const point = quadAt(a, c, b, index / samples);
+    length += Math.hypot(point.x - previous.x, point.y - previous.y);
+    previous = point;
+  }
+  return length;
+}
+
+export function quadAtDistance(a: Point, c: Point, b: Point, progress: number, samples = 64): Point {
+  const target = Math.max(0, Math.min(1, progress)) * quadLength(a, c, b, samples);
+  let travelled = 0;
+  let previous = a;
+  for (let index = 1; index <= samples; index += 1) {
+    const point = quadAt(a, c, b, index / samples);
+    const segment = Math.hypot(point.x - previous.x, point.y - previous.y);
+    if (travelled + segment >= target) {
+      const fraction = segment <= 0 ? 0 : (target - travelled) / segment;
+      return quadAt(a, c, b, (index - 1 + fraction) / samples);
+    }
+    travelled += segment;
+    previous = point;
+  }
+  return b;
+}
+
 export function quadAngle(a: Point, c: Point, b: Point, t: number): number {
   const dx = 2 * (1 - t) * (c.x - a.x) + 2 * t * (b.x - c.x);
   const dy = 2 * (1 - t) * (c.y - a.y) + 2 * t * (b.y - c.y);

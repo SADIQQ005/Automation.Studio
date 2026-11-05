@@ -38,7 +38,7 @@ const loadImage = (src: string) =>
   });
 
 /** Reads an image, icon or vector the user supplies and embeds it in the project. */
-export async function importMotionAsset(file: File): Promise<ImportMotionAssetResult> {
+export async function importMotionAsset(file: File, longEdge = MOTION_ASSET_LONG_EDGE): Promise<ImportMotionAssetResult> {
   const extension = (/\.[a-z0-9]+$/i.exec(file.name)?.[0] ?? '').toLowerCase();
   const mimeType = MOTION_ASSET_TYPES[extension];
   if (!mimeType) return { ok: false, problem: `${file.name} is not a PNG, JPEG, WebP, GIF or SVG picture.` };
@@ -67,7 +67,7 @@ export async function importMotionAsset(file: File): Promise<ImportMotionAssetRe
     };
   }
 
-  const scale = Math.min(1, MOTION_ASSET_LONG_EDGE / Math.max(width, height));
+  const scale = Math.min(1, longEdge / Math.max(width, height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));

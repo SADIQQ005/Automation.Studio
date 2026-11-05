@@ -1,3 +1,4 @@
+import { sideColor } from './badges';
 import type { MapColors, MapContent } from '../types';
 
 /**
@@ -34,6 +35,8 @@ export interface MapPalette {
   description: string;
   colors: MapColors;
   accents: MapAccents;
+  /** Optional label tag treatment applied to labels when this palette recolours map items. */
+  labelTag?: { backgroundColor: string; color: string };
 }
 
 /**
@@ -142,6 +145,38 @@ export const MAP_PALETTES: MapPalette[] = [
     accents: { highlight: '#D6453D', highlightOutline: '#8E2620', front: '#5E1712', cycle: ['#D6453D', '#2D6CA8', '#E39B2D', '#3E9A6A', '#7E5BA6', '#C2477A'], marker: '#D6453D', route: '#2D6CA8', traveler: '#1F2A30', title: '#1F2A30', dataLow: '#F2EBD9', dataMid: '#E4A35B', dataHigh: '#9C3A1E', noData: '#E6E0D0' },
   },
   {
+    id: 'broadcast-atlas',
+    name: 'Broadcast relief atlas',
+    description: 'Soft blue seas, muted political land colours and dark caption tabs, inspired by textured documentary map footage. Pair with a relief image for the raised terrain look.',
+    colors: {
+      background: '#E8E3D4',
+      ocean: '#86C9D8',
+      land: '#C4D8A8',
+      border: '#D8D1BE',
+      coastline: '#78989A',
+      graticule: '#A9CAD0',
+      river: '#78B8C9',
+      label: '#F6F1E5',
+      labelHalo: '#202628',
+      landPalette: ['#A8CC91', '#D58E7D', '#D9C693', '#8DBAC2', '#C2B0CC', '#D6D0B4', '#B8C6A0'],
+    },
+    accents: {
+      highlight: '#D88778',
+      highlightOutline: '#A94E48',
+      front: '#8E3A34',
+      cycle: ['#D88778', '#82B8CC', '#DFBE6A', '#8FBD85', '#A998C4', '#C9839E'],
+      marker: '#D65750',
+      route: '#315F8B',
+      traveler: '#F8F1DF',
+      title: '#F6F1E5',
+      dataLow: '#E1E7D4',
+      dataMid: '#D8A28E',
+      dataHigh: '#A94E48',
+      noData: '#C4D8A8',
+    },
+    labelTag: { backgroundColor: '#202628', color: '#F6F1E5' },
+  },
+  {
     id: 'night',
     name: 'Night',
     description: 'Dark navy sea and charcoal land for dramatic, high-contrast scenes.',
@@ -231,6 +266,70 @@ export const MAP_PALETTES: MapPalette[] = [
     },
     accents: { highlight: '#D7263D', highlightOutline: '#8E1424', front: '#5C0B16', cycle: ['#D7263D', '#1F5FA8', '#F0A202', '#1B998B', '#6A4C93', '#C2477A'], marker: '#D7263D', route: '#1F5FA8', traveler: '#1E1E1E', title: '#1E1E1E', dataLow: '#FFF3C4', dataMid: '#F2A65A', dataHigh: '#B23A2E', noData: '#E6E0CC' },
   },
+  {
+    id: 'signal-relief',
+    name: 'Signal green relief',
+    description: 'Deep teal sea, pale terrain and vivid green country highlights. Country and place labels become crisp green tags; add a relief image for the shaded terrain in the reference.',
+    colors: {
+      background: '#064F49',
+      ocean: '#064F49',
+      land: '#C8D4D9',
+      border: '#A6BCC0',
+      coastline: '#819A9E',
+      graticule: '#236C66',
+      river: '#91AEB2',
+      label: '#063F3A',
+      labelHalo: '#C8D4D9',
+      landPalette: ['#C8D4D9', '#BECBD0', '#D0DADF', '#B8C7CC', '#D5DEE2', '#C2CFD4', '#B5C4C9'],
+    },
+    accents: {
+      highlight: '#00D45A',
+      highlightOutline: '#00A947',
+      front: '#B7FFD2',
+      cycle: ['#00D45A', '#FFC247', '#46B8FF', '#FF708A', '#B69CFF', '#FF9C44'],
+      marker: '#00D45A',
+      route: '#FFC247',
+      traveler: '#063F3A',
+      title: '#F4FAF8',
+      dataLow: '#B7DED4',
+      dataMid: '#36A98B',
+      dataHigh: '#00D45A',
+      noData: '#AEBFC4',
+    },
+    labelTag: { backgroundColor: '#00D45A', color: '#064F49' },
+  },
+  {
+    id: 'geo-relief',
+    name: 'Geopolitical relief',
+    description: 'Sage land, sand for distant countries, pale teal sea, coral and steel-blue sides, black caption plates. Made for hexagon badges; import a shaded relief image so the hills read through the colour.',
+    colors: {
+      background: '#BFE0E3',
+      ocean: '#BFE0E3',
+      land: '#A9C89A',
+      border: '#7E9873',
+      coastline: '#8AB0AE',
+      graticule: '#AAD3D7',
+      river: '#9CCBD2',
+      label: '#FFFFFF',
+      labelHalo: '#111111',
+      landPalette: ['#A9C89A', '#E3CFA3', '#B7D1A6', '#D9C9A0', '#9FC191', '#E6D6B0', '#B2CC9E'],
+    },
+    accents: {
+      highlight: '#E59A8A',
+      highlightOutline: '#B5655A',
+      front: '#8E4A41',
+      cycle: ['#E59A8A', '#9FB8D0', '#E3CFA3', '#9FC191', '#C2B0CC', '#E0B07A'],
+      marker: '#1A1A1A',
+      route: '#B5655A',
+      traveler: '#FFFFFF',
+      title: '#FFFFFF',
+      dataLow: '#E9EFD9',
+      dataMid: '#E3B49A',
+      dataHigh: '#B5655A',
+      noData: '#A9C89A',
+    },
+    labelTag: { backgroundColor: '#111111', color: '#FFFFFF' },
+  },
 ];
 
 export const DEFAULT_MAP_PALETTE_ID = 'editorial';
@@ -284,10 +383,45 @@ export function recolorMapContent(content: MapContent, palette: MapPalette): Map
         color,
         outlineColor: primary ? accents.highlightOutline : highlight.fill ? shade(color, -0.35) : color,
         frontColor: primary ? accents.front : shade(color, -0.55),
+        label: {
+          ...highlight.label,
+          backgroundColor: palette.labelTag?.backgroundColor ?? null,
+          color: palette.labelTag?.color ?? highlight.label.color,
+          halo: palette.labelTag ? false : highlight.label.halo,
+        },
       };
     }),
-    markers: content.markers.map((marker) => ({ ...marker, color: accents.marker })),
-    routes: content.routes.map((route) => ({ ...route, color: accents.route, travelerColor: accents.traveler })),
+    // Sites (stars) and country plates keep their own plain or black-plate labels.
+    markers: content.markers.map((marker) => marker.shape === 'star' || marker.shape === 'none' ? marker : ({
+      ...marker,
+      color: accents.marker,
+      label: {
+        ...marker.label,
+        backgroundColor: palette.labelTag?.backgroundColor ?? null,
+        color: palette.labelTag?.color ?? marker.label.color,
+        halo: palette.labelTag ? false : marker.label.halo,
+      },
+    })),
+    routes: content.routes.map((route) => ({
+      ...route,
+      color: accents.route,
+      travelerColor: accents.traveler,
+      label: {
+        ...route.label,
+        backgroundColor: palette.labelTag?.backgroundColor ?? null,
+        color: palette.labelTag?.color ?? route.label.color,
+        halo: palette.labelTag ? false : route.label.halo,
+      },
+    })),
+    badges: (content.badges ?? []).map((badge) => {
+      if (badge.side === 'neutral' || badge.kind === 'icon') return badge;
+      const color = sideColor(badge.side, accents);
+      return { ...badge, rimColor: badge.kind === 'org' ? '#FFFFFF' : shade(color, -0.3), fillColor: color };
+    }),
+    connectors: (content.connectors ?? []).map((connector) => {
+      const from = (content.badges ?? []).find((badge) => badge.id === connector.from || badge.slug === connector.from);
+      return { ...connector, color: from && from.side !== 'neutral' ? sideColor(from.side, accents) : accents.route };
+    }),
     choropleth: {
       ...content.choropleth,
       colorLow: accents.dataLow,

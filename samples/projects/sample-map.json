@@ -366,7 +366,71 @@
         "panel": false,
         "panelColor": "#F2F3F1",
         "panelOpacity": 0.85
-      }
+      },
+      "callouts": [
+        {
+          "id": "cl-sample-shanghai",
+          "place": {
+            "label": "Shanghai",
+            "lon": 121.47,
+            "lat": 31.23
+          },
+          "style": "stat",
+          "text": "$290B",
+          "subtext": "Port throughput",
+          "note": "Illustrative",
+          "value": 0,
+          "max": 100,
+          "prefix": "",
+          "suffix": "",
+          "decimals": 0,
+          "meterStyle": "bar",
+          "icon": "icon:container",
+          "flag": null,
+          "color": "#E5554E",
+          "showValue": true,
+          "width": 360,
+          "timing": {
+            "startFrame": 112,
+            "durationInFrames": 20,
+            "easing": "ease-out-cubic"
+          },
+          "exitFrame": null,
+          "exitDuration": 15,
+          "enabled": true
+        },
+        {
+          "id": "cl-sample-hamburg",
+          "place": {
+            "label": "Hamburg",
+            "lon": 9.99,
+            "lat": 53.55
+          },
+          "style": "meter",
+          "text": "Container share",
+          "subtext": "of port traffic",
+          "note": "Illustrative",
+          "value": 68,
+          "max": 100,
+          "prefix": "",
+          "suffix": "%",
+          "decimals": 0,
+          "meterStyle": "ring",
+          "icon": "icon:container",
+          "flag": null,
+          "color": "#2F6B8A",
+          "showValue": true,
+          "width": 360,
+          "timing": {
+            "startFrame": 150,
+            "durationInFrames": 24,
+            "easing": "ease-out-cubic"
+          },
+          "exitFrame": null,
+          "exitDuration": 15,
+          "enabled": true
+        }
+      ]
     },
     "background": {
       "color": "#FCFBF8",

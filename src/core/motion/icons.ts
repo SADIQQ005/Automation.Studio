@@ -1,9 +1,4 @@
-/**
- * Built-in sketch icons, drawn in code so a scene needs no uploads: buildings,
- * transport, energy, money, industry and charts, in the hand-inked documentary
- * style. Each is an SVG in a 200×200 box, coloured from the scene's palette so
- * it always matches, and small enough to cost nothing to render.
- */
+/** Built-in flat infographic icons, drawn in code and coloured from the scene palette. */
 
 export interface IconColors {
   ink: string;
@@ -12,10 +7,11 @@ export interface IconColors {
   /** Mid fill (roofs, shadows). */
   mid: string;
   accent: string;
+  alternate?: string;
 }
 
-/** Navy ink with cool blue-grey fills and a yellow highlight, to sit on the Marginal Notes page. */
-export const DEFAULT_ICON_COLORS: IconColors = { ink: '#1E2840', light: '#EEF2F7', mid: '#BCC8D8', accent: '#F2C230' };
+/** Warm-neutral fields with restrained red and teal accents, matching the infographic pack. */
+export const DEFAULT_ICON_COLORS: IconColors = { ink: '#292927', light: '#F1F1EB', mid: '#C9C6D1', accent: '#963A5B', alternate: '#5D9296' };
 
 type Draw = (c: IconColors) => string;
 
@@ -35,28 +31,39 @@ const c = (x: number, y: number, radius: number, fill: string, extra = '') => `<
 const l = (x1: number, y1: number, x2: number, y2: number, extra = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra}/>`;
 const e = (x: number, y: number, rx: number, ry: number, fill: string, extra = '') => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${fill}" ${extra}/>`;
 
-/** Diagonal pen hatching clipped to a rectangle, for shade. */
+/** Texture-free compatibility helper: infographic icons use solid fills. */
 const hatch = (x: number, y: number, w: number, h: number, step = 7) => {
-  const lines: string[] = [];
-  for (let i = -h; i < w; i += step) {
-    const x1 = Math.max(x, x + i);
-    const y1 = y + (x1 - (x + i));
-    const x2 = Math.min(x + w, x + i + h);
-    const y2 = y + (x2 - (x + i));
-    if (x2 > x1) lines.push(l(x1, y1, x2, y2));
-  }
-  return `<g stroke-width="1.2" opacity="0.55">${lines.join('')}</g>`;
+  void x; void y; void w; void h; void step;
+  return '';
 };
 
 const windows = (x: number, y: number, cols: number, rows: number, w: number, h: number, gx: number, gy: number, fill: string) => {
   const out: string[] = [];
-  for (let row = 0; row < rows; row += 1) for (let col = 0; col < cols; col += 1) out.push(r(x + col * gx, y + row * gy, w, h, fill, 'stroke-width="2"'));
+  for (let row = 0; row < rows; row += 1) for (let col = 0; col < cols; col += 1) out.push(r(x + col * gx, y + row * gy, w, h, fill));
   return out.join('');
 };
 
-const ground = (y = 184) => l(14, y, 186, y);
+const ground = (_y = 184) => '';
 const smoke = (x: number, y: number, k: IconColors) =>
-  `<g stroke-width="2.2">${c(x + 4, y - 8, 9, k.light)}${c(x + 16, y - 22, 12, k.light)}${c(x + 32, y - 34, 9, k.light)}</g>`;
+  `${c(x + 4, y - 8, 9, k.light)}${c(x + 16, y - 22, 12, k.light)}${c(x + 32, y - 34, 9, k.light)}`;
+
+/** Solid infographic people glyphs; fill progression is handled by animation, not baked in here. */
+const pictogramMan = (fill: string) =>
+  c(100, 34, 21, fill) +
+  r(66, 62, 68, 84, fill, 'rx="18"') +
+  r(46, 70, 20, 76, fill, 'rx="10"') +
+  r(134, 70, 20, 76, fill, 'rx="10"') +
+  r(73, 134, 22, 64, fill, 'rx="11"') +
+  r(105, 134, 22, 64, fill, 'rx="11"');
+
+const pictogramWoman = (fill: string) =>
+  c(100, 34, 21, fill) +
+  p('M72 64 Q100 54 128 64 L151 136 H126 L122 190 Q121 198 112 198 Q103 198 102 190 V140 H98 V190 Q97 198 88 198 Q79 198 78 190 L74 136 H49 Z', fill, 'stroke-linejoin="round"') +
+  r(48, 76, 19, 70, fill, 'rx="9.5"') +
+  r(133, 76, 19, 70, fill, 'rx="9.5"');
+
+const pictogram = (x: number, y: number, scale: number, drawing: string) =>
+  `<g transform="translate(${x} ${y}) scale(${scale})">${drawing}</g>`;
 
 /* ------------------------------- icons ------------------------------- */
 
@@ -291,12 +298,25 @@ const ICONS: Record<string, IconDef> = {
   worker: {
     label: 'Worker',
     aliases: ['labour', 'labor', 'employee', 'workforce', 'jobs', 'engineer', 'person', 'people'],
-    draw: (k) => p('M64 62 Q64 30 100 30 Q136 30 136 62 Z', k.accent) + l(56, 62, 144, 62) + c(100, 82, 22, k.light) + p('M50 184 Q50 116 100 112 Q150 116 150 184 Z', k.mid) + hatch(56, 130, 88, 54, 8) + l(100, 112, 100, 184, 'stroke-width="2"'),
+    draw: (k) => pictogramMan(k.accent),
+  },
+  man: {
+    label: 'Man',
+    aliases: ['male', 'man icon', 'male worker'],
+    draw: (k) => pictogramMan(k.accent),
+  },
+  woman: {
+    label: 'Woman',
+    aliases: ['female', 'woman icon', 'female worker'],
+    draw: (k) => pictogramWoman(k.accent),
   },
   crowd: {
     label: 'People',
     aliases: ['population', 'citizens', 'consumers', 'households', 'society', 'workers'],
-    draw: (k) => [[52, 1], [148, 1], [100, 0]].map(([x, back]) => c(x, back ? 82 : 92, 20, k.light) + p(`M${x - 34} 184 Q${x - 34} ${back ? 112 : 122} ${x} ${back ? 108 : 118} Q${x + 34} ${back ? 112 : 122} ${x + 34} 184 Z`, back ? k.mid : k.light)).join('') + hatch(66, 140, 68, 44, 8),
+    draw: (k) =>
+      pictogram(0, 110, 0.44, pictogramMan(k.accent)) +
+      pictogram(57, 92, 0.54, pictogramWoman(k.ink)) +
+      pictogram(126, 110, 0.44, pictogramMan(k.alternate ?? k.accent)),
   },
   wheat: {
     label: 'Wheat',
@@ -341,6 +361,230 @@ const ICONS: Record<string, IconDef> = {
     aliases: ['country', 'nation', 'national'],
     draw: (k) => l(50, 24, 50, 184, 'stroke-width="5"') + p('M52 30 Q90 18 120 32 Q150 46 176 34 L176 104 Q150 116 120 102 Q90 88 52 100 Z', k.accent) + hatch(52, 30, 124, 74, 9) + l(30, 184, 90, 184),
   },
+  payment: {
+    label: 'Payment card',
+    aliases: ['credit card', 'debit card', 'pay', 'payment', 'card', 'checkout', 'transaction', 'transfer'],
+    draw: (k) =>
+      r(18, 62, 164, 100, k.light, 'rx="12" stroke-width="5"') +
+      r(18, 84, 164, 22, k.mid) +
+      r(34, 122, 38, 24, k.accent, 'rx="4" stroke-width="2"') +
+      l(88, 132, 166, 132, 'stroke-width="4"') +
+      l(34, 154, 96, 154, 'stroke-width="3"') +
+      l(112, 154, 150, 154, 'stroke-width="3"'),
+  },
+  wallet: {
+    label: 'Wallet',
+    aliases: ['cash', 'savings', 'funds', 'purse', 'budget', 'money'],
+    draw: (k) =>
+      p('M24 66 Q24 50 42 50 L158 50 Q178 50 178 70 L178 82 L24 82 Z', k.mid) +
+      r(24, 80, 154, 88, k.light, 'rx="12" stroke-width="5"') +
+      r(128, 104, 50, 38, k.accent, 'rx="10" stroke-width="4"') +
+      c(148, 123, 7, k.light) +
+      r(44, 104, 60, 34, k.light, 'rx="4" stroke-width="2"') +
+      l(54, 116, 94, 116, 'stroke-width="2.5"'),
+  },
+  handshake: {
+    label: 'Handshake',
+    aliases: ['deal', 'agreement', 'trade deal', 'cooperation', 'partnership', 'negotiation', 'diplomacy'],
+    draw: (k) =>
+      p('M10 96 L42 82 L72 100 L60 124 L30 138 Z', k.mid) +
+      p('M190 96 L158 82 L128 100 L140 124 L170 138 Z', k.mid) +
+      p('M42 82 L78 68 Q90 62 102 70 L120 84 L100 104 L72 100 Z', k.light) +
+      p('M158 82 L122 68 Q110 62 98 70 L80 84 L100 104 L128 100 Z', k.light) +
+      p('M78 92 L96 84 L116 96 L100 112 L82 106 Z', k.accent) +
+      l(88, 118, 108, 106, 'stroke-width="2.5"') +
+      l(78, 130, 96, 118, 'stroke-width="2.5"'),
+  },
+  percent: {
+    label: 'Percent',
+    aliases: ['interest', 'rate', 'percentage', 'yield', 'inflation', 'interest rate'],
+    draw: (k) =>
+      c(62, 66, 24, k.light, 'stroke-width="5"') +
+      c(138, 134, 24, k.light, 'stroke-width="5"') +
+      p('M156 38 L44 162', 'none', 'stroke-width="10" stroke-linecap="round"') +
+      c(62, 66, 8, k.accent) +
+      c(138, 134, 8, k.accent),
+  },
+  borrowing: {
+    label: 'Borrowing',
+    aliases: ['loan', 'credit', 'debt', 'lend', 'lending', 'mortgage', 'owe', 'owed'],
+    draw: (k) =>
+      r(24, 112, 82, 54, k.light, 'rx="8" stroke-width="4"') +
+      c(118, 138, 22, k.accent, 'stroke-width="4"') +
+      p('M110 138 L118 146 L128 128', 'none', 'stroke-width="4" stroke-linecap="round"') +
+      p('M82 112 Q116 96 150 116 L150 138 Q116 122 82 136 Z', k.mid) +
+      l(44, 128, 84, 128, 'stroke-width="3"') +
+      l(44, 142, 72, 142, 'stroke-width="3"') +
+      p('M156 58 L156 92 M140 78 L156 94 L172 78', 'none', 'stroke-width="5" stroke-linecap="round"'),
+  },
+  investment: {
+    label: 'Investment',
+    aliases: ['growth', 'returns', 'fund', 'capital', 'stock', 'shares', 'profit', 'gdp', 'economy'],
+    draw: (k) =>
+      l(20, 174, 180, 174, 'stroke-width="4"') +
+      r(36, 128, 24, 44, k.mid) +
+      r(76, 106, 24, 66, k.mid) +
+      r(116, 82, 24, 90, k.mid) +
+      r(156, 54, 24, 118, k.accent) +
+      p('M32 116 L78 88 L118 64 L166 32', 'none', 'stroke-width="5" stroke-linecap="round" stroke-linejoin="round"') +
+      p('M142 32 L168 30 L166 56', 'none', 'stroke-width="5" stroke-linecap="round" stroke-linejoin="round"'),
+  },
+  population: {
+    label: 'Population',
+    aliases: ['people', 'demographics', 'citizens', 'residents', 'workforce', 'migration', 'inhabitants'],
+    draw: (k) =>
+      c(100, 48, 20, k.accent, 'stroke-width="3"') +
+      p('M62 124 Q62 82 100 82 Q138 82 138 124 Z', k.light, 'stroke-width="4"') +
+      c(48, 72, 15, k.mid, 'stroke-width="3"') +
+      p('M18 138 Q18 104 48 104 Q78 104 78 138 Z', k.mid, 'stroke-width="4"') +
+      c(152, 72, 15, k.mid, 'stroke-width="3"') +
+      p('M122 138 Q122 104 152 104 Q182 104 182 138 Z', k.mid, 'stroke-width="4"') +
+      ground(174),
+  },
+  poverty: {
+    label: 'Poverty',
+    aliases: ['poor', 'hunger', 'hardship', 'inequality', 'deprivation', 'food insecurity'],
+    draw: (k) =>
+      p('M32 94 Q100 120 168 94 L154 162 Q100 178 46 162 Z', k.light, 'stroke-width="5"') +
+      p('M50 104 Q100 124 150 104', 'none', 'stroke-width="3"') +
+      c(76, 148, 6, k.accent) +
+      c(102, 154, 5, k.accent) +
+      c(128, 146, 4, k.accent) +
+      l(24, 184, 176, 184, 'stroke-width="3"'),
+  },
+  conflict: {
+    label: 'Conflict',
+    aliases: ['war', 'fighting', 'battle', 'invasion', 'military', 'attack', 'violence', 'clash'],
+    draw: (k) =>
+      p('M48 30 L84 66 L72 78 L36 42 Z', k.light, 'stroke-width="4"') +
+      p('M152 30 L116 66 L128 78 L164 42 Z', k.light, 'stroke-width="4"') +
+      l(78, 72, 148, 148) +
+      l(122, 72, 52, 148) +
+      p('M48 30 L36 18 L24 30 L36 42 Z', k.accent, 'stroke-width="3"') +
+      p('M152 30 L164 18 L176 30 L164 42 Z', k.accent, 'stroke-width="3"') +
+      p('M44 156 L70 142 L76 168 L54 178 Z', k.mid) +
+      p('M156 156 L130 142 L124 168 L146 178 Z', k.mid) +
+      c(100, 94, 10, k.accent, 'stroke-width="3"'),
+  },
+  power: {
+    label: 'Power',
+    aliases: ['electricity', 'energy', 'lightning', 'grid', 'utility', 'blackout'],
+    draw: (k) => p('M112 18 L50 108 L92 108 L74 182 L150 84 L106 84 Z', k.accent, 'stroke-width="5" stroke-linejoin="round"') + p('M112 18 L50 108 L92 108 L74 182 L150 84 L106 84 Z', 'none', 'stroke-width="2" opacity="0.35"'),
+  },
+  zone: {
+    label: 'Zone',
+    aliases: ['region', 'area', 'territory', 'district', 'border', 'boundary', 'corridor', 'enclave'],
+    draw: (k) =>
+      p('M38 62 L98 34 L162 52 L174 118 L130 170 L62 158 L30 112 Z', k.light, 'stroke-width="5" stroke-dasharray="10 8" stroke-linejoin="round"') +
+      hatch(38, 62, 124, 96, 10) +
+      c(100, 104, 12, k.accent, 'stroke-width="3"') +
+      c(100, 104, 4, k.ink),
+  },
+  sanctions: {
+    label: 'Sanctions',
+    aliases: ['ban', 'embargo', 'blockade', 'restrictions', 'prohibited', 'tariff'],
+    draw: (k) => c(100, 96, 66, k.light, 'stroke-width="8"') + p('M54 50 L146 142', 'none', 'stroke-width="14" stroke-linecap="round"') + p('M62 158 L138 34', k.accent, 'opacity="0.55"') + l(24, 184, 176, 184),
+  },
+  migration: {
+    label: 'Migration',
+    aliases: ['refugees', 'displacement', 'movement', 'border crossing', 'asylum', 'exodus'],
+    draw: (k) =>
+      p('M28 138 Q72 138 96 106 Q116 80 156 80', 'none', 'stroke-width="6" stroke-linecap="round"') +
+      p('M138 64 L160 80 L138 96', 'none', 'stroke-width="6" stroke-linecap="round" stroke-linejoin="round"') +
+      p('M28 92 Q64 92 80 66', 'none', 'stroke-width="4" stroke-dasharray="8 7" stroke-linecap="round"') +
+      l(100, 26, 100, 90, 'stroke-width="3" stroke-dasharray="8 7"') +
+      l(100, 110, 100, 174, 'stroke-width="3" stroke-dasharray="8 7"') +
+      c(64, 158, 12, k.accent, 'stroke-width="3"') +
+      c(140, 146, 9, k.mid, 'stroke-width="3"') +
+      l(20, 184, 180, 184),
+  },
+  container: {
+    label: 'Shipping container',
+    aliases: ['cargo', 'freight', 'exports', 'imports', 'supply chain', 'goods', 'logistics'],
+    draw: (k) =>
+      r(18, 64, 164, 96, k.mid, 'rx="5" stroke-width="5"') +
+      [38, 58, 78, 98, 118, 138, 158].map((x) => l(x, 72, x, 152, 'stroke-width="3"')).join('') +
+      r(18, 64, 164, 16, k.accent, 'rx="5"') +
+      r(30, 160, 24, 14, k.light) +
+      r(146, 160, 24, 14, k.light) +
+      ground(184),
+  },
+  water: {
+    label: 'Water',
+    aliases: ['drought', 'river', 'rain', 'flood', 'water supply', 'hydration'],
+    draw: (k) =>
+      p('M100 20 Q148 88 148 120 Q148 166 100 166 Q52 166 52 120 Q52 88 100 20 Z', k.light, 'stroke-width="5"') +
+      p('M78 120 Q80 142 100 146', 'none', 'stroke-width="4" stroke-linecap="round"') +
+      c(118, 110, 5, k.accent),
+  },
+  fire: {
+    label: 'Fire',
+    aliases: ['flame', 'heat', 'wildfire', 'burning', 'energy crisis'],
+    draw: (k) =>
+      p('M100 18 Q118 52 138 70 Q166 98 160 130 Q154 172 106 178 Q58 180 46 138 Q38 108 66 82 Q78 100 88 104 Q80 64 100 18 Z', k.accent, 'stroke-width="5"') +
+      p('M102 92 Q118 112 116 132 Q114 154 96 156 Q78 154 80 132 Q82 114 102 92 Z', k.light, 'stroke-width="3"'),
+  },
+  receipt: {
+    label: 'Receipt',
+    aliases: ['tax', 'bill', 'invoice', 'cost', 'price', 'fees', 'spending'],
+    draw: (k) =>
+      p('M42 24 L158 24 L158 168 L140 156 L122 168 L104 156 L86 168 L68 156 L50 168 L42 160 Z', k.light, 'stroke-width="5" stroke-linejoin="round"') +
+      l(60, 56, 140, 56, 'stroke-width="4"') +
+      l(60, 80, 110, 80, 'stroke-width="3"') +
+      l(60, 102, 132, 102, 'stroke-width="3"') +
+      l(60, 124, 96, 124, 'stroke-width="3"') +
+      l(60, 146, 112, 146, 'stroke-width="3" stroke-dasharray="6 5"'),
+  },
+  calculator: {
+    label: 'Calculator',
+    aliases: ['budget', 'accounting', 'fiscal', 'math', 'numbers', 'forecast'],
+    draw: (k) =>
+      r(34, 24, 132, 160, k.light, 'rx="10" stroke-width="5"') +
+      r(50, 42, 100, 34, k.mid, 'rx="4" stroke-width="3"') +
+      [0, 1, 2].map((row) =>
+        [0, 1, 2].map((col) => r(50 + col * 34, 94 + row * 26, 22, 18, (row + col) % 3 === 0 ? k.accent : k.mid, 'rx="3" stroke-width="2"')).join(''),
+      ).join(''),
+  },
+  target: {
+    label: 'Target',
+    aliases: ['goal', 'objective', 'aim', 'focus', 'benchmark', 'milestone'],
+    draw: (k) =>
+      c(100, 100, 66, k.light, 'stroke-width="5"') +
+      c(100, 100, 42, 'none', 'stroke-width="4"') +
+      c(100, 100, 18, k.accent, 'stroke-width="3"') +
+      c(100, 100, 5, k.ink) +
+      l(100, 100, 166, 34, 'stroke-width="5"') +
+      p('M142 34 L168 34 L168 60', 'none', 'stroke-width="5" stroke-linejoin="round"'),
+  },
+  warning: {
+    label: 'Warning',
+    aliases: ['risk', 'alert', 'crisis', 'danger', 'caution', 'emergency'],
+    draw: (k) =>
+      p('M100 26 L182 176 L18 176 Z', k.light, 'stroke-width="6" stroke-linejoin="round"') +
+      hatch(52, 126, 96, 50, 9) +
+      l(100, 74, 100, 126, 'stroke-width="10" stroke-linecap="round"') +
+      c(100, 150, 7, k.accent),
+  },
+  inflation: {
+    label: 'Inflation',
+    aliases: ['prices', 'cost of living', 'price rise', 'balloon', 'expensive'],
+    draw: (k) =>
+      c(100, 78, 42, k.light, 'stroke-width="5"') +
+      p('M92 118 L108 118 L104 132 L96 132 Z', k.mid, 'stroke-width="3"') +
+      p('M96 132 Q92 150 104 166', 'none', 'stroke-width="3"') +
+      p('M116 54 L148 22 M126 22 L150 20 L148 46', 'none', 'stroke-width="5" stroke-linecap="round" stroke-linejoin="round"') +
+      c(100, 70, 6, k.accent),
+  },
+  unemployment: {
+    label: 'Unemployment',
+    aliases: ['jobless', 'layoffs', 'recession', 'labour market', 'labor market'],
+    draw: (k) =>
+      c(80, 54, 18, k.light, 'stroke-width="4"') +
+      p('M44 128 Q44 88 80 88 Q116 88 116 128 Z', k.light, 'stroke-width="4"') +
+      l(136, 62, 136, 138, 'stroke-width="6" stroke-linecap="round"') +
+      p('M112 118 L136 142 L160 118', 'none', 'stroke-width="6" stroke-linecap="round" stroke-linejoin="round"') +
+      l(24, 174, 176, 174, 'stroke-width="3"'),
+  },
 };
 
 export const ICON_PREFIX = 'icon:';
@@ -380,7 +624,7 @@ export function iconDataUrl(id: string, colors: IconColors = DEFAULT_ICON_COLORS
   const name = id.startsWith(ICON_PREFIX) ? id.slice(ICON_PREFIX.length) : id;
   const def = ICONS[name];
   if (!def) return null;
-  const key = `${name}|${colors.ink}|${colors.light}|${colors.mid}|${colors.accent}`;
+  const key = `${name}|${colors.ink}|${colors.light}|${colors.mid}|${colors.accent}|${colors.alternate ?? colors.mid}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="400" height="400"><g stroke="${colors.ink}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">${def.draw(colors)}</g></svg>`;

@@ -89,27 +89,34 @@ narration, and are never stretched when the clip length changes.
 
 **Motion Graphics** (first tab) builds explainer scenes from your own pictures, icons and vectors:
 pictures and sketches (white paper blends into the background), orange tags, underlined labels,
-headings, caption boxes, big numbers and stat cards that count up, bold or thin curved arrows,
+headings, caption boxes, big numbers and stat cards that count up, progress bars and ring gauges,
+country flags, emphasis pulses for tense moments, bold or thin curved arrows,
 weaving flow ribbons from several sources to one target, dotted pin lines, soft circles behind
 things, a faded echo of the scene behind it, and camera push-ins. Every element has its own place,
 size, rotation, colours, entrance (fade, rise, drop, slide, pop, zoom, wipe, draw, typewriter,
 blur), exit, easing and on-screen motion (float, pulse, slow push-in), all timed in seconds so
 they match the narration and never stretch when the clip length changes.
 
-1. **Input material** — 38 built-in sketch icons drawn by the app in the scene's colours
+1. **Input material** — 55 built-in sketch icons drawn by the app in the scene's colours
    (factory, office, city skyline, bank, government, house, warehouse, shop, hospital, school,
    port crane, cargo ship, truck, car, electric car, train, plane, oil barrel, oil pump, power
    plant, wind turbine, solar panel, battery, chip, gear, engine, coins, money bag, banknotes,
    rising and falling charts, globe, document, stack of papers, worker, people, wheat, shopping
-   cart, scales, shield, light bulb, flag), so a scene needs no imports. Beats find them by name
+   cart, scales, shield, light bulb, flag, payment, wallet, handshake, percent, borrowing,
+   investment, population, poverty, conflict, power, zone, sanctions, migration, container,
+   water, fire, receipt, calculator, target, warning, inflation and unemployment), so a scene
+   needs no imports. Beats find them by name
    or a related word (`image central bank`, `image tariffs`, `icon ev`). You can still upload your
    own pictures (PNG, JPEG, WebP, GIF or SVG, several at once); an upload with the same name wins.
 2. **Story (follow the narration)** — one beat per line, e.g.
    `0:00 image factory | center | pop | disc`, `0:01.5 tag "German industry" | below factory`,
    `0:04 arrow factory -> battery`, `0:09 stat "4.2 MILLION" "Scientists & engineers" | icon engineer`,
    `0:12 flow railway, factory, wind -> approved`, `0:14 pins "Underinvestment" "Bureaucracy"`,
-   `0:16 focus battery | zoom 1.4`, `0:19 wide`, `0:20 clear`. "What the story understands"
-   lists every command and setting. Anything without a place is laid out automatically. Build
+   `0:15 meter "72%" "Renewables" | icon wind-turbine | segments 10`,
+   `0:16 gauge "63%" "Debt"`, `0:17 flag DE "Germany" | round`, `0:18 pulse factory | beacon`,
+   `0:19 focus battery | zoom 1.4`, `0:20 wide`, `0:21 clear`. "What the story understands"
+   lists every command and setting. Meters, flags and pulses use the same 41-country flag set and
+   thematic icons as Map Animation. Anything without a place is laid out automatically. Build
    replaces only what an earlier build made, and can set the clip length.
 3. **Elements** — everything built (or added by hand) is listed back to front; open one to edit
    it, reorder, duplicate, hide or delete.
@@ -160,7 +167,9 @@ editable; nothing is fixed.
   zoom 5`, `0:26 Middle East | label: The oil states`, `0:30 world`. Countries, continents,
   Natural Earth regions and common groups (EU, Middle East, Southeast Asia, Scandinavia, BRICS,
   OPEC…) become highlights, a city becomes a marker, `A -> B` becomes a route, and `world` pulls
-  back. **Build** writes the camera keyframes (holding on each view until the next line is said,
+  back. Add `| callout "4.2M" "Jobs"` for a figure card, `| meter 72% "Renewables"` or
+  `| gauge 63% "Debt"` for a bar or ring, or `| flag DE` for a country flag card; they anchor to
+  the beat's place and animate in with the camera. **Build** writes the camera keyframes (holding on each view until the next line is said,
   then travelling and framing the next area automatically, on flat maps and the globe), the
   highlights, routes and markers, timed to land as the camera arrives and to fade as the next beat
   starts (or stay on to build up). Pacing, colours (next palette colour each step or all one),
@@ -170,6 +179,9 @@ editable; nothing is fixed.
 - **Camera** — keyframes of frame, longitude, latitude and zoom (search a city or country to aim
   at it). Between keyframes the camera either glides straight or **flies** (pulls out and comes
   back in), with an adjustable flight height and easing.
+- **Callouts** — stat, meter and flag cards anchored to any place, with an icon, accent colour,
+  note, width and timing. The story commands above create them automatically; the editor section
+  lets you place and fine-tune them by hand.
 - **Highlights** — groups of countries (search, or add a whole continent or region) shown as a
   fill, an outline, or both, one after another, with pulse, a "fade other countries" focus, an
   optional fade-out, and either each country's name or one custom label. A highlight either
@@ -184,6 +196,74 @@ editable; nothing is fixed.
   a linear, logarithmic or quantile scale, smooth or in 2–9 steps, with low/middle/high colours, a
   legend, value labels, and a reveal that can run lowest-first, highest-first, west-to-east or in
   table order. Rows that do not match a country are listed, never guessed.
+
+### Hexagon badges, links and the geopolitical look
+
+Choose the **Geopolitical relief** palette (sage land, sand for distant countries, pale teal sea,
+coral and steel-blue sides, black plates) and import a shaded relief image so the hills read
+through the colour. Then add badges to the story beats:
+
+```
+0:01 North Korea | zoom 11 | [FLAG:north-korea] "NORTH KOREA"
+0:04 Pyongyang | keep camera | [PORTRAIT:kim-il-sung] "KIM IL SUNG" at 40.6, 128.4 | [ICON:oil-barrel] at 38.6, 124.9
+0:08 Pyongyang | keep camera | [ORG:united-nations] "UNITED NATIONS" at 38.6, 130.6 side b | link kim-il-sung -> united-nations | site "YONGBYON" at 39.8, 125.75
+0:12 Pyongyang | keep camera | [PORTRAIT:george-bush] "GEORGE BUSH" at 38.3, 130.4 side b | dashed kim-il-sung -> george-bush | burst
+```
+
+- **Badges** — `[PORTRAIT:slug]`, `[ORG:slug]`, `[FLAG:slug]` and `[ICON:slug]` (or `portrait slug`,
+  `org slug`, `badge flag slug`, `badge icon slug`), then an optional `"PLATE TEXT"`, `at <place>` or
+  `at lat, lon`, `side a|b|c`, `pop|draw|drop|flip` and a size: `tiny`, `small`, `large`, `huge` or
+  `size 80%` (against the usual size for its kind). **Badge size** in the story settings scales every
+  badge at once, and a beat with three or more badges shrinks them (to 88%, 80%, then 72%) so they
+  leave the map readable; switch that off there. Name plates keep their text size. Portraits are tinted in their side's colour,
+  logos sit on the side colour with a white rim, flags have a gold rim and a soft halo, icons are
+  smaller on dark brown. The plate is black with white condensed capitals and appears only when the
+  beat gives a text. Several badges on the beat's own place stand side by side.
+- **Links** — `link a -> b` draws a solid line (a documented link), `dashed a -> b` a dashed one
+  (reported or assessed), once both badges are in.
+- **Sites, pulses and plates** — `site "YONGBYON" at …` is a black star with a plain caps label;
+  `pulse` or `burst` puts a dashed white ring (with ticks for a burst) on the beat's place, or
+  anywhere with `burst at 28.8, 64.95`; `plate
+  "CHINA"` is a large black country plate.
+- **Motion** — each beat's badges arrive differently from the one before (pop, rim draws on, drop,
+  flip), and plates slide, wipe or type on.
+- **Staying on a subject** — what a beat adds stays while the story is still on that subject. A
+  later beat in the same place that brings its own badges or site replaces them (a badge it asks
+  for again at the same spot simply stays). Moving next door (North Korea to China) keeps the last
+  badges, links, site and the country fill in frame, ready to come back to; when the camera pulls
+  back, badges shrink with the map (down to 45%) so they do not crowd the wider shot. They clear
+  when the camera moves somewhere they are not, or pulls back so far they would be specks (the
+  world). Country fills stay on as long as the view shows them, and a run of beats on the same
+  country keeps one fill rather than stacking them. A pulse marks a moment, so it ends with its
+  beat. `clear` on a beat clears what earlier beats left; `keep previous` lets earlier badges stay
+  alongside the new ones. "Earlier steps" in the story settings still offers *fade at the next beat*
+  and *keep everything*. Every value is editable under
+  *Edit by hand → Badges* and *Links between badges*.
+- **Badge pictures** — upload files named `kind__slug` and they land in every badge that asked for
+  them: `portrait__kim-il-sung.jpg`, `org__united-nations.png`, `flag__north-korea.png`,
+  `icon__uranium-ore.svg`. `@1994` asks for (or names) a dated photo, `--v2` another take; the newest
+  upload wins. A file with no kind (`Kim Il Sung.jpg`) is used when only one kind asks for that name.
+  Near misses (two letters off) are offered for one click, never placed on their own; uploads that
+  match nothing are listed as unassigned. Until a picture arrives, a person or organisation shows
+  their country's flag, filling the hexagon with its emblem centred: the country the badge stands in,
+  or the one named with `flag us` on the badge (an uploaded `flag__<country>` picture wins over the
+  built-in one, and any country works that way). With no flag either, the badge shows its side colour
+  and initials, so drafts still play, and the export panel lists what is missing.
+- **Framing uploads** — pictures of any size or shape are kept at 1,200 px on the long edge and
+  always cover the badge, never showing an edge. Portraits start framed a third of the way down,
+  where faces usually are; **Frame** under Badge pictures sets the point kept in the middle and the
+  zoom (for a wide or full-length photo), with a live hexagon preview. The framing belongs to the
+  picture, so every badge using it, and every rebuild, keeps it. **Remove plain background** takes a
+  flat studio or wall backdrop out of a portrait so the person sits on the side colour; a busy
+  background (a room, a crowd) is left alone, and the original can be put back.
+- **Replacing and clearing** — uploading a file with the same name as an earlier one
+  (`portrait__kim-il-sung.jpg` again) replaces it, so swapping a photo never leaves the old one in
+  the project. Each picture in the list has a bin to remove it (the badge falls back to an older
+  upload, the country's flag or its initials), unassigned uploads have one too, and **Clear all badge
+  pictures** removes every badge picture at once (it asks once more first) while keeping the logo
+  and the relief image. Removing a picture also drops its framing.
+- **Channel logo** — an upload named `logo__…` sits top left at 70% opacity (corner, size and
+  opacity are editable), on maps and on the old-TV frame.
 
 Blocking problems (relief style with no image, impossible camera keyframes) pause the preview and
 withhold the export; everything else is a warning. The map sample renders with
@@ -247,7 +327,7 @@ or a video (MP4, M4V, MOV or WebM). A video is copied into this project's `media
 local dev server and played back from there, so `npm run dev` must be running to import, preview
 and render videos; the project file stores the path, not the video itself.
 
-- **Presets** — 1920s silent film, 1940s newsreel, Faded photograph, Sepia archive, Clean black and
+- **Presets** — 1920s silent film, 1940s newsreel, Archival television, Faded photograph, Sepia archive, Clean black and
   white and Worn reel. Every value stays editable afterwards.
 - **Tone** — black-and-white amount, tint colour and strength (brown for sepia), brightness,
   contrast, faded blacks and softness.
@@ -261,6 +341,13 @@ and render videos; the project file stores the path, not the video itself.
   sits steady on top, and when it fades in and, optionally, out.
 - **Film** — grain amount and size, flicker, gate weave, scratches, dust and hairs, and film speed
   (24/18/16/12 fps holds each picture for several frames, like an early projector).
+- **Old TV window** — **Archival TV** puts the footage in a rounded window about 88% of the frame
+  high on black, with a thin cream-gold border, a gentle screen curve (darker corners), the
+  Archival television look, a flicker up from black at the start and a roll-and-flicker off at the
+  end. Size, width, sideways shift, border, curve and both transitions are editable. A **focus box**
+  draws a thin rounded box round a person or detail the narration names, a **source label** sits
+  lower left on first use (full credits go in the description), and the channel logo sits top left.
+  Name archival clips `footage__<slug>.mp4` so they line up with the beat script's `[FOOTAGE:slug]`.
 - **Frame** — 4:3 film or 1.37 Academy with black bars at the sides, or full frame; fill or show all;
   a focus point; for stills a slow push in; for videos a start point, playback speed (silent films
   often ran a little fast), and whether to keep the original sound and at what volume.
@@ -376,6 +463,11 @@ POSTs the project to `/api/render`, then follows progress over Server-Sent Event
    ships,
 4. confirms the file exists and is non-empty before reporting success.
 
+Editor exports draw frames with Chrome's software renderer, one page at a time, to avoid incomplete
+GPU paints in text and vector layers. Every source pixel contributes to the flicker check's
+downsampled thumbnail so thin text strokes and meter segments remain detectable. Set `RENDER_GL=angle`
+to opt into GPU rendering when speed matters more than the most stable frame output.
+
 Progress, cancel (`makeCancelSignal`), and failure messages all come from the renderer rather than
 being estimated in the UI. Nothing is written outside the resolved output path, and **Reveal** can
 only open the directory of a render this process just completed.
@@ -414,13 +506,16 @@ src/
     picture/   camera geometry, safe bounds, treatments, image import and validation
     article/   article import (PNG/JPEG/PDF), annotation geometry and hit testing, validation
     map/       bundled Natural Earth data, projections, camera paths, routes, data-map scales, validation
+    motion/    built-in sketch icons, story parsing, anchors and motion maths
+    infographic/ shared flag drawings and meter, gauge and value formatting
     vintage/   old-film presets, frame-seeded wear (grain, flicker, weave, scratches, dust), media paths, validation
   engine/      Remotion entry point, root composition, fonts, animation engine, compositions
     charts/    shared chart frame plus line, bar and pie
     text/      text card scene and its eight presets
     pictures/  picture scene with the clamped camera and treatments
     articles/  article scene with the document camera and the annotation layer
-    maps/      map scene: vector or relief map, camera, highlights, routes, markers, data map
+    motion/    motion-graphics scene: pictures, text, stats, meters, flags and pulses
+    maps/      map scene: vector or relief map, camera, highlights, routes, markers, callouts, data map
     vintage/   vintage scene for stills and videos
   ui/          workspace shell, panels, timeline, editor stage, views
 server/        local render process (/api/render, /api/render/still) and video store (/api/media) served by the dev server

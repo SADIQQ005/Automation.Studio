@@ -62,10 +62,15 @@ import { mapReliefAsset, validateMap } from '../../core/map/validate';
 import { reprojectEquirectangular } from '../../core/map/relief';
 import { hashSeed, spreadShapes } from '../../core/map/spread';
 import { BackgroundLayer } from '../background/BackgroundLayer';
-import { iconMarkup } from '../../core/motion/icons';
+import { iconDataUrl, iconMarkup } from '../../core/motion/icons';
+import { findFlag, flagDataUrl, flagMarkup } from '../../core/infographic/flags';
+import { formatMeterValue, gaugeDash, gaugePoint, meterFraction } from '../../core/infographic/meters';
 import { mapAccentsFor, shade } from '../../core/map/palettes';
 import { SANS_FONT_STACK } from '../../core/fonts';
 import type { MapHeadline } from '../../core/types';
+import { BadgeLayer } from './Badges';
+import { measureText } from './measure';
+import { defaultMapWatermark, watermarkAsset } from '../../core/map/badges';
 
 const ANTARCTICA = 'ATA';
 const LABEL_GAP = 10;
@@ -421,31 +426,46 @@ const MapLabel: React.FC<{
   const { textAnchor, baseline } = labelAnchor(style.position);
   const dx = style.position === 'right' ? gap : style.position === 'left' ? -gap : 0;
   const dy = style.position === 'top' ? -gap : style.position === 'bottom' ? gap : 0;
+  const x = at[0] + dx + style.offsetX;
+  const y = at[1] + dy + style.offsetY;
+  const labelText = style.uppercase ? text.toLocaleUpperCase() : text;
+  const boxWidth = measureText(labelText, style.size, style.weight, fontFamily, style.uppercase ? 0.06 : 0) + style.paddingX * 2;
+  const boxHeight = style.size * 1.25 + style.paddingY * 2;
+  const boxX = textAnchor === 'start' ? x : textAnchor === 'end' ? x - boxWidth : x - boxWidth / 2;
+  const boxY = baseline === 'hanging' ? y - style.paddingY : baseline === 'middle' ? y - boxHeight / 2 : y - style.size * 0.9 - style.paddingY;
   return (
-    <text
-      x={at[0] + dx + style.offsetX}
-      y={at[1] + dy + style.offsetY}
-      textAnchor={textAnchor}
-      dominantBaseline={baseline}
-      fontFamily={fontFamily}
-      fontSize={style.size}
-      fontWeight={style.weight}
-      fill={style.color ?? fallbackColor}
-      stroke={style.halo ? haloColor : 'none'}
-      strokeWidth={style.halo ? Math.max(2, style.size * 0.16) : 0}
-      strokeLinejoin="round"
-      paintOrder="stroke"
-      opacity={opacity}
-      style={{ textTransform: style.uppercase ? 'uppercase' : 'none', letterSpacing: style.uppercase ? '0.06em' : 0 }}
-    >
-      {text}
-    </text>
+    <g opacity={opacity}>
+      {style.backgroundColor ? <rect x={boxX} y={boxY} width={boxWidth} height={boxHeight} fill={style.backgroundColor} /> : null}
+      <text
+        x={x}
+        y={y}
+        textAnchor={textAnchor}
+        dominantBaseline={baseline}
+        fontFamily={fontFamily}
+        fontSize={style.size}
+        fontWeight={style.weight}
+        fill={style.color ?? fallbackColor}
+        stroke={style.halo ? haloColor : 'none'}
+        strokeWidth={style.halo ? Math.max(2, style.size * 0.16) : 0}
+        strokeLinejoin="round"
+        paintOrder="stroke"
+        style={{ letterSpacing: style.uppercase ? '0.06em' : 0 }}
+      >
+        {labelText}
+      </text>
+    </g>
   );
 };
 
 function markerShape(shape: string, size: number, color: string, strokeColor: string): React.ReactNode {
   const r = size / 2;
   switch (shape) {
+    case 'hexagon':
+      return <polygon points={hexPoints(size)} fill={color} stroke={strokeColor} strokeWidth={Math.max(1.5, size * 0.1)} />;
+    case 'star':
+      return <polygon points={starPoints(size)} fill={color} />;
+    case 'none':
+      return null;
     case 'ring':
       return <circle r={r} fill="none" stroke={color} strokeWidth={Math.max(2, size * 0.22)} />;
     case 'square':
@@ -468,6 +488,20 @@ function markerShape(shape: string, size: number, color: string, strokeColor: st
   }
 }
 
+function starPoints(size: number): string {
+  const outer = size / 2;
+  return Array.from({ length: 10 }, (_, index) => {
+    const radius = index % 2 === 0 ? outer : outer * 0.42;
+    const angle = -Math.PI / 2 + (index * Math.PI) / 5;
+    return `${(Math.cos(angle) * radius).toFixed(2)},${(Math.sin(angle) * radius).toFixed(2)}`;
+  }).join(' ');
+}
+
+function hexPoints(size: number): string {
+  const r = size / 2;
+  return `${-r * 0.5},${-r} ${r * 0.5},${-r} ${r},${-r * 0.5} ${r},${r * 0.5} ${r * 0.5},${r} ${-r * 0.5},${r} ${-r},${r * 0.5} ${-r},${-r * 0.5}`;
+}
+
 const cornerPosition = (corner: MapCorner | MapTextPosition, canvas: CanvasSettings) => {
   const top = corner.startsWith('top');
   const align = corner.endsWith('left') ? 'left' : corner.endsWith('right') ? 'right' : 'center';
@@ -480,9 +514,9 @@ const cornerPosition = (corner: MapCorner | MapTextPosition, canvas: CanvasSetti
 };
 
 /** A built-in drawing on the map (factories, ships, offices), centred on a point. */
-const MapIcon: React.FC<{ icon: string; at: [number, number] | number[]; size: number }> = ({ icon, at, size }) => {
+const MapIcon: React.FC<{ icon: string; at: [number, number] | number[]; size: number; colours?: { ink: string; light: string; mid: string; accent: string } }> = ({ icon, at, size, colours }) => {
   // Drawn inline rather than loaded as a picture, so it is there on every rendered frame.
-  const markup = iconMarkup(icon.startsWith('icon:') ? icon : `icon:${icon}`);
+  const markup = iconMarkup(icon.startsWith('icon:') ? icon : `icon:${icon}`, colours);
   if (!markup) return null;
   return <svg x={at[0] - size / 2} y={at[1] - size / 2} width={size} height={size} viewBox="0 0 200 200" dangerouslySetInnerHTML={{ __html: markup }} />;
 };
@@ -1019,15 +1053,105 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
             const at = screen(marker.place.lon, marker.place.lat);
             if (!at) return null;
             const grow = entranceAt(frame, marker.timing);
-            const pulse = marker.pulse && grow >= 1 ? pulseAt(frame - marker.timing.startFrame - marker.timing.durationInFrames, 45) : 0;
+            const since = Math.max(0, frame - marker.timing.startFrame - marker.timing.durationInFrames);
+            const period = Math.max(0.2, marker.pulseSpeed ?? 1) * canvas.fps;
+            const pulse = (since % period) / period;
+            const pulseColor = marker.pulseColor ?? marker.color;
+            const pulseScale = Math.max(1, marker.pulseScale ?? 2.2);
+            const baseRadius = marker.size / 2;
             return (
               <g key={marker.id} opacity={visible}>
                 {marker.pulse && grow >= 1 ? (
-                  <circle cx={at[0]} cy={at[1]} r={(marker.size / 2) * (1 + pulse * 2.2)} fill="none" stroke={marker.color} strokeWidth={2} opacity={1 - pulse} />
+                  (marker.pulseStyle ?? 'ring') === 'beacon' ? (
+                    [0, 1, 2].map((k) => {
+                      const phase = (pulse + k / 3) % 1;
+                      return (
+                        <circle
+                          key={k}
+                          cx={at[0]}
+                          cy={at[1]}
+                          r={baseRadius * (1 + phase * (pulseScale - 1))}
+                          fill="none"
+                          stroke={pulseColor}
+                          strokeWidth={Math.max(1.5, marker.size * 0.1)}
+                          opacity={(1 - phase) * 0.65}
+                        />
+                      );
+                    })
+                  ) : marker.pulseStyle === 'dashed' || marker.pulseStyle === 'burst' ? (
+                    // A dashed white ring that grows and fades; a burst adds short radiating ticks.
+                    <g>
+                      {[0, 0.5].map((shift, k) => {
+                        const phase = (pulse + shift) % 1;
+                        const radius = baseRadius * (0.6 + phase * (pulseScale - 0.6));
+                        return (
+                          <circle
+                            key={k}
+                            cx={at[0]}
+                            cy={at[1]}
+                            r={radius}
+                            fill="none"
+                            stroke={pulseColor}
+                            strokeWidth={Math.max(2, marker.size * 0.06)}
+                            strokeDasharray={`${Math.max(3, radius * 0.16)} ${Math.max(2, radius * 0.1)}`}
+                            opacity={(1 - phase) * 0.9}
+                          />
+                        );
+                      })}
+                      {marker.pulseStyle === 'burst'
+                        ? Array.from({ length: 16 }, (_, k) => {
+                            const angle = (k / 16) * Math.PI * 2;
+                            const inner = baseRadius * (0.9 + pulse * 0.9);
+                            const outer = inner + baseRadius * (k % 2 === 0 ? 0.45 : 0.28);
+                            return (
+                              <line
+                                key={`t${k}`}
+                                x1={at[0] + Math.cos(angle) * inner}
+                                y1={at[1] + Math.sin(angle) * inner}
+                                x2={at[0] + Math.cos(angle) * outer}
+                                y2={at[1] + Math.sin(angle) * outer}
+                                stroke={pulseColor}
+                                strokeWidth={Math.max(2, marker.size * 0.05)}
+                                strokeLinecap="round"
+                                opacity={(1 - pulse) * 0.85}
+                              />
+                            );
+                          })
+                        : null}
+                      <circle cx={at[0]} cy={at[1]} r={baseRadius * 0.55} fill={pulseColor} opacity={0.18} />
+                    </g>
+                  ) : (marker.pulseStyle ?? 'ring') === 'glow' ? (
+                    [0.55, 0.32, 0.16].map((opacity, k) => (
+                      <circle
+                        key={k}
+                        cx={at[0]}
+                        cy={at[1]}
+                        r={baseRadius * (1.4 + k * 0.75 + pulse * 0.35 * (pulseScale - 1))}
+                        fill={pulseColor}
+                        opacity={opacity * (0.7 + 0.3 * Math.sin(pulse * Math.PI * 2))}
+                      />
+                    ))
+                  ) : (
+                    <circle
+                      cx={at[0]}
+                      cy={at[1]}
+                      r={baseRadius * (1 + pulse * (pulseScale - 1))}
+                      fill="none"
+                      stroke={pulseColor}
+                      strokeWidth={2}
+                      opacity={1 - pulse}
+                    />
+                  )
                 ) : null}
                 <g transform={`translate(${at[0]} ${at[1]}) scale(${0.4 + 0.6 * grow})`}>
                   {markerShape(marker.shape, marker.size, marker.color, colors.labelHalo)}
                 </g>
+                {marker.flag && findFlag(marker.flag) ? (
+                  <g transform={`translate(${at[0] + marker.size * 0.7} ${at[1] - marker.size * 0.95}) scale(${grow})`}>
+                    <rect x={-2} y={-2} width={marker.size * 2.4 + 4} height={marker.size * 1.64 + 4} rx={3} fill={colors.labelHalo} />
+                    <svg x={0} y={0} width={marker.size * 2.4} height={marker.size * 1.6} viewBox="0 0 60 40" dangerouslySetInnerHTML={{ __html: flagMarkup(marker.flag ?? '') ?? '' }} />
+                  </g>
+                ) : null}
                 {marker.icon ? (
                   // A small card with the drawing, hanging just below the point (names sit above).
                   <g transform={`translate(${at[0]} ${at[1]}) scale(${grow})`}>
@@ -1111,6 +1235,20 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
         ) : null}
       </svg>
 
+      <Callouts
+        callouts={content.callouts ?? []}
+        frame={frame}
+        fps={canvas.fps}
+        canvas={canvas}
+        screen={screen}
+        dark={isDarkColor(sceneBackground)}
+        font={bodyFont}
+      />
+
+      <BadgeLayer content={content} assets={project.assets} frame={frame} canvas={canvas} screen={screen} idPrefix={layerId} zoom={view.zoom} />
+
+      <Watermark project={project} />
+
       <Headlines
         headlines={content.story?.headlines ?? []}
         frame={frame}
@@ -1128,6 +1266,34 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
         tone={isDarkColor(sceneBackground) ? 'dark' : 'light'}
       />
     </AbsoluteFill>
+  );
+};
+
+/** The channel logo in a corner, from an upload named logo__… or the one picked in the panel. */
+const Watermark: React.FC<{ project: MapProject }> = ({ project }) => {
+  const watermark = project.content.watermark ?? defaultMapWatermark();
+  if (!watermark.enabled) return null;
+  const asset = watermarkAsset(project.assets, watermark);
+  if (!asset?.dataUrl) return null;
+  const { canvas } = project;
+  const width = canvas.width * watermark.width;
+  const margin = canvas.height * 0.045;
+  const top = watermark.corner.startsWith('top');
+  const left = watermark.corner.endsWith('left');
+  return (
+    <img
+      src={asset.dataUrl}
+      alt=""
+      style={{
+        position: 'absolute',
+        width,
+        height: 'auto',
+        [top ? 'top' : 'bottom']: margin,
+        [left ? 'left' : 'right']: margin * 1.2,
+        opacity: watermark.opacity,
+        pointerEvents: 'none',
+      }}
+    />
   );
 };
 
@@ -1211,6 +1377,157 @@ const raised = (edge: string, depth: number) =>
     ...Array.from({ length: depth }, (_, step) => `${(step + 1) * 0.6}px ${step + 1}px 0 ${edge}`),
     `0 ${depth * 2.4}px ${depth * 3.5}px rgba(0, 0, 0, 0.28)`,
   ].join(', ');
+
+/** Figure, meter and flag cards anchored to places, with a thin leader line. */
+const Callouts: React.FC<{
+  callouts: NonNullable<MapProject['content']['callouts']>;
+  frame: number;
+  fps: number;
+  canvas: CanvasSettings;
+  screen: (lon: number, lat: number) => Point | null;
+  dark: boolean;
+  font: string;
+}> = ({ callouts, frame, fps, canvas, screen, dark, font }) => {
+  const visible = callouts.filter((callout) => callout.enabled);
+  if (visible.length === 0) return null;
+  const scale = canvas.height / 1080;
+  const paper = dark ? 'rgba(24, 23, 21, 0.94)' : 'rgba(251, 248, 241, 0.95)';
+  const ink = dark ? '#F4F1E8' : '#1C1C1E';
+  const muted = dark ? '#A8A39A' : '#6E6A63';
+  const track = dark ? '#4A4742' : '#D9D2C5';
+
+  return (
+    <AbsoluteFill style={{ pointerEvents: 'none', fontFamily: font }}>
+      {visible.map((callout) => {
+        const at = screen(callout.place.lon, callout.place.lat);
+        if (!at) return null;
+        const opacity = visibilityAt(frame, callout.timing, callout.exitFrame, callout.exitDuration);
+        if (opacity <= 0.001) return null;
+        const grow = entranceAt(frame, callout.timing);
+        const shownValue = callout.value * Math.max(0, Math.min(1, grow));
+        const valueText = formatMeterValue(shownValue, {
+          prefix: callout.prefix,
+          suffix: callout.suffix,
+          decimals: callout.decimals,
+        });
+        const fraction = meterFraction(shownValue, callout.max);
+        const width = Math.max(170, callout.width * scale);
+        const side = at[0] > canvas.width * 0.6 ? 'left' : 'right';
+        const leader = 38 * scale;
+        const cardY = Math.min(canvas.height - 50 * scale, Math.max(50 * scale, at[1]));
+        const flag = callout.style === 'flag' ? findFlag(callout.flag ?? '') : null;
+        const icon = callout.icon && callout.icon !== 'none' ? iconDataUrl(callout.icon, { ink, accent: callout.color, light: paper, mid: track }) : null;
+        const flagUrl = flag ? flagDataUrl(flag.iso2) : null;
+        const ringSize = 64 * scale;
+        const dash = gaugeDash(fraction, 24);
+        const tip = gaugePoint(32, 32, 24, fraction);
+
+        return (
+          <React.Fragment key={callout.id}>
+            <div
+              style={{
+                position: 'absolute',
+                left: at[0],
+                top: at[1],
+                width: leader,
+                height: 2,
+                background: callout.color,
+                transform: `translate(${side === 'right' ? 0 : -leader}px, -1px) scaleX(${grow})`,
+                transformOrigin: side === 'right' ? '0 50%' : '100% 50%',
+                opacity,
+              }}
+            />
+            <div
+              style={{
+                position: 'absolute',
+                left: at[0] + (side === 'right' ? leader : -leader),
+                top: cardY,
+                width,
+                transform: `translate(${side === 'right' ? '0' : '-100%'}, -50%) translateY(${(1 - grow) * 16 * scale}px)`,
+                opacity,
+              }}
+            >
+              <div
+                style={{
+                  position: 'relative',
+                  boxSizing: 'border-box',
+                  background: paper,
+                  border: `1px solid ${dark ? '#3A3833' : '#E2DBCD'}`,
+                  borderLeft: `4px solid ${callout.color}`,
+                  boxShadow: dark ? '0 12px 28px rgba(0,0,0,0.38)' : '0 12px 28px rgba(40,35,28,0.16)',
+                  padding: `${14 * scale}px ${17 * scale}px`,
+                  transform: `scale(${0.96 + 0.04 * grow})`,
+                  transformOrigin: side === 'right' ? '0 50%' : '100% 50%',
+                }}
+              >
+                {callout.style === 'flag' ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 13 * scale }}>
+                    {flagUrl ? <img src={flagUrl} alt="" style={{ width: 74 * scale, height: 49 * scale, objectFit: 'cover', borderRadius: 2 * scale, boxShadow: `0 0 0 1px ${track}` }} /> : null}
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ color: ink, fontFamily: SANS_FONT_STACK, fontSize: 24 * scale, fontWeight: 700, lineHeight: 1.08, letterSpacing: -0.3 * scale }}>
+                        {callout.text || flag?.name || callout.place.label}
+                      </div>
+                      {callout.subtext ? <div style={{ color: muted, fontSize: 14 * scale, lineHeight: 1.25, marginTop: 3 * scale }}>{callout.subtext}</div> : null}
+                      {callout.note ? <div style={{ color: callout.color, fontSize: 12 * scale, fontStyle: 'italic', lineHeight: 1.25, marginTop: 5 * scale }}>{callout.note}</div> : null}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 * scale }}>
+                      {icon ? <img src={icon} alt="" style={{ width: 38 * scale, height: 38 * scale, flexShrink: 0, opacity: 0.9 }} /> : null}
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        {callout.style === 'meter' ? (
+                          <div style={{ color: muted, fontSize: 12 * scale, fontWeight: 700, letterSpacing: 1.1 * scale, lineHeight: 1.2, textTransform: 'uppercase' }}>
+                            {callout.text || callout.place.label}
+                          </div>
+                        ) : null}
+                        {callout.showValue ? (
+                          <div style={{ color: ink, fontFamily: SANS_FONT_STACK, fontSize: (callout.style === 'meter' ? 38 : 48) * scale, fontWeight: 800, lineHeight: 1.02, letterSpacing: -1.1 * scale, fontVariantNumeric: 'tabular-nums' }}>
+                            {callout.style === 'stat' ? callout.text || valueText : valueText}
+                          </div>
+                        ) : null}
+                        {callout.subtext && callout.style !== 'stat' ? (
+                          <div style={{ color: muted, fontSize: 13 * scale, lineHeight: 1.25, marginTop: 2 * scale }}>{callout.subtext}</div>
+                        ) : callout.style === 'stat' && callout.subtext ? (
+                          <div style={{ color: muted, fontSize: 14 * scale, lineHeight: 1.25, marginTop: 3 * scale }}>{callout.subtext}</div>
+                        ) : null}
+                      </div>
+                      {callout.style === 'meter' && callout.meterStyle === 'ring' ? (
+                        <svg width={ringSize} height={ringSize} viewBox="0 0 64 64" style={{ flexShrink: 0 }}>
+                          <circle cx={32} cy={32} r={24} fill="none" stroke={track} strokeWidth={7} opacity={0.5} />
+                          <circle
+                            cx={32}
+                            cy={32}
+                            r={24}
+                            fill="none"
+                            stroke={callout.color}
+                            strokeWidth={7}
+                            strokeLinecap="round"
+                            strokeDasharray={`${dash.dash} ${dash.circumference}`}
+                            transform="rotate(-90 32 32)"
+                          />
+                          <circle cx={tip.x} cy={tip.y} r={4} fill={callout.color} />
+                        </svg>
+                      ) : null}
+                    </div>
+                    {callout.style === 'meter' && callout.meterStyle === 'bar' ? (
+                      <div style={{ marginTop: 11 * scale, height: 10 * scale, background: track, borderRadius: 999, overflow: 'hidden' }}>
+                        <div style={{ width: `${fraction * 100}%`, height: '100%', background: callout.color, borderRadius: 999 }} />
+                      </div>
+                    ) : null}
+                    {callout.note ? (
+                      <div style={{ color: muted, fontSize: 12 * scale, fontStyle: 'italic', lineHeight: 1.3, marginTop: 8 * scale }}>{callout.note}</div>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            </div>
+          </React.Fragment>
+        );
+      })}
+    </AbsoluteFill>
+  );
+};
 
 /**
  * Big bold titles over the map, timed to the narration (story headlines).

@@ -1,7 +1,7 @@
 {
   "project": {
     "id": "project-sample-motion",
-    "schemaVersion": 9,
+    "schemaVersion": 10,
     "name": "Sample Motion Graphics",
     "compositionType": "motion",
     "canvas": {
@@ -38,17 +38,18 @@
       }
     },
     "background": {
-      "color": "#FCFBF8",
-      "texture": 4,
+      "color": "#F1F1EB",
+      "texture": 0,
       "textureStyle": "film",
       "particles": 0,
       "particleSpeed": 35,
-      "vignette": 5,
-      "glow": 40,
-      "ruled": 11,
+      "vignette": 0,
+      "glow": 0,
+      "ruled": 0,
       "margin": false,
       "movingTextureStyle": "dotted-motion",
-      "movingTextureOpacity": 30,
+      "movingTexture": false,
+      "movingTextureOpacity": 0,
       "movingTextureSpeed": 30
     },
     "assets": [],
@@ -2098,13 +2099,13 @@
         "scale": 1.3
       },
       "palette": {
-        "accent": "#C8402B",
-        "ink": "#1E2840",
-        "muted": "#5C6478",
+        "accent": "#963A5B",
+        "ink": "#292927",
+        "muted": "#6F777C",
         "onAccent": "#FFFFFF",
-        "card": "#FFFFFF",
-        "highlight": "#FFDF5E",
-        "pen": "#C8402B"
+        "card": "#F1F1EB",
+        "highlight": "#5D9296",
+        "pen": "#963A5B"
       },
       "story": "0:00 section 3\n0:00.3 kicker \"Chapter three · The cost squeeze\"\n0:00.6 title \"Why factories are leaving *Germany*\"\n0:02 image coins | at 26% 50% | size 300\n0:02.6 label \"Labour costs\" \"+38% since 2015\" | below coins\n0:03.2 note \"costs went up first\"\n0:04 image factory | at 56% 47% | size 360\n0:04.6 arrow coins -> factory\n0:06 image battery | at 85% 50% | size 300\n0:06.6 arrow factory -> battery | pen\n0:07.4 tag \"Electric era\" | below battery\n0:09 circle battery\n0:10 number \"€4.2 bn\" \"left Germany in 2025\"\n0:11 source \"Destatis, 2025\"\n0:13 clear\n0:13.5 title \"What the new plants need\"\n0:14 image ship | at 26% 52% | size 300\n0:14.4 tag \"Cheap energy\" | below ship\n0:15 image power-plant | at 56% 52% | size 300\n0:15.4 tag \"Fast permits\" | below power-plant\n0:16 image electric-car | at 85% 52% | size 300\n0:16.4 tag \"Big markets\" | below electric-car\n0:17.5 route ship -> power-plant\n0:18 brace ship, power-plant, electric-car \"Germany struggles with all three\" \n0:21 clear\n0:21.5 title \"Four problems at once\"\n0:22 callout \"Underinvestment in roads and rail\"\n0:22.8 callout \"Slow digital rollout\"\n0:23.6 callout \"Too few skilled workers\"\n0:24.4 callout \"Permits that take years\"\n0:25.5 note \"the list is long\"\n",
       "storyEnter": "fade",

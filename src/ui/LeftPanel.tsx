@@ -42,6 +42,7 @@ import { IssueList, countIssues } from './IssueList';
 import { FramingPreview } from './FramingPreview';
 import { TimelineMaterial } from './TimelineEditor';
 import {
+  MapCalloutsEditor,
   MapDataEditor,
   MapHighlightsEditor,
   MapMarkersEditor,
@@ -50,6 +51,7 @@ import {
 } from './MapEditor';
 import { VintageMaterial } from './VintageEditor';
 import { MapStoryPanel } from './MapStoryEditor';
+import { MapBadgeAssetsPanel, MapBadgesEditor, MapConnectorsEditor } from './MapBadgesEditor';
 import { MotionAssetsPanel, MotionElementsPanel, MotionStoryPanel } from './MotionEditor';
 import { ScreenshotMaterial } from './ScreenshotEditor';
 import { MatchCutMaterial } from './MatchCutEditor';
@@ -1484,10 +1486,19 @@ export const LeftPanel: React.FC = () => {
           <PanelSection title="Story (follow the narration)" hint={`${project.content.story?.steps.length ?? 0} steps`}>
             <MapStoryPanel project={project} />
           </PanelSection>
+          <PanelSection
+            title="Badge pictures"
+            hint={(() => {
+              const count = new Set((project.content.badges ?? []).map((badge) => `${badge.kind}:${badge.slug}`)).size;
+              return count === 0 ? 'By name' : `${count} requested`;
+            })()}
+          >
+            <MapBadgeAssetsPanel project={project} />
+          </PanelSection>
           {/* The story makes these; editing them by hand is optional, so they stay folded away. */}
           <details className="border-b border-[var(--studio-border)]">
             <summary className="cursor-pointer px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">
-              Edit by hand — highlights, routes, markers, data
+              Edit by hand — highlights, badges, links, routes, markers, callouts, data
             </summary>
           <PanelSection
             title="Highlights"
@@ -1495,11 +1506,20 @@ export const LeftPanel: React.FC = () => {
           >
             <MapHighlightsEditor project={project} />
           </PanelSection>
+          <PanelSection title="Badges" hint={`${project.content.badges?.length ?? 0} placed`}>
+            <MapBadgesEditor project={project} />
+          </PanelSection>
+          <PanelSection title="Links between badges" hint={`${project.content.connectors?.length ?? 0} drawn`}>
+            <MapConnectorsEditor project={project} />
+          </PanelSection>
           <PanelSection title="Routes" hint={`${project.content.routes.length} drawn`}>
             <MapRoutesEditor project={project} />
           </PanelSection>
           <PanelSection title="Markers" hint={`${project.content.markers.length} placed`}>
             <MapMarkersEditor project={project} />
+          </PanelSection>
+          <PanelSection title="Callouts" hint={`${project.content.callouts?.length ?? 0} placed`}>
+            <MapCalloutsEditor project={project} />
           </PanelSection>
           <PanelSection title="Data map" hint={project.content.choropleth.enabled ? 'On' : 'Off'}>
             <MapDataEditor project={project} />

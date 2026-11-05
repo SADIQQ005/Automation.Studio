@@ -49,6 +49,20 @@ describe('suspectFrames on a grid', () => {
     frames[6] = page(0, false);
     expect(suspectFrames(frames)).toEqual([6]);
   });
+  it('finds a blink confined to a few fine text strokes', () => {
+    const frames = Array.from({ length: 8 }, () => new Uint8Array(THUMB_WIDTH * THUMB_HEIGHT).fill(245));
+    // A tiny 2 × 2 dark glyph detail would be diluted below the jump threshold
+    // by the old 12 × 12 cells, despite being a visible flash at playback size.
+    for (let y = 40; y < 42; y += 1) {
+      for (let x = 80; x < 82; x += 1) frames[3][y * THUMB_WIDTH + x] = 20;
+    }
+    expect(suspectFrames(frames)).toEqual([3]);
+  });
+  it('finds a one-pixel blink in a fine progress segment', () => {
+    const frames = Array.from({ length: 8 }, () => new Uint8Array(THUMB_WIDTH * THUMB_HEIGHT).fill(245));
+    frames[3][40 * THUMB_WIDTH + 80] = 20;
+    expect(suspectFrames(frames)).toEqual([3]);
+  });
   it('does not flag a number that appears and stays', () => {
     const frames = Array.from({ length: 12 }, (_, i) => page(0, i >= 6));
     expect(suspectFrames(frames)).toEqual([]);

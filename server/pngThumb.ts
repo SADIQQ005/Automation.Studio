@@ -74,16 +74,16 @@ export function pngThumbnail(png: Buffer, thumbWidth = 64, thumbHeight = 36): Ui
       }
     }
     position += stride;
-    // Every other row and column is plenty for a thumbnail.
-    if ((y & 1) === 0) {
-      const rowCell = Math.min(thumbHeight - 1, Math.floor((y * thumbHeight) / height)) * thumbWidth;
-      for (let x = 0; x < width; x += 2) {
-        const i = x * channels;
-        const grey = rgb ? current[i] * 0.2126 + current[i + 1] * 0.7152 + current[i + 2] * 0.0722 : current[i];
-        const cell = rowCell + columnCell[x];
-        sums[cell] += grey;
-        counts[cell] += 1;
-      }
+    // Average every source pixel into its thumbnail pixel. Striding through
+    // the image aliases thin glyph strokes and narrow bar segments, which can
+    // make a one-frame blink disappear from the repair check.
+    const rowCell = Math.min(thumbHeight - 1, Math.floor((y * thumbHeight) / height)) * thumbWidth;
+    for (let x = 0; x < width; x += 1) {
+      const i = x * channels;
+      const grey = rgb ? current[i] * 0.2126 + current[i + 1] * 0.7152 + current[i + 2] * 0.0722 : current[i];
+      const cell = rowCell + columnCell[x];
+      sums[cell] += grey;
+      counts[cell] += 1;
     }
     const swap = previous;
     previous = current;

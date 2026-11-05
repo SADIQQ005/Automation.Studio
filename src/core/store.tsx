@@ -32,6 +32,8 @@ import type {
   MapStyle,
   MotionProject,
   TimelineProject,
+  MapProject,
+  VintageProject,
   ScreenshotProject,
   MatchCutProject,
   VintageAnimation,
@@ -143,6 +145,10 @@ interface WorkspaceValue {
   /** Changes the Timeline project as a whole (pictures for the year cards live in its assets). */
   updateTimeline: (updater: (current: TimelineProject) => TimelineProject) => void;
   updateMapContent: (patch: Partial<MapContent>) => void;
+  /** Changes the map project as a whole (badge pictures live in its assets). */
+  updateMap: (updater: (current: MapProject) => MapProject) => void;
+  /** Changes the Vintage Film project as a whole (the logo lives in its assets). */
+  updateVintage: (updater: (current: VintageProject) => VintageProject) => void;
   updateMapStyle: (patch: Partial<MapStyle>) => void;
   /** Changes the Motion Graphics project. */
   updateMotion: (updater: (current: MotionProject) => MotionProject) => void;
@@ -831,6 +837,14 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     });
   }, []);
 
+  const updateMap = useCallback((updater: (current: MapProject) => MapProject) => {
+    setMapProject((current) => (current.compositionType === 'map' ? updater(current) : current));
+  }, []);
+
+  const updateVintage = useCallback((updater: (current: VintageProject) => VintageProject) => {
+    setVintageProject((current) => (current.compositionType === 'vintage' ? updater(current) : current));
+  }, []);
+
   const updateTimeline = useCallback((updater: (current: TimelineProject) => TimelineProject) => {
     setTimelineProject((current) => (current.compositionType === 'timeline' ? updater(current) : current));
   }, []);
@@ -1162,6 +1176,8 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       setTimelineAnimation,
       setTimelineEntries,
       updateMapContent,
+      updateMap,
+      updateVintage,
       updateMapStyle,
       applyMapStory,
       updateMotion,
@@ -1236,6 +1252,8 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       setTimelineAnimation,
       setTimelineEntries,
       updateMapContent,
+      updateMap,
+      updateVintage,
       updateMapStyle,
       applyMapStory,
       updateMotion,

@@ -7,14 +7,29 @@ import type {
   MotionElement,
   MotionEnter,
   MotionLoop,
+  MotionPalette,
   MotionTextStyle,
 } from '../types';
 import { anchorAt, anchorTo, newMotionElement } from './defaults';
 import { elementBox, lastMotionSecond } from './animate';
-import { findBuiltInIcon } from './icons';
+import { findBuiltInIcon, isBuiltInIcon } from './icons';
+import { findFlag } from '../infographic/flags';
+import { parseCounterTarget } from '../text/counter';
 
 /** Everything the story builds carries this prefix, so a rebuild replaces only its own work. */
 export const MOTION_STORY_PREFIX = 'story-';
+
+const STORY_STYLE_PALETTES: Record<string, MotionPalette> = {
+  'share-strips': { accent: '#D3133B', ink: '#39383A', muted: '#777276', onAccent: '#FFFFFF', card: '#F7F4EE', highlight: '#F2A7B5', pen: '#D3133B' },
+  'human-statistic': { accent: '#E76A7C', ink: '#37383A', muted: '#77777A', onAccent: '#FFFFFF', card: '#F5F1E9', highlight: '#8CCDE0', pen: '#E76A7C' },
+  'editorial-diagram': { accent: '#D9695D', ink: '#302E2B', muted: '#77716B', onAccent: '#FFFFFF', card: '#F7F4EE', highlight: '#E9C4A4', pen: '#D9695D' },
+  'balance-comparison': { accent: '#C34E32', ink: '#313A43', muted: '#6F777C', onAccent: '#FFFFFF', card: '#F3EFE5', highlight: '#A8D7E5', pen: '#C34E32' },
+  'people-count': { accent: '#E95545', ink: '#18233F', muted: '#686A6D', onAccent: '#FFFFFF', card: '#FFFFFF', highlight: '#E95545', pen: '#E95545' },
+  'population-through-time': { accent: '#D94A36', ink: '#64534A', muted: '#6D675D', onAccent: '#FFFFFF', card: '#F7F0DF', highlight: '#E5A82F', pen: '#D94A36' },
+  'pictogram-comparison': { accent: '#963A5B', ink: '#26252B', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F6F4F1', highlight: '#5D9296', pen: '#963A5B' },
+  'orbital-route': { accent: '#D90D36', ink: '#343536', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F4F4EF', highlight: '#E89AAA', pen: '#D90D36' },
+  'paired-stat-bubbles': { accent: '#E3133B', ink: '#292927', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F1F1EB', highlight: '#CFD1CB', pen: '#E3133B' },
+};
 
 export const normalizeName = (value: string) =>
   value
@@ -191,6 +206,8 @@ export interface MotionStoryResult {
   elements: MotionElement[];
   camera: MotionCameraKey[];
   problems: string[];
+  /** Palette selected by a `style NAME` beat, or null when the story has none. */
+  palette: MotionPalette | null;
   /** Seconds the last thing finishes, for sizing the clip. */
   lastSecond: number;
 }
@@ -245,6 +262,7 @@ export function buildMotionStory(
   const problems: string[] = [];
   const drafts: Draft[] = [];
   const camera: MotionCameraKey[] = [];
+  let palette: MotionPalette | null = null;
   let scene = 0;
   let serial = 0;
   let callouts = 0;
@@ -299,6 +317,10 @@ export function buildMotionStory(
     let color: string | null = null;
     let zoom: number | null = null;
     let iconName: string | null = null;
+    let meterMax: number | null = null;
+    let segmentCount: number | null = null;
+    let pulseSpeed: number | null = null;
+    let pulseStrength: number | null = null;
     const flags = new Set<string>();
     for (const option of optionParts) {
       const key = option.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -313,6 +335,10 @@ export function buildMotionStory(
       const asMatch = /^as\s+(.+)$/.exec(key);
       const iconMatch = /^icon\s+(.+)$/.exec(key);
       const curve = /^curve\s+(-?\d+(?:\.\d+)?)$/.exec(key);
+      const maxMatch = /^max\s+(\d+(?:\.\d+)?)$/.exec(key);
+      const segmentsMatch = /^segments\s+(\d+)$/.exec(key);
+      const speedMatch = /^speed\s+(\d+(?:\.\d+)?)$/.exec(key);
+      const strengthMatch = /^strength\s+(\d+(?:\.\d+)?)$/.exec(key);
       if (POSITIONS[key]) placement = { kind: 'at', x: POSITIONS[key][0] * W, y: POSITIONS[key][1] * H };
       // "over 0.4" is a length, not "above an element called 0.4".
       else if (over) enterSeconds = Number(over[1]);
@@ -330,9 +356,13 @@ export function buildMotionStory(
       else if (asMatch) alias = asMatch[1].trim();
       else if (iconMatch) iconName = iconMatch[1].trim();
       else if (curve) flags.add(`curve:${curve[1]}`);
+      else if (maxMatch) meterMax = Number(maxMatch[1]);
+      else if (segmentsMatch) segmentCount = Number(segmentsMatch[1]);
+      else if (speedMatch) pulseSpeed = Number(speedMatch[1]);
+      else if (strengthMatch) pulseStrength = Number(strengthMatch[1]);
       else if (ENTER_WORDS[key]) enter = ENTER_WORDS[key];
       else if (LOOP_WORDS[key] !== undefined) loop = LOOP_WORDS[key];
-      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'huge', 'giant', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route'].includes(key)) flags.add(key);
+      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'huge', 'giant', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route', 'ring', 'bar', 'beacon', 'round', 'pole', 'no value', 'still'].includes(key)) flags.add(key);
       else problems.push(`${where}: did not understand "${option}".`);
     }
 
@@ -350,13 +380,24 @@ export function buildMotionStory(
         if (element.kind === 'text' || element.kind === 'stat') {
           if (['tag', 'label', 'caption', 'highlight', 'underline', 'callout'].includes(element.textStyle)) element.fill = color;
           else element.color = color;
-        } else element.strokeColor = color;
+        } else if (element.kind === 'meter') element.fill = color;
+        else if (element.kind === 'flag') element.color = color;
+        else if (element.kind === 'pulse') element.pulseColor = color;
+        else if (element.kind === 'image' && isBuiltInIcon(element.assetId ?? '')) element.color = color;
+        else element.strokeColor = color;
       }
       drafts.push({ element, placement, scene, follows, sized: sizeWidth !== null });
       return element;
     };
 
     switch (command) {
+      case 'style': {
+        const styleName = rest.toLowerCase().replace(/^['"]|['"]$/g, '').trim();
+        const stylePalette = STORY_STYLE_PALETTES[styleName];
+        if (stylePalette) palette = stylePalette;
+        else problems.push(`${where}: unknown style "${rest}". Try ${Object.keys(STORY_STYLE_PALETTES).join(', ')}.`);
+        break;
+      }
       case 'image':
       case 'show':
       case 'picture':
@@ -431,7 +472,7 @@ export function buildMotionStory(
           fontWeight: TEXT_WEIGHTS[style],
           uppercase: style === 'tag' || style === 'label',
           letterSpacing: style === 'tag' || style === 'label' ? 2 : style === 'heading' ? -1 : 0,
-          font: flags.has('sans') ? 'sans' : flags.has('condensed') || style === 'tag' || style === 'number' ? 'condensed' : 'serif',
+          font: flags.has('serif') ? 'serif' : flags.has('condensed') || style === 'tag' || style === 'number' ? 'condensed' : 'sans',
           width: sizeWidth ?? Math.round(Math.min(W * 0.92, (TEXT_WIDTHS[style] ?? 900) * Math.max(1, scaleBy / 1.4))),
           // Poster-sized words sit centred on their spot.
           align: scaleBy >= 2.2 ? 'center' : TEXT_ALIGN[style] ?? 'center',
@@ -457,6 +498,88 @@ export function buildMotionStory(
           countUp: !flags.has('still') && /\d/.test(value),
         });
         push(timing(element, 'rise'));
+        break;
+      }
+      case 'meter':
+      case 'progress':
+      case 'gauge':
+      case 'bar': {
+        const parsedRest = /^\s*["“']?([^"“”'\s]+)["”']?\s*(.*)$/.exec(rest);
+        const valueText = parsedRest?.[1] ?? '';
+        const [label = '', note = ''] = quoted(parsedRest?.[2] ?? '');
+        const parsedValue = parseCounterTarget(valueText);
+        if (!parsedValue) {
+          problems.push(`${where}: give the ${command === 'gauge' ? 'gauge' : 'meter'} a number, e.g. "0:04 gauge 72% \\"Renewables\\" | icon wind turbine".`);
+          break;
+        }
+        const percent = parsedValue.suffix.includes('%');
+        const max = meterMax ?? (percent ? 100 : Math.max(100, parsedValue.value));
+        const ring = command === 'gauge' || flags.has('ring');
+        const element = newMotionElement('meter', {
+          id: id('meter'),
+          name: alias ?? (label || valueText),
+          text: label || valueText,
+          subtext: '',
+          note,
+          meterStyle: ring ? 'ring' : 'bar',
+          strokeWidth: ring ? 14 : 22,
+          value: parsedValue.value,
+          valueMax: Math.max(0.0001, max),
+          valuePrefix: parsedValue.prefix.trim(),
+          valueSuffix: parsedValue.suffix.trim(),
+          valueDecimals: parsedValue.decimals,
+          segments: segmentCount ?? 0,
+          showValue: !flags.has('no value'),
+          countUp: !flags.has('still'),
+          iconAssetId: iconName ? (findAsset(assets, iconName) ?? findBuiltInIcon(iconName))?.id ?? null : null,
+          fill: color ?? null,
+          width: sizeWidth ?? (ring ? 300 : 560),
+          height: sizeHeight ?? (ring ? 300 : 170),
+        });
+        if (iconName && !element.iconAssetId) problems.push(`${where}: no uploaded picture or built-in icon is called "${iconName}".`);
+        push(timing(element, 'fade'));
+        break;
+      }
+      case 'flag': {
+        const quotedParts = [...rest.matchAll(/["“']([^"“”']*)["”']/g)].map((match) => match[1].trim()).filter(Boolean);
+        const unquoted = rest.replace(/["“][^"”]*["”]|'[^']*'/g, ' ').trim();
+        const countryQuery = unquoted || quotedParts[0] || '';
+        const flag = findFlag(countryQuery) ?? findFlag(rest);
+        if (!flag) {
+          problems.push(`${where}: "${countryQuery || rest}" is not in the built-in flag set. Try US, UK, China, Germany, India, Brazil, South Africa…`);
+          break;
+        }
+        const caption = unquoted ? quotedParts.join(' ') : quotedParts.slice(1).join(' ');
+        const element = newMotionElement('flag', {
+          id: id('flag'),
+          name: alias ?? flag.name,
+          flagCode: flag.iso2,
+          flagShape: flags.has('round') ? 'round' : 'rect',
+          flagPole: flags.has('pole'),
+          text: caption || flag.name,
+          width: sizeWidth ?? 300,
+        });
+        push(timing(element, 'pop'));
+        break;
+      }
+      case 'pulse':
+      case 'emphasize':
+      case 'emphasis': {
+        const targetName = rest.trim();
+        const target = targetName ? byName(targetName) : null;
+        if (targetName && !target) {
+          problems.push(`${where}: nothing called "${targetName}" to pulse around.`);
+          break;
+        }
+        const element = newMotionElement('pulse', {
+          id: id('pulse'),
+          name: alias ?? (target ? `pulse around ${target.element.name}` : 'pulse'),
+          pulseTarget: target?.element.id ?? null,
+          pulseStyle: flags.has('glow') ? 'glow' : flags.has('beacon') ? 'beacon' : 'ring',
+          pulseSpeed: pulseSpeed ?? 0.9,
+          pulseIntensity: pulseStrength ?? 1.2,
+        });
+        push(timing(element, 'fade'));
         break;
       }
       case 'pin':
@@ -565,6 +688,7 @@ export function buildMotionStory(
           dotStart: isLine && flags.has('dots'),
           dotEnd: isLine && flags.has('dots'),
         });
+        if (arrowStyle === 'route') element.loopAmount = pulseSpeed ?? 1;
         push(timing(element, 'draw'));
         drafts[drafts.length - 1].placement = { kind: 'at', x: 0, y: 0 };
         break;
@@ -722,7 +846,7 @@ export function buildMotionStory(
         break;
       }
       default:
-        problems.push(`${where}: "${command}" is not something the story knows. Try image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear.`);
+        problems.push(`${where}: "${command}" is not something the story knows. Try style, image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, meter, gauge, flag, pulse, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear.`);
     }
   });
 
@@ -744,7 +868,7 @@ export function buildMotionStory(
   });
 
   const elements = drafts.map((draft) => draft.element);
-  return { elements, camera: resolvedCamera, problems, lastSecond: Math.max(lastMotionSecond(elements), ...resolvedCamera.map((key) => key.at)) };
+  return { elements, camera: resolvedCamera, problems, palette, lastSecond: Math.max(lastMotionSecond(elements), ...resolvedCamera.map((key) => key.at)) };
 }
 
 /** Places everything that was not given a position, scene by scene. */
@@ -771,7 +895,7 @@ function layout(drafts: Draft[], W: number, H: number) {
     });
 
     // Stat cards fill a grid of up to three across.
-    const stats = group.filter((draft) => draft.element.kind === 'stat' && draft.placement.kind === 'auto');
+    const stats = group.filter((draft) => (draft.element.kind === 'stat' || draft.element.kind === 'meter') && draft.placement.kind === 'auto');
     const columns = Math.min(3, Math.max(1, stats.length));
     const rows = Math.ceil(stats.length / columns);
     stats.forEach((draft, index) => {
@@ -780,13 +904,29 @@ function layout(drafts: Draft[], W: number, H: number) {
       const element = draft.element;
       if (!draft.sized) {
         element.width = Math.min(element.width, (pageWidth * 0.9) / columns - 30);
-        element.height = Math.round(element.width * 0.48);
+        element.height =
+          element.kind === 'meter'
+            ? element.meterStyle === 'ring'
+              ? element.width
+              : Math.max(140, Math.min(element.height, element.width * 0.4))
+            : Math.round(element.width * 0.48);
       }
       const gap = 30;
       const totalW = columns * element.width + (columns - 1) * gap;
       const totalH = rows * element.height + (rows - 1) * gap;
       element.x = Math.round(pageLeft + (pageWidth - totalW) / 2 + element.width / 2 + column * (element.width + gap));
       element.y = Math.round((H - totalH) / 2 + element.height / 2 + row * (element.height + gap));
+    });
+
+    // Flags without a spot share a row under the page.
+    const autoFlags = group.filter((draft) => draft.element.kind === 'flag' && draft.placement.kind === 'auto');
+    autoFlags.forEach((draft, index) => {
+      const element = draft.element;
+      if (!draft.sized && autoFlags.length > 1) {
+        element.width = Math.min(element.width, (pageWidth * 0.86) / autoFlags.length - 30);
+      }
+      element.x = Math.round(pageLeft + (pageWidth / (autoFlags.length + 1)) * (index + 1));
+      element.y = Math.round(H * 0.66);
     });
 
     for (const draft of group) {
@@ -804,7 +944,7 @@ function layout(drafts: Draft[], W: number, H: number) {
         if (target) placeBeside(element, target.element, placement.side);
         continue;
       }
-      if (element.kind === 'image' || element.kind === 'stat') continue;
+      if (element.kind === 'image' || element.kind === 'stat' || element.kind === 'meter' || element.kind === 'flag' || element.kind === 'pulse') continue;
       if (element.kind === 'text') {
         const anchor = draft.follows ? drafts.find((entry) => entry.element.id === draft.follows)?.element : null;
         const sx = W / 1920;

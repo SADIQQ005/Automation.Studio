@@ -5,6 +5,7 @@ import { EASING_OPTIONS } from '../engine/animation';
 import type {
   EasingName,
   KeyframeTiming,
+  MapCallout,
   MapCamera,
   MapCameraKeyframe,
   MapChoropleth,
@@ -29,6 +30,7 @@ import {
   MAP_ZOOM_MIN,
   defaultChoropleth,
   mapItemId,
+  newCallout,
   newCameraKeyframe,
   newHighlight,
   newMarker,
@@ -43,6 +45,8 @@ import {
   sortedCameraKeyframes,
 } from '../core/map/geometry';
 import { parseChoropleth } from '../core/map/choropleth';
+import { BUILT_IN_ICONS } from '../core/motion/icons';
+import { FLAG_COUNTRIES } from '../core/infographic/flags';
 import { mapReliefAsset } from '../core/map/validate';
 import {
   DEFAULT_RELIEF_LONG_EDGE,
@@ -69,21 +73,21 @@ import {
 /* Shared pieces                                                       */
 /* ------------------------------------------------------------------ */
 
-const finite = (value: number, fallback: number) => (Number.isFinite(value) ? value : fallback);
+export const finite = (value: number, fallback: number) => (Number.isFinite(value) ? value : fallback);
 
-const smallButton =
+export const smallButton =
   'flex items-center justify-center gap-1.5 rounded-sm border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)]';
 
 const iconButton =
   'text-[var(--studio-ink-muted)] transition-colors hover:text-[var(--studio-ink)] disabled:opacity-30';
 
-const SubHeading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+export const SubHeading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="mb-2 mt-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--studio-ink-muted)] first:mt-0">
     {children}
   </div>
 );
 
-const TimingFields: React.FC<{
+export const TimingFields: React.FC<{
   timing: KeyframeTiming;
   onChange: (timing: KeyframeTiming) => void;
   startLabel?: string;
@@ -119,7 +123,7 @@ const TimingFields: React.FC<{
   </>
 );
 
-const ExitFields: React.FC<{
+export const ExitFields: React.FC<{
   exitFrame: number | null;
   exitDuration: number;
   suggestedFrame: number;
@@ -203,6 +207,20 @@ const LabelStyleFields: React.FC<{
         <NumberField label="Nudge down (px)" value={style.offsetY} onChange={(offsetY) => set({ offsetY: finite(offsetY, 0) })} />
       </div>
       <OptionalColorField label="Text colour" value={style.color} automatic={automaticColor} onChange={(color) => set({ color })} />
+      <ToggleRow
+        label="Colour label background"
+        checked={style.backgroundColor !== null}
+        onChange={(checked) => set({ backgroundColor: checked ? '#00D45A' : null, halo: checked ? false : style.halo })}
+      />
+      {style.backgroundColor !== null ? (
+        <>
+          <ColorField label="Label background" value={style.backgroundColor} onChange={(backgroundColor) => set({ backgroundColor })} />
+          <div className="grid grid-cols-2 gap-3">
+            <NumberField label="Tag padding across" value={style.paddingX} min={0} max={100} onChange={(paddingX) => set({ paddingX: finite(paddingX, 8) })} />
+            <NumberField label="Tag padding down" value={style.paddingY} min={0} max={100} onChange={(paddingY) => set({ paddingY: finite(paddingY, 4) })} />
+          </div>
+        </>
+      ) : null}
       <ToggleRow label="Capitals" checked={style.uppercase} onChange={(uppercase) => set({ uppercase })} />
       <ToggleRow label="Halo behind text" checked={style.halo} onChange={(halo) => set({ halo })} />
     </>
@@ -217,7 +235,7 @@ function compassName(angle: number): string {
 }
 
 /** A collapsible card for one highlight, marker or route, with show/duplicate/reorder/remove. */
-const ItemCard: React.FC<{
+export const ItemCard: React.FC<{
   title: string;
   subtitle?: string;
   enabled: boolean;
@@ -260,7 +278,7 @@ const ItemCard: React.FC<{
   );
 };
 
-function moveItem<T>(list: T[], index: number, direction: -1 | 1): T[] {
+export function moveItem<T>(list: T[], index: number, direction: -1 | 1): T[] {
   const target = index + direction;
   if (target < 0 || target >= list.length) return list;
   const next = [...list];
@@ -324,7 +342,7 @@ const PlaceSearch: React.FC<{
   );
 };
 
-const PlaceFields: React.FC<{
+export const PlaceFields: React.FC<{
   heading: string;
   place: MapPlace;
   onChange: (place: MapPlace) => void;
@@ -705,16 +723,24 @@ export const MapHighlightsEditor: React.FC<{ project: MapProject }> = ({ project
       ))}
       <button type="button" className={cn(smallButton, 'w-full')} onClick={() => {
         const accents = mapAccentsFor(project.content.style.paletteId, project.content.style.colors);
+        const labelTag = mapPaletteById(project.content.style.paletteId)?.labelTag;
         const color = highlights.length === 0 ? accents.highlight : accents.cycle[highlights.length % accents.cycle.length];
         const primary = color === accents.highlight;
+        const highlight = newHighlight([]);
         set([
           ...highlights,
           {
-            ...newHighlight([]),
+            ...highlight,
             name: `Highlight ${highlights.length + 1}`,
             color,
             outlineColor: primary ? accents.highlightOutline : shade(color, -0.35),
             frontColor: primary ? accents.front : shade(color, -0.55),
+            label: {
+              ...highlight.label,
+              backgroundColor: labelTag?.backgroundColor ?? null,
+              color: labelTag?.color ?? null,
+              halo: !labelTag,
+            },
           },
         ]);
       }}>
@@ -760,6 +786,9 @@ export const MapMarkersEditor: React.FC<{ project: MapProject }> = ({ project })
               { value: 'ring', label: 'Ring' },
               { value: 'pin', label: 'Pin' },
               { value: 'square', label: 'Square' },
+              { value: 'hexagon', label: 'Hexagon' },
+              { value: 'star', label: 'Star (a named site)' },
+              { value: 'none', label: 'None (label or pulse only)' },
             ]}
             onChange={(shape) => update(item.id, { shape: shape as MapMarker['shape'] })}
           />
@@ -767,7 +796,35 @@ export const MapMarkersEditor: React.FC<{ project: MapProject }> = ({ project })
             <ColorField label="Colour" value={item.color} onChange={(color) => update(item.id, { color })} />
             <NumberField label="Size" value={item.size} min={1} max={200} onChange={(size) => update(item.id, { size: finite(size, 14) })} />
           </div>
+          <SelectField
+            label="Flag beside it"
+            value={item.flag ?? ''}
+            options={[{ value: '', label: 'No flag' }, ...FLAG_COUNTRIES.map((flag) => ({ value: flag.iso2, label: flag.name }))]}
+            onChange={(flag) => update(item.id, { flag: flag || null })}
+          />
           <ToggleRow label="Pulse" checked={item.pulse} onChange={(pulse) => update(item.id, { pulse })} />
+          {item.pulse ? (
+            <>
+              <SegmentedControl
+                label="Pulse style"
+                value={item.pulseStyle}
+                options={[
+                  { value: 'ring', label: 'Ring' },
+                  { value: 'beacon', label: 'Beacon' },
+                  { value: 'glow', label: 'Glow' },
+                  { value: 'dashed', label: 'Dashed' },
+                  { value: 'burst', label: 'Burst' },
+                ]}
+                onChange={(pulseStyle) => update(item.id, { pulseStyle: pulseStyle as MapMarker['pulseStyle'] })}
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <NumberField label="Cycles per second" value={item.pulseSpeed} min={0.1} max={5} step={0.1} onChange={(pulseSpeed) => update(item.id, { pulseSpeed: Math.max(0.1, finite(pulseSpeed, 1)) })} />
+                <NumberField label="Growth" value={item.pulseScale} min={1} max={6} step={0.1} onChange={(pulseScale) => update(item.id, { pulseScale: Math.max(1, finite(pulseScale, 2.2)) })} />
+              </div>
+              <ToggleRow label="Pulse in the marker colour" checked={item.pulseColor === null} onChange={(match) => update(item.id, { pulseColor: match ? null : item.color })} />
+              {item.pulseColor !== null ? <ColorField label="Pulse colour" value={item.pulseColor} onChange={(pulseColor) => update(item.id, { pulseColor })} /> : null}
+            </>
+          ) : null}
           <SubHeading>Timing</SubHeading>
           <TimingFields timing={item.timing} onChange={(timing) => update(item.id, { timing })} durationLabel="Pop-in duration" />
           <ExitFields exitFrame={item.exitFrame} exitDuration={item.exitDuration} suggestedFrame={Math.max(0, project.canvas.durationInFrames - 30)} onChange={(patch) => update(item.id, patch)} />
@@ -783,6 +840,122 @@ export const MapMarkersEditor: React.FC<{ project: MapProject }> = ({ project })
       >
         <Plus size={13} strokeWidth={2} />
         Add a marker
+      </button>
+    </div>
+  );
+};
+
+
+/* ------------------------------ Callouts --------------------------- */
+
+export const MapCalloutsEditor: React.FC<{ project: MapProject }> = ({ project }) => {
+  const { updateMapContent } = useWorkspace();
+  const callouts = project.content.callouts ?? [];
+  const { style } = project.content;
+  const set = (list: MapCallout[]) => updateMapContent({ callouts: list });
+  const update = (id: string, patch: Partial<MapCallout>) => set(callouts.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+
+  return (
+    <div>
+      {callouts.length === 0 ? (
+        <Notice>Callouts hang a figure, progress meter or country flag beside a place on the map: debt, growth, population, conflict.</Notice>
+      ) : null}
+      {callouts.map((item, index) => (
+        <ItemCard
+          key={item.id}
+          title={item.text || item.place.label || `Callout ${index + 1}`}
+          subtitle={`${item.style === 'meter' ? 'Meter' : item.style === 'flag' ? 'Flag' : 'Figure'} · ${item.place.label}`}
+          enabled={item.enabled}
+          onToggle={(enabled) => update(item.id, { enabled })}
+          onRemove={() => set(callouts.filter((entry) => entry.id !== item.id))}
+          onDuplicate={() => set([...callouts.slice(0, index + 1), { ...item, id: mapItemId('cl') }, ...callouts.slice(index + 1)])}
+          onMove={(direction) => set(moveItem(callouts, index, direction))}
+          isFirst={index === 0}
+          isLast={index === callouts.length - 1}
+          defaultOpen={callouts.length === 1}
+        >
+          <PlaceFields heading="Anchor" place={item.place} onChange={(place) => update(item.id, { place })} />
+          <SelectField
+            label="Style"
+            value={item.style}
+            options={[
+              { value: 'stat', label: 'A figure with a caption' },
+              { value: 'meter', label: 'Progress bar or ring gauge' },
+              { value: 'flag', label: 'Country flag' },
+            ]}
+            onChange={(styleValue) => update(item.id, { style: styleValue as MapCallout['style'] })}
+          />
+          <TextField
+            label={item.style === 'flag' ? 'Caption' : item.style === 'meter' ? 'Label above the number' : 'The figure'}
+            value={item.text}
+            onChange={(text) => update(item.id, { text })}
+          />
+          {item.style === 'flag' ? (
+            <SelectField
+              label="Country flag"
+              value={item.flag ?? ''}
+              options={[{ value: '', label: 'No flag' }, ...FLAG_COUNTRIES.map((flag) => ({ value: flag.iso2, label: flag.name }))]}
+              onChange={(flag) => update(item.id, { flag: flag || null })}
+            />
+          ) : null}
+          <TextField label="Under the figure" value={item.subtext} onChange={(subtext) => update(item.id, { subtext })} />
+          <TextField label="Small note" value={item.note} onChange={(note) => update(item.id, { note })} />
+          {item.style !== 'flag' ? (
+            <SelectField
+              label="Drawing"
+              value={item.icon ?? ''}
+              options={[{ value: '', label: 'No icon' }, ...BUILT_IN_ICONS.map((icon) => ({ value: icon.id, label: icon.label }))]}
+              onChange={(icon) => update(item.id, { icon: icon || null })}
+            />
+          ) : null}
+          {item.style === 'meter' ? (
+            <>
+              <SubHeading>Meter</SubHeading>
+              <SegmentedControl
+                label="Shape"
+                value={item.meterStyle}
+                options={[
+                  { value: 'bar', label: 'Progress bar' },
+                  { value: 'ring', label: 'Ring gauge' },
+                ]}
+                onChange={(meterStyle) => update(item.id, { meterStyle: meterStyle as MapCallout['meterStyle'] })}
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <NumberField label="Value" value={item.value} onChange={(value) => update(item.id, { value: finite(value, 0) })} />
+                <NumberField label="Out of (maximum)" value={item.max} min={0.0001} onChange={(max) => update(item.id, { max: Math.max(0.0001, finite(max, 100)) })} />
+                <TextField label="Prefix" value={item.prefix} onChange={(prefix) => update(item.id, { prefix })} />
+                <TextField label="Suffix" value={item.suffix} onChange={(suffix) => update(item.id, { suffix })} />
+                <NumberField label="Decimals" value={item.decimals} min={0} max={6} step={1} onChange={(decimals) => update(item.id, { decimals: Math.round(Math.max(0, Math.min(6, finite(decimals, 0)))) })} />
+                <div />
+              </div>
+              <ToggleRow label="Show the value" checked={item.showValue} onChange={(showValue) => update(item.id, { showValue })} />
+            </>
+          ) : null}
+          <SubHeading>Card</SubHeading>
+          <div className="grid grid-cols-2 gap-3">
+            <ColorField label="Accent colour" value={item.color} onChange={(color) => update(item.id, { color })} />
+            <NumberField label="Width" value={item.width} min={120} max={1200} onChange={(width) => update(item.id, { width: Math.max(120, finite(width, 360)) })} />
+          </div>
+          <SubHeading>Timing</SubHeading>
+          <TimingFields timing={item.timing} onChange={(timing) => update(item.id, { timing })} durationLabel="Card-in duration" />
+          <ExitFields exitFrame={item.exitFrame} exitDuration={item.exitDuration} suggestedFrame={Math.max(0, project.canvas.durationInFrames - 30)} onChange={(patch) => update(item.id, patch)} />
+        </ItemCard>
+      ))}
+      <button
+        type="button"
+        className={cn(smallButton, 'w-full')}
+        onClick={() =>
+          set([
+            ...callouts,
+            newCallout(
+              { label: 'New place', lon: 0, lat: 0 },
+              { color: mapAccentsFor(project.content.style.paletteId, style.colors).highlight },
+            ),
+          ])
+        }
+      >
+        <Plus size={13} strokeWidth={2} />
+        Add a callout
       </button>
     </div>
   );

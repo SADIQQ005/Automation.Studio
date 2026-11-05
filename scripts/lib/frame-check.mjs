@@ -687,6 +687,13 @@ export const MAP_SAMPLE_TIMES = [
 const isMapOcean = (r, g, b) => b - r >= 3 && r >= 175 && r <= 228 && g >= r;
 const isMapLand = (r, g, b) => Math.min(r, g, b) >= 214 && Math.max(r, g, b) - Math.min(r, g, b) <= 14;
 
+// The map sample marks East Asia in its own warm highlight salmon and draws
+// routes in blue. The generic chart orange was retired with that palette, so
+// count the colours the sample actually uses.
+const MAP_HIGHLIGHT = [240, 123, 116];
+const MAP_ROUTE = [47, 110, 186];
+const isMapAccent = (r, g, b) => near(r, g, b, MAP_HIGHLIGHT, 45) || near(r, g, b, MAP_ROUTE, 45);
+
 export function analyseMap(image, label) {
   const { pixels } = image;
   let ocean = 0;
@@ -698,7 +705,7 @@ export function analyseMap(image, label) {
     const b = pixels[index + 2];
     if (isMapOcean(r, g, b)) ocean += 1;
     else if (isMapLand(r, g, b)) land += 1;
-    else if (near(r, g, b, ACCENT, 45)) accent += 1;
+    else if (isMapAccent(r, g, b)) accent += 1;
   }
   return {
     label,

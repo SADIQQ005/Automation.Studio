@@ -1,4 +1,4 @@
-import type { VintageAnimation, VintageContent, VintageText } from '../types';
+import type { VintageAnimation, VintageContent, VintageFocusBox, VintageSourceLabel, VintageText, VintageTvFrame, VintageWatermark } from '../types';
 import { defaultVintageLook } from './presets';
 
 export function defaultVintageContent(): VintageContent {
@@ -19,7 +19,37 @@ export function defaultVintageContent(): VintageContent {
     fillBehind: 'black',
     look: defaultVintageLook(),
     text: defaultVintageText(),
+    tv: defaultVintageTvFrame(),
+    focusBox: defaultVintageFocusBox(),
+    sourceLabel: defaultVintageSourceLabel(),
+    watermark: defaultVintageWatermark(),
   };
+}
+
+/** A rounded old-television window, about 88% of the frame height, with a thin cream-gold border. */
+export function defaultVintageTvFrame(): VintageTvFrame {
+  return {
+    height: 0.88,
+    ratio: 1.38,
+    offsetX: 0,
+    borderColor: '#C9B48A',
+    borderWidth: 2,
+    curvature: 0.5,
+    transitionIn: 'flicker',
+    transitionOut: 'roll',
+  };
+}
+
+export function defaultVintageFocusBox(): VintageFocusBox {
+  return { enabled: false, x: 0.1, y: 0.3, width: 0.2, height: 0.35, color: '#C9B48A', startFrame: 30, drawFrames: 14, endFrame: null };
+}
+
+export function defaultVintageSourceLabel(): VintageSourceLabel {
+  return { text: '', startFrame: 12, holdFrames: 120 };
+}
+
+export function defaultVintageWatermark(): VintageWatermark {
+  return { enabled: true, assetId: null, width: 0.06, opacity: 0.7 };
 }
 
 export function defaultVintageText(): VintageText {

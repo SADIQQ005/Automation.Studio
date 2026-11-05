@@ -17,11 +17,10 @@ import {
 import { CHROME_MODE, RENDER_ENTRY, compositionIdFor } from '../src/core/render';
 
 /**
- * Draw on the GPU (ANGLE, Metal on a Mac): several times faster than software
- * drawing. The GPU occasionally hands over a frame that is not fully painted,
- * but every frame is checked before encoding and any such frame is drawn
- * again (repairFrames.ts), so speed no longer costs a clean picture.
- * RENDER_GL=swangle switches to software drawing.
+ * Use software drawing for repeatable, fully painted frames. ANGLE can be
+ * faster, but its GPU occasionally returns incomplete text or shape layers;
+ * set RENDER_GL=angle to opt back into that path. The frame repair pass still
+ * checks every output frame before encoding.
  */
 /**
  * How long a page may take to load the app and draw one frame. Remotion's
@@ -30,11 +29,11 @@ import { CHROME_MODE, RENDER_ENTRY, compositionIdFor } from '../src/core/render'
  * "Waiting for root component to load".
  */
 const RENDER_TIMEOUT_MS = Number(process.env.RENDER_TIMEOUT_MS) || 180_000;
-/** Pages drawing at once. Fewer pages leave each enough of the processor to load. */
-const RENDER_CONCURRENCY = Number(process.env.RENDER_CONCURRENCY) || Math.max(1, Math.min(4, Math.floor(os.cpus().length / 2)));
+/** Serial software drawing avoids competing browser paints and keeps memory predictable. */
+const RENDER_CONCURRENCY = Number(process.env.RENDER_CONCURRENCY) || 1;
 
 const RENDER_CHROMIUM_OPTIONS = {
-  gl: (process.env.RENDER_GL as 'swangle' | 'angle' | 'egl' | 'swiftshader' | 'vulkan' | 'angle-egl' | undefined) ?? 'angle',
+  gl: (process.env.RENDER_GL as 'swangle' | 'angle' | 'egl' | 'swiftshader' | 'vulkan' | 'angle-egl' | undefined) ?? 'swangle',
 };
 import { isTerminalStatus, type RenderUpdate } from '../src/core/renderJob';
 import { validateRenderRequest } from './validateRenderRequest';

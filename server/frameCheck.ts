@@ -11,16 +11,16 @@
  * replaced, so a false alarm changes nothing.
  */
 
-/** Thumbnail size the checks work on. */
-export const THUMB_WIDTH = 192;
-export const THUMB_HEIGHT = 108;
-/** Grid cell size in thumbnail pixels: 16 × 9 cells. */
-const CELL = 12;
+/** Thumbnail size the checks work on. The 5× downsample keeps small lettering and meter segments visible. */
+export const THUMB_WIDTH = 384;
+export const THUMB_HEIGHT = 216;
+/** Grid cell size in thumbnail pixels: 64 × 36 cells. Fine enough to retain small glyph strokes. */
+const CELL = 6;
 const COLUMNS = THUMB_WIDTH / CELL;
 const ROWS = THUMB_HEIGHT / CELL;
 
 /** A cell that changes less than this (mean, 0–255) is ordinary movement. */
-export const CELL_JUMP = 8;
+export const CELL_JUMP = 5;
 /** After a blink, the cell must come back at least this close to where it was. */
 const RETURN = 0.35;
 /** The longest run of broken frames looked for. */

@@ -1,4 +1,4 @@
-import { geoArea } from 'd3';
+import { geoArea, geoContains } from 'd3';
 import countriesRaw from './data/countries.json';
 import placesRaw from './data/places.json';
 import riversRaw from './data/rivers.json';
@@ -114,6 +114,14 @@ function withSphericalWinding(polygon: LonLat[][]): LonLat[][] {
 
 let countryCache: MapCountry[] | null = null;
 let countryIndex: Map<string, MapCountry> | null = null;
+
+/** The country a point stands in, or null at sea. */
+export function countryAt(lon: number, lat: number): MapCountry | null {
+  for (const country of mapCountries()) {
+    if (geoContains({ type: 'MultiPolygon', coordinates: country.polygons }, [lon, lat])) return country;
+  }
+  return null;
+}
 
 export function mapCountries(): MapCountry[] {
   if (countryCache) return countryCache;

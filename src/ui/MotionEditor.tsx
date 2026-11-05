@@ -15,7 +15,8 @@ import { EASING_OPTIONS } from '../core/animation';
 import { DEFAULT_BACKGROUND } from '../core/types';
 import { anchorAt, anchorTo, defaultMotionPalette, motionId, newCameraKey, newMotionElement } from '../core/motion/defaults';
 import { importMotionAsset } from '../core/motion/importAsset';
-import { BUILT_IN_ICONS, iconDataUrl } from '../core/motion/icons';
+import { BUILT_IN_ICONS, DEFAULT_ICON_COLORS, iconDataUrl, isBuiltInIcon } from '../core/motion/icons';
+import { FLAG_COUNTRIES } from '../core/infographic/flags';
 import { buildMotionStory, withoutStoryElements } from '../core/motion/story';
 import { lastMotionSecond } from '../core/motion/animate';
 import { cn } from '../core/utils';
@@ -33,6 +34,18 @@ import {
 
 const finite = (value: number, fallback: number) => (Number.isFinite(value) ? value : fallback);
 const isHex = (value: string) => /^#[0-9a-fA-F]{6}$/.test(value);
+
+const FLAT_MOTION_BACKGROUND = {
+  ...DEFAULT_BACKGROUND,
+  color: '#F1F1EB',
+  texture: 0,
+  particles: 0,
+  vignette: 0,
+  glow: 0,
+  ruled: 0,
+  movingTexture: false,
+  movingTextureOpacity: 0,
+};
 
 const button =
   'flex items-center justify-center gap-1.5 rounded-sm border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)] disabled:opacity-50';
@@ -65,6 +78,9 @@ const KIND_LABEL: Record<MotionElementKind, string> = {
   image: 'Picture',
   text: 'Text',
   stat: 'Stat card',
+  meter: 'Meter / gauge',
+  flag: 'Country flag',
+  pulse: 'Emphasis pulse',
   arrow: 'Arrow',
   flow: 'Flow ribbons',
   line: 'Line',
@@ -237,7 +253,7 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
       <div className="grid grid-cols-4 gap-1.5">
         {BUILT_IN_ICONS.map((icon) => (
           <div key={icon.id} className="rounded-sm border border-[var(--studio-border)] bg-[var(--studio-bg)] p-1 text-center" title={`${icon.label} — also: ${icon.aliases.join(', ')}`}>
-            <img src={iconDataUrl(icon.id, { ink: project.content.palette.ink, accent: project.content.palette.highlight, light: '#EEF2F7', mid: '#BCC8D8' }) ?? ''} alt="" className="mx-auto h-11 w-11" />
+            <img src={iconDataUrl(icon.id, { ink: project.content.palette.ink, accent: project.content.palette.accent, alternate: project.content.palette.highlight, light: project.content.palette.card, mid: DEFAULT_ICON_COLORS.mid }) ?? ''} alt="" className="mx-auto h-11 w-11" />
             <div className="truncate font-mono text-[9px] text-[var(--studio-ink-muted)]">{icon.name}</div>
           </div>
         ))}
@@ -256,14 +272,13 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
   const [problems, setProblems] = useState<string[]>([]);
   const [result, setResult] = useState<string | null>(null);
   const [fit, setFit] = useState(true);
-
   const build = () => {
     const built = buildMotionStory(script, project.assets, project.canvas, project.content);
     setProblems(built.problems);
     const kept = withoutStoryElements(project.content);
     updateMotion((current) => ({
       ...current,
-      content: { ...current.content, story: script, elements: [...kept.elements, ...built.elements], camera: [...kept.camera, ...built.camera] },
+      content: { ...current.content, ...(built.palette ? { palette: { ...current.content.palette, ...built.palette } } : {}), story: script, elements: [...kept.elements, ...built.elements], camera: [...kept.camera, ...built.camera] },
     }));
     const seconds = Math.max(built.lastSecond, lastMotionSecond(kept.elements)) + 1.5;
     if (fit) setDurationKeepTiming(Math.ceil(seconds * project.canvas.fps));
@@ -273,8 +288,8 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
   return (
     <div>
       <p className="mb-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
-        One beat per line: the time it is said, what to do, then settings after bars. Add a second time
-        (<span className="font-mono">0:04-0:09</span>) for when it leaves; <span className="font-mono">clear</span> empties the screen for
+        One beat per line: the time it is said, what to do, then settings after bars. Add a style beat such as
+        (<span className="font-mono">0:00 style share-strips</span>), a second time (<span className="font-mono">0:04-0:09</span>) for when it leaves; <span className="font-mono">clear</span> empties the screen for
         the next scene.
       </p>
       <details className="mb-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
@@ -282,6 +297,9 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
         <div className="mt-2 space-y-1.5">
           <div>
             <b>Pictures</b> — <span className="font-mono">image NAME</span> (or <span className="font-mono">icon NAME</span> for a small one).
+          </div>
+          <div>
+            <b>Styles</b> — set the palette inside your beat story with <span className="font-mono">0:00 style share-strips</span>, <span className="font-mono">human-statistic</span>, <span className="font-mono">editorial-diagram</span>, <span className="font-mono">balance-comparison</span>, <span className="font-mono">people-count</span>, <span className="font-mono">population-through-time</span>, <span className="font-mono">pictogram-comparison</span>, <span className="font-mono">orbital-route</span>, or <span className="font-mono">paired-stat-bubbles</span>.
           </div>
           <div>
             <b>Page</b> — <span className="font-mono">section 3</span> (red §3 at the top left), <span className="font-mono">kicker "Chapter three · …"</span>,{' '}
@@ -295,8 +313,15 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <span className="font-mono">stat "VALUE" "LABEL" "NOTE"</span>, <span className="font-mono">pins "A" "B" "C"</span>. Add <span className="font-mono">| box</span> to a tag or number for the older boxed look.
           </div>
           <div>
+            <b>Infographics</b> — <span className="font-mono">meter "72%" "Renewables" | icon wind-turbine | segments 10</span> (progress bar),{' '}
+            <span className="font-mono">gauge "63%" "Debt"</span> (ring), <span className="font-mono">meter 4.2 "Jobs" | max 10</span>,{' '}
+            <span className="font-mono">flag DE "Germany"</span> (40 built-in countries; add <span className="font-mono">| round</span> or <span className="font-mono">| pole</span>),{' '}
+            <span className="font-mono">pulse factory</span> to make a tense beat breathe, with <span className="font-mono">| beacon</span> or <span className="font-mono">| glow</span>,{' '}
+            <span className="font-mono">| speed 1.4</span>, <span className="font-mono">| strength 1.8</span>.
+          </div>
+          <div>
             <b>Marks</b> — <span className="font-mono">arrow A -&gt; B</span> (dot, thin curve, small head; <span className="font-mono">| pen</span> for the red pen,{' '}
-            <span className="font-mono">| bold</span>, <span className="font-mono">| dashed</span>), <span className="font-mono">route A -&gt; B</span> (dashes with a moving token),{' '}
+            <span className="font-mono">| bold</span>, <span className="font-mono">| dashed</span>), <span className="font-mono">route A -&gt; B</span> (a token makes one trip to its target; add <span className="font-mono">| speed 1.2</span>),{' '}
             <span className="font-mono">brace A, B, C "note"</span>, <span className="font-mono">circle NAME</span>, <span className="font-mono">line A -&gt; B</span>,{' '}
             <span className="font-mono">flow A, B, C -&gt; D</span> (weaving ribbons).
           </div>
@@ -307,10 +332,10 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
           <div>
             <b>Settings</b> — place: <span className="font-mono">center, left, right, top, bottom, top left…, below X, above X, left of X, right of X, at 30% 60%</span>; size:{' '}
             <span className="font-mono">size 400, height 300, big, huge, giant, small</span>; entrance: <span className="font-mono">fade, rise, drop, pop, zoom, wipe, draw, type, blur, from left, from right, over 1.2</span>; while on:{' '}
-            <span className="font-mono">float, pulse, drift, still</span>; look: <span className="font-mono">disc, gray, shadow, no blend, serif, condensed, colour #C8402B</span>; arrows:{' '}
+            <span className="font-mono">float, pulse, drift, still</span>; look: <span className="font-mono">disc, gray, shadow, no blend, condensed, colour #C8402B</span>; arrows:{' '}
             <span className="font-mono">pen, route, thin, bold, dashed, straight, curve 0.4, dots</span>; numbers: <span className="font-mono">count</span>; names: <span className="font-mono">as NAME</span>, <span className="font-mono">icon NAME</span>; <span className="font-mono">keep</span> stays through clears.
           </div>
-          <div>Anything without a place is laid out for you: titles sit top left, pictures share a row across the page, words sit under the picture before them, notes go at the left edge beside it, callouts stack, stat cards form a grid.</div>
+          <div>Anything without a place is laid out for you: titles sit top left, pictures share a row across the page, words sit under the picture before them, notes go at the left edge beside it, callouts stack, stat cards and meters form a grid, and flags share a row.</div>
         </div>
       </details>
       <TextAreaField label="Beats" value={script} rows={10} onChange={setScript} />
@@ -451,9 +476,9 @@ const ElementFields: React.FC<{ project: MotionProject; element: MotionElement; 
           <SelectField label="Picture" value={element.assetId ?? ''} options={assetOptions} onChange={(value) => update({ assetId: value || null })} />
           <SegmentedControl label="Fit" value={element.fit} options={[{ value: 'contain', label: 'Whole picture' }, { value: 'cover', label: 'Fill the box' }]} onChange={(fit) => update({ fit })} />
           <ToggleRow label="Blend white paper into the background" checked={element.blendWhite} onChange={(blendWhite) => update({ blendWhite })} />
+          {isBuiltInIcon(element.assetId ?? '') ? <OptionalColor label="Pictogram colour" value={element.color} automatic={palette.accent} onChange={(color) => update({ color })} /> : null}
           <SliderField label="Black and white" value={Math.round(element.grayscale * 100)} min={0} max={100} suffix="%" onChange={(value) => update({ grayscale: value / 100 })} />
           <NumberField label="Rounded corners (px)" value={element.cornerRadius} min={0} onChange={(cornerRadius) => update({ cornerRadius: Math.max(0, finite(cornerRadius, 0)) })} />
-          <ToggleRow label="Drop shadow" checked={element.shadow} onChange={(shadow) => update({ shadow })} />
         </>
       ) : null}
 
@@ -502,10 +527,9 @@ const ElementFields: React.FC<{ project: MotionProject; element: MotionElement; 
           <div className="grid grid-cols-2 gap-x-3">
             <SelectField
               label="Typeface"
-              value={element.font}
+              value={element.font === 'serif' ? 'sans' : element.font}
               options={[
                 { value: 'sans', label: 'Sans' },
-                { value: 'serif', label: 'Serif' },
                 { value: 'condensed', label: 'Condensed' },
               ]}
               onChange={(value) => update({ font: value as MotionElement['font'] })}
@@ -558,6 +582,100 @@ const ElementFields: React.FC<{ project: MotionProject; element: MotionElement; 
               onChange={(fill) => update({ fill })}
             />
           ) : null}
+        </>
+      ) : null}
+
+      {element.kind === 'meter' ? (
+        <>
+          <SegmentedControl
+            label="Meter"
+            value={element.meterStyle}
+            options={[
+              { value: 'bar', label: 'Progress bar' },
+              { value: 'ring', label: 'Ring gauge' },
+            ]}
+            onChange={(meterStyle) => update({ meterStyle })}
+          />
+          <TextField label="Label" value={element.text} onChange={(text) => update({ text })} />
+          <TextField label="Note under it" value={element.note} onChange={(note) => update({ note })} />
+          <div className="grid grid-cols-2 gap-x-3">
+            <NumberField label="Value" value={element.value} onChange={(value) => update({ value: finite(value, 0) })} />
+            <NumberField label="Out of (maximum)" value={element.valueMax} min={0.0001} onChange={(valueMax) => update({ valueMax: Math.max(0.0001, finite(valueMax, 100)) })} />
+            <NumberField label="Decimals" value={element.valueDecimals} min={0} max={6} step={1} onChange={(valueDecimals) => update({ valueDecimals: Math.round(Math.max(0, Math.min(6, finite(valueDecimals, 0)))) })} />
+            <NumberField label="Segments (0 = smooth)" value={element.segments} min={0} max={100} step={1} onChange={(segments) => update({ segments: Math.round(Math.max(0, Math.min(100, finite(segments, 0)))) })} />
+            <TextField label="Prefix" value={element.valuePrefix} onChange={(valuePrefix) => update({ valuePrefix })} />
+            <TextField label="Suffix" value={element.valueSuffix} onChange={(valueSuffix) => update({ valueSuffix })} />
+            <NumberField label="Bar / ring thickness" value={element.strokeWidth} min={0.5} max={200} step={0.5} onChange={(strokeWidth) => update({ strokeWidth: Math.max(0.5, finite(strokeWidth, 18)) })} />
+            <div />
+          </div>
+          <ToggleRow label="Show the value" checked={element.showValue} onChange={(showValue) => update({ showValue })} />
+          <ToggleRow label="Count the value up as it enters" checked={element.countUp} onChange={(countUp) => update({ countUp })} />
+          <SelectField label="Icon" value={element.iconAssetId ?? ''} options={assetOptions} onChange={(value) => update({ iconAssetId: value || null })} />
+          <OptionalColor label="Filled part" value={element.fill} automatic={palette.accent} onChange={(fill) => update({ fill })} />
+          <OptionalColor label="Unfilled track" value={element.trackColor} automatic={palette.muted} onChange={(trackColor) => update({ trackColor })} />
+          <OptionalColor label="Value colour" value={element.color} automatic={palette.accent} onChange={(color) => update({ color })} />
+          <div className="grid grid-cols-2 gap-x-3">
+            <NumberField label="Value size (px)" value={element.fontSize} min={4} max={600} onChange={(fontSize) => update({ fontSize: Math.max(4, finite(fontSize, 46)) })} />
+            <NumberField label="Weight" value={element.fontWeight} min={100} max={900} step={100} onChange={(value) => update({ fontWeight: Math.round(Math.max(100, Math.min(900, finite(value, 700))) / 100) * 100 })} />
+          </div>
+        </>
+      ) : null}
+
+      {element.kind === 'flag' ? (
+        <>
+          <SelectField
+            label="Country"
+            value={element.flagCode}
+            options={FLAG_COUNTRIES.map((flag) => ({ value: flag.iso2, label: flag.name }))}
+            onChange={(flagCode) => update({ flagCode })}
+          />
+          <SegmentedControl
+            label="Flag shape"
+            value={element.flagShape}
+            options={[
+              { value: 'rect', label: 'Rectangle' },
+              { value: 'round', label: 'Round badge' },
+            ]}
+            onChange={(flagShape) => update({ flagShape })}
+          />
+          <ToggleRow label="Hang it from a pole" checked={element.flagPole} onChange={(flagPole) => update({ flagPole })} />
+          <TextField label="Caption" value={element.text} onChange={(text) => update({ text })} />
+          <TextField label="Under the caption" value={element.subtext} onChange={(subtext) => update({ subtext })} />
+          <NumberField label="Flag width (px)" value={element.width} min={40} onChange={(width) => update({ width: Math.max(40, finite(width, 300)) })} />
+          <NumberField label="Rounded corners (px)" value={element.cornerRadius} min={0} onChange={(cornerRadius) => update({ cornerRadius: Math.max(0, finite(cornerRadius, 0)) })} />
+          <div className="grid grid-cols-2 gap-x-3">
+            <NumberField label="Caption size (px)" value={element.fontSize} min={4} max={600} onChange={(fontSize) => update({ fontSize: Math.max(4, finite(fontSize, 30)) })} />
+            <NumberField label="Weight" value={element.fontWeight} min={100} max={900} step={100} onChange={(value) => update({ fontWeight: Math.round(Math.max(100, Math.min(900, finite(value, 600))) / 100) * 100 })} />
+          </div>
+          <OptionalColor label="Caption colour" value={element.color} automatic={palette.ink} onChange={(color) => update({ color })} />
+        </>
+      ) : null}
+
+      {element.kind === 'pulse' ? (
+        <>
+          <SelectField
+            label="Pulse style"
+            value={element.pulseStyle}
+            options={[
+              { value: 'ring', label: 'Expanding ring' },
+              { value: 'beacon', label: 'Beacon of rings' },
+              { value: 'glow', label: 'Soft glow' },
+            ]}
+            onChange={(pulseStyle) => update({ pulseStyle: pulseStyle as MotionElement['pulseStyle'] })}
+          />
+          <SelectField
+            label="Pulse around"
+            value={element.pulseTarget ?? ''}
+            options={[
+              { value: '', label: 'Its own box' },
+              ...elements.filter((entry) => entry.id !== element.id).map((entry) => ({ value: entry.id, label: entry.name || entry.kind })),
+            ]}
+            onChange={(value) => update({ pulseTarget: value || null })}
+          />
+          <SliderField label="Speed" value={Math.round(element.pulseSpeed * 100)} min={10} max={500} suffix="%" onChange={(value) => update({ pulseSpeed: value / 100 })} />
+          <SliderField label="Strength" value={Math.round(element.pulseIntensity * 100)} min={10} max={400} suffix="%" onChange={(value) => update({ pulseIntensity: value / 100 })} />
+          <NumberField label="Ring thickness (px)" value={element.strokeWidth} min={0.5} onChange={(strokeWidth) => update({ strokeWidth: Math.max(0.5, finite(strokeWidth, 4)) })} />
+          <OptionalColor label="Colour" value={element.pulseColor} automatic={palette.pen} onChange={(pulseColor) => update({ pulseColor })} />
         </>
       ) : null}
 
@@ -838,12 +956,12 @@ export const MotionScenePanel: React.FC<{ project: MotionProject }> = ({ project
         onClick={() =>
           updateMotion((current) => ({
             ...current,
-            background: { ...DEFAULT_BACKGROUND },
+            background: { ...FLAT_MOTION_BACKGROUND },
             content: { ...current.content, palette: defaultMotionPalette(), echo: { ...current.content.echo, enabled: false } },
           }))
         }
       >
-        Use the Marginal Notes look (colours, ruled page, no echo)
+        Use the Flat Infographic look (colours, clean background, no echo)
       </button>
 
       <SubHeading>Echo behind the scene</SubHeading>

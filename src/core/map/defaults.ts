@@ -1,7 +1,9 @@
+import { defaultMapWatermark } from './badges';
 import type {
   KeyframeTiming,
   MapAnimation,
   MapCamera,
+  MapCallout,
   MapCameraKeyframe,
   MapChoropleth,
   MapContent,
@@ -35,6 +37,9 @@ export function defaultLabelStyle(overrides: Partial<MapLabelStyle> = {}): MapLa
     size: 30,
     weight: 600,
     color: null,
+    backgroundColor: null,
+    paddingX: 8,
+    paddingY: 4,
     position: 'right',
     offsetX: 0,
     offsetY: 0,
@@ -153,10 +158,43 @@ export function newMarker(place: MapPlace, overrides: Partial<MapMarker> = {}): 
     color: ACCENTS.marker,
     size: 14,
     pulse: true,
+    pulseStyle: 'ring',
+    pulseSpeed: 1,
+    pulseScale: 2.2,
+    pulseColor: null,
     showLabel: true,
     icon: null,
+    flag: null,
+    photoAssetId: null,
     label: defaultLabelStyle({ size: 26, position: 'right', offsetX: 6 }),
     timing: timing(40, 15),
+    exitFrame: null,
+    exitDuration: 15,
+    enabled: true,
+    ...overrides,
+  };
+}
+
+export function newCallout(place: MapPlace, overrides: Partial<MapCallout> = {}): MapCallout {
+  return {
+    id: mapItemId('cl'),
+    place,
+    style: 'stat',
+    text: '',
+    subtext: '',
+    note: '',
+    value: 0,
+    max: 100,
+    prefix: '',
+    suffix: '',
+    decimals: 0,
+    meterStyle: 'bar',
+    icon: null,
+    flag: null,
+    color: ACCENTS.highlight,
+    showValue: true,
+    width: 360,
+    timing: timing(40, 20),
     exitFrame: null,
     exitDuration: 15,
     enabled: true,
@@ -275,7 +313,12 @@ export function defaultMapContent(): MapContent {
     routes: [],
     choropleth: defaultChoropleth(),
     text: defaultMapText(),
+    callouts: [],
     story: defaultMapStory(),
+    badges: [],
+    connectors: [],
+    assetAliases: {},
+    watermark: defaultMapWatermark(),
   };
 }
 
@@ -302,6 +345,8 @@ export function defaultMapStory(): MapStory {
     dimOthers: 0.35,
     placeZoom: 6,
     endHoldSeconds: 2,
+    badgeScale: 1,
+    badgeCrowdShrink: true,
   };
 }
 
@@ -319,6 +364,9 @@ export function clearedMapContent(content: MapContent): MapContent {
     routes: [],
     choropleth: { ...content.choropleth, enabled: false },
     text: { ...content.text, title: '', subtitle: '' },
+    callouts: [],
     story: { ...defaultMapStory() },
+    badges: [],
+    connectors: [],
   };
 }

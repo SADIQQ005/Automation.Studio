@@ -330,6 +330,41 @@ describe('Marginal Notes beats', () => {
     expect(built.elements[2].subtext).toBe('left in 2025');
   });
 
+  it('builds meters, flags and pulses with editorial defaults', () => {
+    const built = buildMotionStory(
+      '0:00 image factory\n0:01 meter "72%" "Renewables" | icon wind-turbine | segments 10\n0:02 gauge "63.5%" "Debt"\n0:03 flag US "United States" | round\n0:04 pulse factory | beacon | speed 1.4 | strength 2',
+      [],
+      canvas,
+      defaults,
+    );
+    expect(built.problems).toEqual([]);
+    const meter = built.elements.find((element) => element.kind === 'meter' && element.text === 'Renewables')!;
+    expect(meter.meterStyle).toBe('bar');
+    expect(meter.value).toBe(72);
+    expect(meter.valueMax).toBe(100);
+    expect(meter.valueSuffix).toBe('%');
+    expect(meter.segments).toBe(10);
+    expect(meter.subtext).toBe('');
+    expect(meter.strokeWidth).toBe(22);
+    expect(meter.iconAssetId).toBe('icon:wind-turbine');
+    const gauge = built.elements.find((element) => element.kind === 'meter' && element.text === 'Debt')!;
+    expect(gauge.meterStyle).toBe('ring');
+    expect(gauge.value).toBe(63.5);
+    expect(gauge.valueDecimals).toBe(1);
+    const flag = built.elements.find((element) => element.kind === 'flag')!;
+    expect(flag.flagCode).toBe('US');
+    expect(flag.flagShape).toBe('round');
+    expect(flag.text).toBe('United States');
+    const pulse = built.elements.find((element) => element.kind === 'pulse')!;
+    expect(pulse.pulseTarget).toBe(built.elements.find((element) => element.name === 'factory')!.id);
+    expect(pulse.pulseStyle).toBe('beacon');
+    expect(pulse.pulseSpeed).toBe(1.4);
+    expect(pulse.pulseIntensity).toBe(2);
+    // Meters join stat cards in the auto grid; flags share a row.
+    expect(meter.y).toBe(gauge.y);
+    expect(flag.y).toBeGreaterThan(meter.y);
+  });
+
   it('keeps the older boxed looks on request', () => {
     const built = buildMotionStory('0:00 tag "Old" | box\n0:01 number "42" | box', [], canvas, defaults);
     expect(built.elements.map((element) => element.textStyle)).toEqual(['tag', 'number']);

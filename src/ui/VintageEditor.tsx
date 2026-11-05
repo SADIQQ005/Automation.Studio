@@ -1,11 +1,20 @@
 import React, { useRef, useState } from 'react';
 import { ImageDown, Upload } from 'lucide-react';
 import { useWorkspace } from '../core/store';
-import type { VintageAspect, VintageFilmRate, VintageLook, VintageProject, VintageText } from '../core/types';
+import type { VintageAspect, VintageFilmRate, VintageFocusBox, VintageLook, VintageProject, VintageSourceLabel, VintageText, VintageTvFrame, VintageWatermark } from '../core/types';
 import { importPictureFile } from '../core/picture/importImage';
 import { importVideoFile } from '../core/vintage/importVideo';
 import { VINTAGE_PRESETS, vintagePresetById } from '../core/vintage/presets';
-import { VINTAGE_PLAYBACK_MAX, VINTAGE_PLAYBACK_MIN } from '../core/vintage/defaults';
+import {
+  VINTAGE_PLAYBACK_MAX,
+  VINTAGE_PLAYBACK_MIN,
+  defaultVintageFocusBox,
+  defaultVintageSourceLabel,
+  defaultVintageTvFrame,
+  defaultVintageWatermark,
+} from '../core/vintage/defaults';
+import { importMotionAsset } from '../core/motion/importAsset';
+import { parseAssetName, watermarkAsset } from '../core/map/badges';
 import { vintageAsset, vintageVideoFrames } from '../core/vintage/validate';
 import { renderStillFrame } from '../core/renderJob';
 import { cn } from '../core/utils';
@@ -40,7 +49,8 @@ const percent = (value: number) => Math.round(value * 100);
 /* ------------------------------------------------------------------ */
 
 export const VintageMaterial: React.FC<{ project: VintageProject }> = ({ project }) => {
-  const { importVintageAsset, clearVintageAsset, updateVintageContent, updateVintageLook, setDurationInFrames, vintageIssues } = useWorkspace();
+  const { importVintageAsset, clearVintageAsset, updateVintageContent, updateVintageLook, updateVintage, setDurationInFrames, vintageIssues } = useWorkspace();
+  const logoInput = useRef<HTMLInputElement | null>(null);
   const { content, canvas } = project;
   const imageInput = useRef<HTMLInputElement | null>(null);
   const videoInput = useRef<HTMLInputElement | null>(null);
@@ -122,10 +132,23 @@ export const VintageMaterial: React.FC<{ project: VintageProject }> = ({ project
         options={[
           { value: '4:3', label: '4:3 film' },
           { value: '1.37:1', label: '1.37 Academy' },
+          { value: 'tv', label: 'Old TV' },
           { value: 'full', label: 'Full frame' },
         ]}
         onChange={(aspect) => updateVintageContent({ aspect: aspect as VintageAspect })}
       />
+      <button
+        type="button"
+        className={cn(button, 'mb-3 w-full')}
+        onClick={() => {
+          const archival = vintagePresetById('archival-television');
+          updateVintageContent({ aspect: 'tv', fit: 'cover', tv: { ...defaultVintageTvFrame(), ...(content.tv ?? {}) } });
+          if (archival) updateVintageLook({ ...archival.look });
+        }}
+      >
+        Archival TV: old-TV window with the broadcast look
+      </button>
+      {content.aspect === 'tv' ? <TvFrameFields tv={content.tv ?? defaultVintageTvFrame()} onChange={(patch) => updateVintageContent({ tv: { ...(content.tv ?? defaultVintageTvFrame()), ...patch } })} /> : null}
       <SegmentedControl
         label="Fit"
         value={content.fit}
@@ -203,6 +226,49 @@ export const VintageMaterial: React.FC<{ project: VintageProject }> = ({ project
       <SliderField label="Focus across" value={percent(content.focusX)} min={0} max={100} suffix="%" hint="Which part stays centred when cropping or zooming." onChange={(value) => updateVintageContent({ focusX: value / 100 })} />
       <SliderField label="Focus down" value={percent(content.focusY)} min={0} max={100} suffix="%" onChange={(value) => updateVintageContent({ focusY: value / 100 })} />
 
+      <FocusBoxFields box={content.focusBox ?? defaultVintageFocusBox()} onChange={(patch) => updateVintageContent({ focusBox: { ...(content.focusBox ?? defaultVintageFocusBox()), ...patch } })} />
+
+      <SubHeading>Source label</SubHeading>
+      <SourceLabelFields label={content.sourceLabel ?? defaultVintageSourceLabel()} fps={canvas.fps} onChange={(patch) => updateVintageContent({ sourceLabel: { ...(content.sourceLabel ?? defaultVintageSourceLabel()), ...patch } })} />
+
+      <SubHeading>Channel logo</SubHeading>
+      <input
+        ref={logoInput}
+        type="file"
+        accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (!file) return;
+          void importMotionAsset(file).then((result) => {
+            if (!result.ok) return setError(result.problem);
+            const asset = parseAssetName(result.asset.name).kind === 'logo' ? result.asset : { ...result.asset, name: `logo__${result.asset.name}` };
+            // A new logo replaces the old one.
+            updateVintage((current) => ({
+              ...current,
+              assets: [...current.assets.filter((entry) => parseAssetName(entry.name).kind !== 'logo' || entry.id === current.content.assetId), asset],
+              content: { ...current.content, watermark: { ...(current.content.watermark ?? defaultVintageWatermark()), assetId: null } },
+            }));
+          });
+        }}
+      />
+      <LogoFields
+        logoName={watermarkAsset(project.assets, content.watermark ?? defaultVintageWatermark())?.name ?? null}
+        watermark={content.watermark ?? defaultVintageWatermark()}
+        onUpload={() => logoInput.current?.click()}
+        onRemove={() => {
+          const logo = watermarkAsset(project.assets, content.watermark ?? defaultVintageWatermark());
+          if (!logo) return;
+          updateVintage((current) => ({
+            ...current,
+            assets: current.assets.filter((entry) => entry.id !== logo.id),
+            content: { ...current.content, watermark: { ...(current.content.watermark ?? defaultVintageWatermark()), assetId: null } },
+          }));
+        }}
+        onChange={(patch) => updateVintageContent({ watermark: { ...(content.watermark ?? defaultVintageWatermark()), ...patch } })}
+      />
+
       {vintageIssues && vintageIssues.length > 0 ? (
         <div className="pt-3">
           <IssueList issues={vintageIssues} limit={4} />
@@ -211,6 +277,113 @@ export const VintageMaterial: React.FC<{ project: VintageProject }> = ({ project
     </div>
   );
 };
+
+/** The old-television window: size, place, border, screen curve and how it comes on and goes off. */
+const TvFrameFields: React.FC<{ tv: VintageTvFrame; onChange: (patch: Partial<VintageTvFrame>) => void }> = ({ tv, onChange }) => (
+  <div className="mb-3 rounded-sm border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2.5 pt-2.5">
+    <SliderField label="Window height" value={percent(tv.height)} min={50} max={100} suffix="%" onChange={(value) => onChange({ height: value / 100 })} />
+    <SliderField label="Window width" value={Math.round(tv.ratio * 100)} min={100} max={180} suffix="% of height" onChange={(value) => onChange({ ratio: value / 100 })} />
+    <SliderField label="Shift sideways" value={percent(tv.offsetX)} min={-20} max={20} suffix="%" onChange={(value) => onChange({ offsetX: value / 100 })} />
+    <div className="grid grid-cols-2 gap-3">
+      <ColorField label="Border" value={tv.borderColor} onChange={(borderColor) => onChange({ borderColor })} />
+      <NumberField label="Border width" value={tv.borderWidth} min={0} max={20} step={0.5} onChange={(borderWidth) => onChange({ borderWidth: Math.max(0, finite(borderWidth, 2)) })} />
+    </div>
+    <SliderField label="Screen curve" value={percent(tv.curvature)} min={0} max={100} suffix="%" hint="Darker corners and a slight bulge, like the glass of a tube." onChange={(value) => onChange({ curvature: value / 100 })} />
+    <SegmentedControl
+      label="Comes on"
+      value={tv.transitionIn}
+      options={[
+        { value: 'flicker', label: 'Flicker up' },
+        { value: 'fade', label: 'Fade' },
+      ]}
+      onChange={(transitionIn) => onChange({ transitionIn })}
+    />
+    <SegmentedControl
+      label="Goes off"
+      value={tv.transitionOut}
+      options={[
+        { value: 'roll', label: 'Roll and flicker' },
+        { value: 'fade', label: 'Fade' },
+      ]}
+      onChange={(transitionOut) => onChange({ transitionOut })}
+    />
+  </div>
+);
+
+/** A thin rounded box drawn on over a person or detail the narration names. */
+const FocusBoxFields: React.FC<{ box: VintageFocusBox; onChange: (patch: Partial<VintageFocusBox>) => void }> = ({ box, onChange }) => (
+  <>
+    <SubHeading>Focus box</SubHeading>
+    <ToggleRow label="Draw a box round a person or detail" checked={box.enabled} onChange={(enabled) => onChange({ enabled })} />
+    {box.enabled ? (
+      <>
+        <div className="grid grid-cols-2 gap-3">
+          <SliderField label="Left" value={percent(box.x)} min={0} max={95} suffix="%" onChange={(value) => onChange({ x: value / 100 })} />
+          <SliderField label="Top" value={percent(box.y)} min={0} max={95} suffix="%" onChange={(value) => onChange({ y: value / 100 })} />
+          <SliderField label="Width" value={percent(box.width)} min={2} max={100} suffix="%" onChange={(value) => onChange({ width: value / 100 })} />
+          <SliderField label="Height" value={percent(box.height)} min={2} max={100} suffix="%" onChange={(value) => onChange({ height: value / 100 })} />
+        </div>
+        <ColorField label="Colour" value={box.color} onChange={(color) => onChange({ color })} />
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField label="Draws on at frame" value={box.startFrame} min={0} onChange={(startFrame) => onChange({ startFrame: Math.max(0, Math.round(finite(startFrame, 0))) })} />
+          <NumberField label="Drawing takes (frames)" value={box.drawFrames} min={0} onChange={(drawFrames) => onChange({ drawFrames: Math.max(0, Math.round(finite(drawFrames, 14))) })} />
+        </div>
+        <ToggleRow label="Fade it out" checked={box.endFrame !== null} onChange={(checked) => onChange({ endFrame: checked ? box.startFrame + 60 : null })} />
+        {box.endFrame !== null ? (
+          <NumberField label="Fades at frame" value={box.endFrame} min={0} onChange={(endFrame) => onChange({ endFrame: Math.max(0, Math.round(finite(endFrame, 0))) })} />
+        ) : null}
+      </>
+    ) : null}
+  </>
+);
+
+const SourceLabelFields: React.FC<{ label: VintageSourceLabel; fps: number; onChange: (patch: Partial<VintageSourceLabel>) => void }> = ({ label, fps, onChange }) => (
+  <>
+    <TextField label="Source (lower left; full credits go in the description)" value={label.text} placeholder="e.g. KCNA via AP, 1998" onChange={(text) => onChange({ text })} />
+    {label.text.trim() ? (
+      <div className="grid grid-cols-2 gap-3">
+        <NumberField label="Shows at frame" value={label.startFrame} min={0} onChange={(startFrame) => onChange({ startFrame: Math.max(0, Math.round(finite(startFrame, 0))) })} />
+        <NumberField
+          label="For seconds (0 = keep)"
+          value={label.holdFrames === null ? 0 : Math.round((label.holdFrames / fps) * 10) / 10}
+          min={0}
+          step={0.5}
+          onChange={(seconds) => onChange({ holdFrames: seconds > 0 ? Math.round(finite(seconds, 4) * fps) : null })}
+        />
+      </div>
+    ) : null}
+  </>
+);
+
+const LogoFields: React.FC<{
+  logoName: string | null;
+  watermark: VintageWatermark;
+  onUpload: () => void;
+  onRemove: () => void;
+  onChange: (patch: Partial<VintageWatermark>) => void;
+}> = ({ logoName, watermark, onUpload, onRemove, onChange }) => (
+  <>
+    <div className="mb-2 flex items-center gap-2">
+      <div className="min-w-0 flex-1 truncate text-[11px] text-[var(--studio-ink-muted)]">{logoName ?? 'None yet. An upload named logo__… is used on its own.'}</div>
+      <button type="button" className={button} onClick={onUpload}>
+        <Upload size={13} strokeWidth={2} />
+        {logoName ? 'Replace' : 'Logo'}
+      </button>
+      {logoName ? (
+        <button type="button" className="text-[11px] text-[var(--studio-ink-muted)] underline decoration-dotted hover:text-[var(--studio-danger)]" onClick={onRemove}>
+          Remove
+        </button>
+      ) : null}
+    </div>
+    {logoName ? (
+      <>
+        <ToggleRow label="Show the logo top left" checked={watermark.enabled} onChange={(enabled) => onChange({ enabled })} />
+        <SliderField label="Width" value={percent(watermark.width)} min={2} max={25} suffix="%" onChange={(value) => onChange({ width: value / 100 })} />
+        <SliderField label="Opacity" value={percent(watermark.opacity)} min={10} max={100} suffix="%" onChange={(value) => onChange({ opacity: value / 100 })} />
+      </>
+    ) : null}
+  </>
+);
 
 /* ------------------------------------------------------------------ */
 /* Right panel: the look and the fades                                 */
