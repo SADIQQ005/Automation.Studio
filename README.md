@@ -217,6 +217,16 @@ badges do, and labels move off badges and each other on their own.
   (for example `world_1938.geojson` from the historical-basemaps set; outlines are simplified on
   import). `| era 1938` brings those borders in and fades today's; `| era off` goes back.
   `| historic "German Reich" hatched` fills one of that era's countries.
+- **Invasions** — `Berlin -> Poznan 52.41, 16.93 -> Warsaw | invade | icon tanks` pushes the colour
+  into the country along the stops, as a spearhead that widens behind it, with the units (three for
+  a plural) just behind the front and staying where they arrive. A later beat invading the same
+  country carries the front on from where it stopped. `Poland | spread from Germany` pours the
+  colour in from that side of the border; a plain `spread` comes from where the story just was.
+- **Missile strikes** — `Pyongyang -> Tokyo | strike` flies a missile on a high arc, then plays an
+  impact flash and two shockwaves and leaves a scorch mark.
+- **Weapons and vehicles stand bare** — `[ICON:tank]`, fighter jets, warships, missiles, troops and
+  the like are drawn on the map in their side's colour with no hexagon; other icons keep it.
+  `hex` keeps a hexagon, `bare` drops it.
 - Shapes can be edited by hand under **Areas, lines and rings**.
 
 ### Hexagon badges, links and the geopolitical look

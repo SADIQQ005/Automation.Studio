@@ -60,7 +60,7 @@ import {
 } from '../../core/map/choropleth';
 import { mapReliefAsset, validateMap } from '../../core/map/validate';
 import { reprojectEquirectangular } from '../../core/map/relief';
-import { hashSeed, spreadShapes } from '../../core/map/spread';
+import { hashSeed, pathFrontAt, spreadShapes } from '../../core/map/spread';
 import { BackgroundLayer } from '../background/BackgroundLayer';
 import { iconDataUrl, iconMarkup } from '../../core/motion/icons';
 import { findFlag, flagDataUrl, flagMarkup } from '../../core/infographic/flags';
@@ -516,6 +516,45 @@ const cornerPosition = (corner: MapCorner | MapTextPosition, canvas: CanvasSetti
 };
 
 /** A built-in drawing on the map (factories, ships, offices), centred on a point. */
+/**
+ * Units on the move: one or several icons side by side at a point on a route,
+ * mirrored when heading west so a tank never drives backwards.
+ */
+const UnitIcons: React.FC<{ icon: string; at: Point; angle: number; size: number; count: number; rotate?: boolean; color: string }> = ({ icon, at, angle, size, count, rotate, color }) => {
+  // Dark outlines and the unit's colour, so it reads over a filled country or the sea.
+  const colours = { ink: '#232321', light: '#EDEBE3', mid: shade(color, 0.28), accent: color };
+  const west = Math.cos(angle) < -0.15;
+  const across: Point = [-Math.sin(angle), Math.cos(angle)];
+  const back: Point = [-Math.cos(angle), -Math.sin(angle)];
+  const slots = Array.from({ length: Math.max(1, count) }, (_, index) => {
+    // A small formation: the middle one leads, the others sit back and to the sides.
+    const rank = index === 0 ? 0 : Math.ceil(index / 2) * (index % 2 === 1 ? 1 : -1);
+    const spread = size * 0.85;
+    return [
+      at[0] + across[0] * rank * spread + back[0] * Math.abs(rank) * size * 0.45,
+      at[1] + across[1] * rank * spread + back[1] * Math.abs(rank) * size * 0.45,
+    ] as Point;
+  });
+  return (
+    <g style={{ filter: 'drop-shadow(0px 3px 3px rgba(0,0,0,0.35))' }}>
+      {slots.map((slot, index) => (
+        <g
+          key={index}
+          transform={
+            rotate
+              ? `rotate(${((angle * 180) / Math.PI + 90).toFixed(2)} ${slot[0].toFixed(2)} ${slot[1].toFixed(2)})`
+              : west
+                ? `translate(${(slot[0] * 2).toFixed(2)} 0) scale(-1 1)`
+                : undefined
+          }
+        >
+          <MapIcon icon={icon} at={slot} size={size} colours={colours} />
+        </g>
+      ))}
+    </g>
+  );
+};
+
 const MapIcon: React.FC<{ icon: string; at: [number, number] | number[]; size: number; colours?: { ink: string; light: string; mid: string; accent: string } }> = ({ icon, at, size, colours }) => {
   // Drawn inline rather than loaded as a picture, so it is there on every rendered frame.
   const markup = iconMarkup(icon.startsWith('icon:') ? icon : `icon:${icon}`, colours);
@@ -730,7 +769,16 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
     const place = highlight.spreadOrigin ?? { lon: country.labelPoint[0], lat: country.labelPoint[1] };
     const raw = projectPoint(projection, place.lon, place.lat) ?? [(bx0 + bx1) / 2, (by0 + by1) / 2];
     const origin: Point = [nearestWrap(raw[0], (bx0 + bx1) / 2, view.wrap), raw[1]];
+    const path =
+      highlight.spreadShape === 'path' && highlight.spreadPath && highlight.spreadPath.length >= 2
+        ? highlight.spreadPath
+            .map((stop) => projectPoint(projection, stop.lon, stop.lat))
+            .filter((point): point is Point => Boolean(point))
+            .map((point) => [nearestWrap(point[0], (bx0 + bx1) / 2, view.wrap), point[1]] as Point)
+        : undefined;
     return spreadShapes({
+      path,
+      reach: highlight.spreadReach ?? 1,
       shape: highlight.spreadShape,
       origin,
       bounds: [
@@ -971,8 +1019,10 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                   const shape = countryShapes.get(id);
                   if (!shape || visible <= 0) return null;
                   if (highlight.reveal === 'spread') {
-                    const spread = progress < 1 ? spreadFor(highlight, id, progress) : null;
-                    if (progress < 1 && (!spread || !spread.clip)) return null;
+                    // A path spread that only holds a corridor keeps its clip once it has finished.
+                    const partial = highlight.spreadShape === 'path' && (highlight.spreadReach ?? 1) < 0.999;
+                    const spread = progress < 1 || partial ? spreadFor(highlight, id, progress) : null;
+                    if ((progress < 1 || partial) && (!spread || !spread.clip)) return null;
                     const clip = safeId(`${layerId}-spread-${highlight.id}-${id}`);
                     return (
                       <g key={`hl-${highlight.id}-${id}`}>
@@ -1208,6 +1258,81 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                   : undefined;
             const tip = revealed.tip;
             const arrived = progress >= 0.999;
+            // Units ride a little behind the front, and stay where they arrive.
+            const unitSize = route.travelerSize * 2.6;
+            const lag = route.travelerLag ?? 0.07;
+            const units =
+              route.travelerIcon && (route.style === 'advance' || route.style === 'retreat' || route.style === 'invade')
+                ? (() => {
+                    const at = Math.max(0.001, Math.min(1, progress) - lag * Math.min(1, progress / Math.max(0.001, lag * 2)));
+                    const placed = view.revealRoute(route, index, at);
+                    if (!placed.tip || (!route.holdTraveler && progress >= 0.999)) return null;
+                    return <UnitIcons icon={route.travelerIcon} at={placed.tip} angle={placed.angle} size={unitSize} count={route.travelerCount ?? 1} color={route.travelerColor} />;
+                  })()
+                : null;
+            if (route.style === 'invade') {
+              return (
+                <g key={route.id} opacity={fade}>
+                  {units}
+                  {(route.labelEnds === 'both' || route.labelEnds === 'end') && end ? (
+                    <MapLabel at={end} text={route.to.label} style={route.label} gap={LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.max(0, (progress - 0.9) * 10)} />
+                  ) : null}
+                </g>
+              );
+            }
+            if (route.style === 'strike') {
+              const arrival = route.timing.startFrame + route.timing.durationInFrames;
+              const since = frame - arrival;
+              const trailFade = since > 0 ? Math.max(0.3, 1 - since / (canvas.fps * 1.2)) : 0.95;
+              const ease = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+              const flash = since >= 0 && since < 12 ? since / 12 : null;
+              const core = since >= 0 && since < 18 ? since / 18 : null;
+              return (
+                <g key={route.id} opacity={fade}>
+                  <path
+                    d={polylinePath(revealed.segments)}
+                    fill="none"
+                    stroke={route.color}
+                    strokeWidth={route.width}
+                    strokeLinecap="round"
+                    strokeDasharray={`${route.width * 2.5} ${route.width * 2}`}
+                    opacity={trailFade}
+                  />
+                  {!arrived && tip && route.travelerIcon ? (
+                    <UnitIcons icon={route.travelerIcon} at={tip} angle={revealed.angle} size={unitSize} count={route.travelerCount ?? 1} rotate color={route.travelerColor} />
+                  ) : null}
+                  {end && since >= 0 ? (
+                    <g>
+                      {/* What is left after the hit: a scorch mark and a dull ring. */}
+                      <circle cx={end[0]} cy={end[1]} r={20} fill="none" stroke={route.color} strokeWidth={3} opacity={Math.min(0.7, since / 10)} />
+                      <circle cx={end[0]} cy={end[1]} r={10} fill={shade(route.color, -0.55)} opacity={Math.min(0.95, since / 6)} />
+                      {/* Two shockwaves, one just after the other. */}
+                      {[0, 6].map((delay) => {
+                        const t = (since - delay) / 30;
+                        if (t < 0 || t > 1) return null;
+                        return (
+                          <circle
+                            key={delay}
+                            cx={end[0]}
+                            cy={end[1]}
+                            r={14 + 190 * ease(t)}
+                            fill="none"
+                            stroke="#FFFFFF"
+                            strokeWidth={Math.max(0.5, 6 * (1 - t))}
+                            opacity={(1 - t) * 0.9}
+                          />
+                        );
+                      })}
+                      {core !== null ? <circle cx={end[0]} cy={end[1]} r={16 + 34 * ease(core)} fill="#F28C28" opacity={(1 - core) * 0.95} /> : null}
+                      {flash !== null ? <circle cx={end[0]} cy={end[1]} r={24 + 110 * ease(flash)} fill="#FFF4C8" opacity={(1 - flash) * 0.9} /> : null}
+                    </g>
+                  ) : null}
+                  {(route.labelEnds === 'both' || route.labelEnds === 'end') && end ? (
+                    <MapLabel at={end} text={route.to.label} style={route.label} gap={28 + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.max(0, (progress - 0.9) * 10)} />
+                  ) : null}
+                </g>
+              );
+            }
             if (route.style === 'advance' || route.style === 'retreat') {
               const body = Math.max(30, route.width * 7.5);
               const arrow = taperedArrowPath(revealed.segments, body);
@@ -1229,6 +1354,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                       />
                     </>
                   ) : null}
+                  {units}
                   {(route.labelEnds === 'both' || route.labelEnds === 'end') && end ? (
                     <MapLabel at={end} text={route.to.label} style={route.label} gap={body + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.max(0, (progress - 0.9) * 10)} />
                   ) : null}

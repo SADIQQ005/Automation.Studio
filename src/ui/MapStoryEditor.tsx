@@ -127,7 +127,14 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
             <span className="font-mono">range 50 km from Seoul "ARTILLERY RANGE"</span> (a true-distance ring; miles and nm work);{' '}
             <span className="font-mono">measure Taipei -&gt; Xiamen</span> (labelled with the distance, or <span className="font-mono">no label</span>);{' '}
             <span className="font-mono">era 1938</span> / <span className="font-mono">era off</span> (borders imported under Historical borders) and{' '}
-            <span className="font-mono">historic "German Reich" hatched</span> (fills one of that era's countries). Icons include tank, warship,
+            <span className="font-mono">historic "German Reich" hatched</span> (fills one of that era's countries).{' '}
+            Invasions: <span className="font-mono">Berlin -&gt; Poznan 52.41, 16.93 -&gt; Warsaw | invade | icon tanks</span> (the colour pushes in
+            along the stops with the units just behind the front; another beat invading the same country carries the front on);{' '}
+            <span className="font-mono">Poland | spread from Germany</span> (pours in from that side; without "from" it comes from where the story
+            just was). Strikes: <span className="font-mono">Pyongyang -&gt; Tokyo | strike</span> (a missile on a high arc, then the flash,
+            shockwave and scorch). Weapons and vehicles (<span className="font-mono">[ICON:tank]</span>, fighter jet, warship, missile…) stand on
+            the map without a hexagon; add <span className="font-mono">hex</span> to keep one, or <span className="font-mono">bare</span> to drop it
+            from any icon. Icons include tank, warship,
             aircraft carrier, submarine, fighter jet, helicopter, drone, artillery, missile, nuclear bomb, radiation, soldier, troops, paratrooper,
             bunker, radar and satellite.
           </span>

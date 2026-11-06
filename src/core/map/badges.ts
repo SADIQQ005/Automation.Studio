@@ -576,3 +576,20 @@ export function cutOutPlainBackground(
   }
   return true;
 }
+
+/**
+ * Weapons, vehicles and units stand on the map as drawings on their own, with
+ * no hexagon around them; other icons (a factory, sanctions) keep the hexagon.
+ */
+export const BARE_ICON_IDS = new Set(
+  [
+    'tank', 'warship', 'aircraft-carrier', 'submarine', 'fighter-jet', 'helicopter', 'drone', 'artillery', 'missile', 'warhead',
+    'soldier', 'troops', 'paratrooper', 'radar', 'satellite', 'ship', 'truck', 'car', 'electric-car', 'train', 'plane',
+  ].map((name) => `icon:${name}`),
+);
+
+/** Whether an icon badge is drawn without a hexagon: as the beat says, else by what the icon shows. */
+export function iconIsBare(builtIn: string | null, asked: boolean | null | undefined): boolean {
+  if (asked === true || asked === false) return asked;
+  return builtIn !== null && BARE_ICON_IDS.has(builtIn);
+}

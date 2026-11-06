@@ -257,6 +257,20 @@ const Badge: React.FC<{
   } else if (flag && (flag.asset?.dataUrl || flag.iso2)) {
     // A flag badge, or the country's flag standing in for a person or organisation with no picture yet.
     body = <FlagFill flag={flag} width={width} clip={clipId} content={content} />;
+  } else if (badge.kind === 'icon' && badge.bare && (image || (badge.builtIn && iconMarkup(badge.builtIn)))) {
+    // Weapons and vehicles stand on the map on their own, in their side's colour, with a soft shadow.
+    const markup = badge.builtIn
+      ? iconMarkup(badge.builtIn, { ink: '#262624', light: '#EEECE4', mid: shade(badge.fillColor, 0.3), accent: badge.fillColor })
+      : null;
+    body = (
+      <g style={{ filter: 'drop-shadow(0px 3px 3px rgba(0,0,0,0.35))' }}>
+        {image ? (
+          <image href={image} x={-width * 0.5} y={-width * 0.5} width={width} height={width} preserveAspectRatio="xMidYMid meet" />
+        ) : (
+          <svg x={-width * 0.55} y={-width * 0.55} width={width * 1.1} height={width * 1.1} viewBox="0 0 200 200" dangerouslySetInnerHTML={{ __html: markup ?? '' }} />
+        )}
+      </g>
+    );
   } else if (badge.kind === 'icon' && (image || (badge.builtIn && iconMarkup(badge.builtIn)))) {
     const markup = badge.builtIn
       ? iconMarkup(badge.builtIn, { ink: badge.iconColor, light: badge.fillColor, mid: shade(badge.fillColor, 0.18), accent: badge.iconColor })
@@ -331,7 +345,7 @@ const Badge: React.FC<{
       {badge.halo ? <circle r={width * 1.05} fill={`url(#${haloId})`} opacity={inner} /> : null}
       <g transform={`scale(${(scaleAll * scaleX).toFixed(4)} ${scaleAll.toFixed(4)})`}>
         <g opacity={inner}>{body}</g>
-        {rim > 0 ? (
+        {rim > 0 && !(badge.kind === 'icon' && badge.bare) ? (
           <polygon
             points={points}
             fill="none"

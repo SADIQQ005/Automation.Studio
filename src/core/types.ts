@@ -813,6 +813,8 @@ export interface MapBadge {
    * screen from an earlier beat do not crowd a wider shot. Null keeps one size.
    */
   baseZoom?: number | null;
+  /** An icon drawn on its own, with no hexagon (tanks, ships, aircraft, missiles). */
+  bare?: boolean;
   entrance: MapBadgeEntrance;
   plateEntrance: MapPlateEntrance;
   exit: MapBadgeExit;
@@ -866,6 +868,8 @@ export interface MapBadgeRequest {
   country?: string | null;
   /** Size against the usual one for its kind: 0.75 for "small", 1.3 for "large", or "size 80%". */
   scale?: number | null;
+  /** true "bare" draws an icon with no hexagon; false "hex" keeps one; null lets the icon decide. */
+  bare?: boolean | null;
 }
 
 /** How an uploaded picture sits in a badge: the point kept in the middle and how far in. */
@@ -918,7 +922,7 @@ export type MapHighlightLabelMode = 'none' | 'country-names' | 'custom';
 export type MapHighlightReveal = 'fade' | 'spread';
 
 /** A spread grows outward from a point, or sweeps across as a straight front. */
-export type MapSpreadShape = 'radial' | 'sweep';
+export type MapSpreadShape = 'radial' | 'sweep' | 'path';
 
 export interface MapColors {
   /** Outside the map's outline, where the projection does not cover the frame. */
@@ -1024,6 +1028,10 @@ export interface MapHighlight {
   spreadAngle: number;
   /** How ragged the advancing edge is, 0 to 1. */
   spreadRoughness: number;
+  /** For a 'path' spread: the stops the front pushes through, in order. */
+  spreadPath?: MapPlace[];
+  /** How much of the country a path spread ends up holding: 1 takes it all, less leaves a corridor for the next beat to widen. */
+  spreadReach?: number;
   showFront: boolean;
   frontColor: string;
   frontWidth: number;
@@ -1082,7 +1090,8 @@ export interface MapMarker {
 }
 
 /** A thin line, or a broad tapered arrow like an army's advance on a military map (retreat is the same, paler and dashed). */
-export type MapRouteStyle = 'line' | 'advance' | 'retreat';
+/** line: a plain route; advance/retreat: a broad army arrow; invade: no line, just the units behind a spreading fill; strike: a missile on a high arc with an impact. */
+export type MapRouteStyle = 'line' | 'advance' | 'retreat' | 'invade' | 'strike';
 
 export interface MapRoute {
   id: string;
@@ -1112,6 +1121,12 @@ export interface MapRoute {
   /** Once drawn, goods keep moving along the line: small dots, or the drawing in travelerIcon. */
   flow?: boolean;
   travelerIcon?: string | null;
+  /** How many icons travel side by side (a plural in the beat: "tanks"). */
+  travelerCount?: number;
+  /** How far the icons run behind the front, as a share of the route. */
+  travelerLag?: number;
+  /** Keep the icons at the end once they arrive, rather than letting them vanish. */
+  holdTraveler?: boolean;
   showEndpoints: boolean;
   endpointSize: number;
   /** Which ends of the route carry their place name. */
@@ -1215,6 +1230,12 @@ export interface MapStoryStep {
   via?: MapPlace[];
   /** Draw this beat's route as a thin line, an advance arrow, or a retreat. */
   routeStyle?: MapRouteStyle | null;
+  /** "| invade Poland" on a route: the countries the front spreads into along it (empty works them out from the stops). */
+  invade?: string[] | null;
+  /** "| spread from Germany": where an invasion comes from. */
+  spreadFrom?: MapPlace | null;
+  /** Several icons ("icon tanks"). */
+  iconCount?: number;
   /** Areas, lines, rings and measures this beat draws. */
   shapes?: MapShapeRequest[];
   /** Switches to the borders of an era overlay from this beat ("era 1938"), or back to today's ("era off"). */

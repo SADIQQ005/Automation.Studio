@@ -37,7 +37,7 @@ import { createMapProjection, globeRadius, homeView } from './geometry';
 import type { Point } from './geometry';
 import { mapAccentsFor, mapPaletteById, shade } from './palettes';
 import { findEra, findEraFeature, newShape, parseDistance } from './shapes';
-import { BADGE_ICON_COLOR, BADGE_ICON_FILL, BADGE_SIZES, PLATE_COLOR, assetKindFromWord, flagIso, newBadge, newConnector, normalizeSlug, sideColor } from './badges';
+import { BADGE_ICON_COLOR, BADGE_ICON_FILL, BADGE_SIZES, PLATE_COLOR, assetKindFromWord, flagIso, iconIsBare, newBadge, newConnector, normalizeSlug, sideColor } from './badges';
 
 /**
  * The story: a list of beats timed to the narration ("at 0:12, go to France
@@ -272,7 +272,11 @@ function parseBadgeRest(kind: MapBadgeKind, slug: string, rest: string, where: s
     const sizeNumber = /(?:^|\s)size\s+(\d+(?:\.\d+)?)\s*%?$/i.exec(text);
     const side = /(?:^|\s)side\s+(a|b|c|neutral)$/i.exec(text);
     const flag = /(?:^|\s)(?:flag|country)\s+(?:["“']([^"“”']+)["”']|(\S+))$/iu.exec(text);
-    if (entrance) {
+    const frame = /(?:^|\s)(bare|plain|no hex|no hexagon|hex|hexagon)$/i.exec(text);
+    if (frame && kind === 'icon') {
+      request.bare = !/^hex/i.test(frame[1]);
+      text = text.slice(0, frame.index).trim();
+    } else if (entrance) {
       request.entrance = entrance[1].toLowerCase() as MapBadgeEntrance;
       text = text.slice(0, entrance.index).trim();
     } else if (sizeWord) {
@@ -594,6 +598,7 @@ export function parseStoryScript(text: string): StoryParseResult {
       const plateMatch = /^plate\s+(.+)$/i.exec(option.trim());
       const pulseAtMatch = /^(pulse|ring|burst)\s+at\s+(.+)$/i.exec(option.trim());
       const eraMatch = /^era\s+(.+)$/i.exec(option.trim());
+      const invadeMatch = /^(spread|invade|invasion|occupy|occupation)(?:\s+(.+))?$/i.exec(option.trim());
       const shape = eraMatch || badge ? null : parseShapeOption(option, storyStepAnchor(step), where, problems);
       const shapeWord = SHAPE_WORDS.test(option.trim());
       if (eraMatch) {
@@ -629,8 +634,15 @@ export function parseStoryScript(text: string): StoryParseResult {
       } else if (key === 'pulse' || key === 'ring') step.pulse = 'ring';
       else if (key === 'burst') step.pulse = 'burst';
       else if (iconMatch) {
-        const icon = findBuiltInIcon(iconMatch[1].trim());
-        if (icon) step.icon = icon.id;
+        const typed = iconMatch[1].trim();
+        const icon = findBuiltInIcon(typed);
+        if (icon) {
+          step.icon = icon.id;
+          // "icon tanks" is several tanks; "icon tank" is one.
+          const plain = normalizeName(typed);
+          const plural = plain.endsWith('s') && plain !== normalizeName(icon.name) && plain !== normalizeName(icon.label) && !normalizeName(icon.label).endsWith('s');
+          if (plural) step.iconCount = 3;
+        }
         else problems.push(`${where}: there is no built-in icon called "${iconMatch[1].trim()}".`);
       } else if (flagMatch) {
         const raw = flagMatch[1];
@@ -664,7 +676,28 @@ export function parseStoryScript(text: string): StoryParseResult {
       else if (zoom) step.zoom = Number(zoom[1]);
       else if (color) step.colorIndex = Math.max(0, Number(color[1]) - 1);
       else if (label) step.label = label[1].trim();
-      else if (key === 'spread' || key === 'invade' || key === 'invasion') step.reveal = 'spread';
+      else if (invadeMatch) {
+        // "invade" on a route takes the countries its stops are in; "invade Poland, Belarus" names them.
+        step.reveal = 'spread';
+        const named = (invadeMatch[2] ?? '').trim();
+        const fromMatch = /^from\s+(.+)$/i.exec(named);
+        if (fromMatch) {
+          const from = resolvePlaceOrPoint(fromMatch[1]) ?? (() => {
+            const country = findCountry(fromMatch[1]);
+            return country ? { label: country.name, lon: country.labelPoint[0], lat: country.labelPoint[1] } : null;
+          })();
+          if (!from) problems.push(`${where}: could not find "${fromMatch[1]}" for where the invasion comes from.`);
+          else step.spreadFrom = from;
+        } else if (step.kind === 'route') {
+          const ids: string[] = [];
+          for (const name of named.split(/\s*,\s*|\s+and\s+/).filter(Boolean)) {
+            const country = findCountry(name);
+            if (country) ids.push(country.id);
+            else problems.push(`${where}: could not find the country "${name}" to invade.`);
+          }
+          step.invade = ids;
+        } else if (named) problems.push(`${where}: write the countries first (Poland | invade from Germany), or put "invade Poland" on a route such as Berlin -> Warsaw.`);
+      } else if (['strike', 'strikes', 'missile strike', 'missile', 'missiles', 'hit', 'airstrike', 'air strike'].includes(key)) step.routeStyle = 'strike';
       else if (key === 'fade') step.reveal = 'fade';
       else if (['advance', 'attack', 'offensive', 'push', 'arrow'].includes(key)) step.routeStyle = 'advance';
       else if (['retreat', 'withdraw', 'withdrawal', 'fall back'].includes(key)) step.routeStyle = 'retreat';
@@ -709,12 +742,14 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
       const seconds = step.at - minutes * 60;
       const time = `${minutes}:${seconds < 10 ? '0' : ''}${Number.isInteger(seconds) ? seconds : seconds.toFixed(1)}`;
       const options: string[] = [];
-      if (step.reveal === 'spread') options.push('spread');
+      if (step.reveal === 'spread' && !step.invade && !step.spreadFrom) options.push('spread');
+      if (step.spreadFrom) options.push(`spread from ${step.spreadFrom.label}`);
+      if (step.invade) options.push(`invade${step.invade.length ? ` ${step.invade.map((id) => countryById(id)?.name ?? id).join(', ')}` : ''}`);
       if (step.zoom !== null) options.push(`zoom ${step.zoom}`);
       if (!step.camera) options.push('keep camera');
       if (!step.highlight && step.kind !== 'world') options.push('no highlight');
       if (step.showLabels) options.push('names');
-      if (step.icon) options.push(`icon ${step.icon.replace(/^icon:/, '')}`);
+      if (step.icon) options.push(`icon ${step.icon.replace(/^icon:/, '').replace(/-/g, ' ')}${(step.iconCount ?? 1) > 1 ? 's' : ''}`);
       if (step.label) options.push(`label: ${step.label}`);
       if (step.colorIndex !== null) options.push(`colour ${step.colorIndex + 1}`);
       const callout = step.callout;
@@ -740,6 +775,8 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
           const word = SIZE_WORD_FOR.find(([value]) => Math.abs(value - badge.scale!) < 1e-6)?.[1];
           parts.push(word ?? `size ${Math.round(badge.scale * 100)}%`);
         }
+        if (badge.bare === true) parts.push('bare');
+        if (badge.bare === false) parts.push('hex');
         if (badge.entrance) parts.push(badge.entrance);
         options.push(parts.join(' '));
       }
@@ -1028,6 +1065,38 @@ export function withoutStoryItems(content: MapContent): Pick<MapContent, 'camera
   };
 }
 
+/** The red of a missile's trail and its hit. */
+const STRIKE_COLOR = '#B3261E';
+/** Olive drab, for a tank or ship with no side. */
+const UNIT_COLOR = '#6B7044';
+
+/**
+ * Where an invasion of these countries starts: the point of their border
+ * nearest to where it comes from, so the colour pours in from that side
+ * rather than growing out of the middle. Null (the middle) when it comes from
+ * nowhere or from inside them.
+ */
+export function invasionStart(countryIds: string[], from: MapPlace | null): MapPlace | null {
+  if (!from) return null;
+  const inside = countryAt(from.lon, from.lat);
+  if (inside && countryIds.includes(inside.id)) return from;
+  let best: { lon: number; lat: number; d: number } | null = null;
+  for (const id of countryIds) {
+    const country = countryById(id);
+    if (!country) continue;
+    for (const polygon of country.polygons) {
+      const ring = polygon[0];
+      const stride = Math.max(1, Math.floor(ring.length / 400));
+      for (let index = 0; index < ring.length; index += stride) {
+        const [lon, lat] = ring[index];
+        const d = geoDistance([from.lon, from.lat], [lon, lat]);
+        if (!best || d < best.d) best = { lon, lat, d };
+      }
+    }
+  }
+  return best ? { label: from.label, lon: best.lon, lat: best.lat } : null;
+}
+
 /**
  * Turns the story into camera keyframes and map items. For each step the
  * camera holds where it is until the step's time, then travels to frame the
@@ -1054,6 +1123,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
   const badges: MapBadge[] = [];
   const connectors: MapConnector[] = [];
   const shapes: MapOverlayShape[] = [];
+  // Invasions so far, so a later leg into the same country keeps the earlier ones on.
+  const invasions: { countryIds: string[]; highlight: MapHighlight; chain: MapHighlight[] }[] = [];
   // The era overlay switched on by the beats so far, for "historic" areas.
   let activeEra: MapEra | null = null;
   // When each era is on: [from, to) in frames, merged into one window per era.
@@ -1263,6 +1334,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           opacity: 0.9,
           reveal: step.reveal,
           spreadShape: 'radial',
+          // An invasion comes from somewhere: where the beat says, else where the story just was.
+          spreadOrigin: step.reveal === 'spread' ? invasionStart(step.countryIds, step.spreadFrom ?? previousAnchor) : null,
           timing: { startFrame: landing, durationInFrames: step.reveal === 'spread' ? reveal * 3 : reveal, easing: 'ease-in-out-cubic' },
           staggerFrames: single ? 0 : Math.min(4, Math.floor(reveal / Math.max(1, step.countryIds.length))),
           exitFrame,
@@ -1448,6 +1521,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           const under = countryAt(place.lon, place.lat) ?? (ownSide && step.kind === 'countries' && step.countryIds.length === 1 ? countryById(step.countryIds[0]) ?? null : null);
           country = under ? (under.iso2 && under.iso2 !== '-99' ? under.iso2 : normalizeSlug(under.name)) : null;
         }
+        const bare = request.kind === 'icon' && iconIsBare(builtIn, request.bare);
         badges.push(
           newBadge(request.kind, request.slug, place, {
             id: `${STORY_PREFIX}bg-${index}-${b}`,
@@ -1461,7 +1535,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             side,
             // A portrait's rim is a deeper shade of its side, so it keeps an edge over a country in the same colour.
             rimColor: request.kind === 'org' ? '#FFFFFF' : request.kind === 'icon' ? shade(BADGE_ICON_FILL, 0.25) : sideTone ? shade(sideTone, -0.3) : '#D9B44A',
-            fillColor: request.kind === 'icon' ? BADGE_ICON_FILL : (sideTone ?? '#D9B44A'),
+            // A bare weapon or vehicle takes its side's colour (olive when it has none).
+            fillColor: request.kind === 'icon' ? (bare ? (sideTone ?? UNIT_COLOR) : BADGE_ICON_FILL) : (sideTone ?? '#D9B44A'),
+            bare,
             iconColor: BADGE_ICON_COLOR,
             entrance: request.entrance ?? rotated,
             plateEntrance: PLATE_ENTRANCES[turn % PLATE_ENTRANCES.length],
@@ -1584,29 +1660,90 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     if (step.kind === 'route' && step.place) {
       const from = step.from ?? previousAnchor;
       if (from) {
+        const stops = [from, ...(step.via ?? []), step.place];
+        const style = step.routeStyle ?? (step.invade ? 'invade' : 'line');
+        const strike = style === 'strike';
+        const army = style === 'advance' || style === 'retreat' || style === 'invade';
+        const routeStart = step.camera ? Math.max(start, landing - Math.round(travel * 0.3)) : start;
+        const routeDuration = strike
+          ? Math.max(reveal, Math.round(Math.min(gap * 0.6, travelFull * 1.1)))
+          : Math.max(reveal, Math.round(Math.min(gap, travelFull * 1.5) * 0.8));
+        if (step.invade) {
+          // The countries taken: as named, else those the stops after the first stand in.
+          const startCountry = countryAt(from.lon, from.lat)?.id ?? null;
+          const ids = step.invade.length
+            ? step.invade
+            : Array.from(new Set(stops.slice(1).map((stop) => countryAt(stop.lon, stop.lat)?.id).filter((id): id is string => Boolean(id) && id !== startCountry)));
+          if (ids.length === 0) warnings.push(`Beat at ${step.at}s: "invade" found no country along the route; name it, e.g. invade Poland.`);
+          else {
+            // A later beat pushing on into the same country carries the front on, so this one only holds a corridor.
+            const continued = steps.slice(index + 1).some((later) => later.kind === 'route' && later.invade && (later.invade.length === 0 || later.invade.some((id) => ids.includes(id))));
+            const highlight = newHighlight(ids, {
+              id: `${STORY_PREFIX}iv-${index}`,
+              name: `Story ${index + 1}: invasion ${stops.map((stop) => stop.label).join(' → ')}`.slice(0, 80),
+              color,
+              outlineColor: primary ? accents.highlightOutline : shade(color, -0.35),
+              frontColor: primary ? accents.front : shade(color, -0.55),
+              opacity: 0.9,
+              reveal: 'spread',
+              spreadShape: 'path',
+              spreadPath: stops,
+              spreadReach: continued ? 0.5 : 1,
+              spreadOrigin: from,
+              showFront: false,
+              outline: false,
+              timing: { startFrame: routeStart, durationInFrames: routeDuration, easing: 'ease-in-out-cubic' },
+              staggerFrames: 0,
+              exitFrame,
+              exitDuration: fadeOut,
+              dimOthers: story.dimOthers,
+              labelMode: 'none',
+              labelText: '',
+            });
+            // Earlier legs into the same country stay on until the last one goes.
+            for (const earlier of invasions) {
+              if (earlier.countryIds.some((id) => ids.includes(id))) earlier.chain.push(highlight);
+            }
+            invasions.push({ countryIds: ids, highlight, chain: [] });
+            highlights.push(highlight);
+            colorTurn += 1;
+          }
+        }
         routes.push(
           newRoute(from, step.place, {
             id: `${STORY_PREFIX}rt-${index}`,
             name: `Story ${index + 1}: ${[from, ...(step.via ?? []), step.place].map((place) => place.label).join(' → ')}`,
             via: step.via ?? [],
-            style: step.routeStyle ?? 'line',
+            style,
             // An army's arrow takes the first side's colour, like a highlighted country; a trade route keeps the route colour.
-            color: step.colorIndex !== null ? color : step.routeStyle === 'advance' || step.routeStyle === 'retreat' ? accents.highlight : accents.route,
+            color: step.colorIndex !== null ? color : army ? accents.highlight : strike ? STRIKE_COLOR : accents.route,
             travelerColor: accents.traveler,
             // "names" on a route names where it goes; the start is usually named already.
             labelEnds: step.showLabels ? 'end' : 'none',
-            // Once drawn, goods keep moving along it (an army's arrow just stands).
-            flow: !step.routeStyle || step.routeStyle === 'line',
-            ...(step.routeStyle === 'advance' || step.routeStyle === 'retreat' ? { traveler: false } : {}),
+            // Once drawn, goods keep moving along it; an army's arrow or a strike just stands.
+            flow: style === 'line',
+            ...(style === 'advance' || style === 'retreat' ? { traveler: false } : {}),
             travelerSize: 13,
             travelerIcon: step.icon ?? null,
             // Lines from the story always stay on the visible map.
             stayOnMap: true,
-            timing: {
-              startFrame: step.camera ? Math.max(start, landing - Math.round(travel * 0.3)) : start,
-              durationInFrames: Math.max(reveal, Math.round(Math.min(gap, travelFull * 1.5) * 0.8)),
-              easing: 'ease-in-out-cubic',
-            },
+            timing: { startFrame: routeStart, durationInFrames: routeDuration, easing: strike ? 'ease-in' : 'ease-in-out-cubic' },
+            ...(army ? { travelerCount: step.iconCount ?? 1, travelerLag: 0.07, holdTraveler: true, travelerSize: 22, travelerColor: UNIT_COLOR } : {}),
+            ...(style === 'invade' ? { curve: 'straight' as const, arrowHead: false, showEndpoints: false } : {}),
+            ...(strike
+              ? {
+                  // A ballistic arc, the missile itself on its nose, and the hit at the end.
+                  curve: 'arc' as const,
+                  arcHeight: 0.42,
+                  width: 3,
+                  arrowHead: false,
+                  showEndpoints: false,
+                  travelerIcon: step.icon ?? 'icon:missile',
+                  travelerSize: 24,
+                  travelerColor: '#8A8F96',
+                  travelerCount: step.iconCount ?? 1,
+                }
+              : {}),
             exitFrame,
             exitDuration: fadeOut,
           }),
@@ -1617,6 +1754,13 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     lastFrame = Math.max(lastFrame, landing + reveal * (step.reveal === 'spread' ? 3 : 1), step.callout ? landing + reveal : 0, stepEnd, arrive);
     previousAnchor = storyStepAnchor(step) ?? previousAnchor;
   });
+
+  // Every leg of an invasion stays until its last leg goes.
+  for (const invasion of invasions) {
+    for (const later of invasion.chain) {
+      if (invasion.highlight.exitFrame !== null) invasion.highlight.exitFrame = later.exitFrame === null ? null : Math.max(invasion.highlight.exitFrame, later.exitFrame);
+    }
+  }
 
   // The story drives the camera on its own: mixing its moves with hand-set
   // keyframes would pull the camera between the two.
