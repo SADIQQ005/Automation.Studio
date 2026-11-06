@@ -1039,6 +1039,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
     // Units that stop where they arrive (tanks at the end of an invasion) hold that spot too.
     for (const route of content.routes) {
       if (!route.enabled || !route.holdTraveler || !route.travelerIcon || !during(route.timing, route.exitFrame, route.exitDuration)) continue;
+      if (route.unitsUntil != null && route.unitsUntil <= firstShape) continue;
       const at = screen(route.to.lon, route.to.lat);
       if (!at) continue;
       const half = route.travelerSize * 2.6 * (0.6 + 0.55 * Math.max(0, (route.travelerCount ?? 1) - 1));
@@ -1086,6 +1087,15 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
       }
       if (!at) continue;
       let point: Point = [at[0], at[1] - lift];
+      // A steep measure is named beside its line rather than on top of it.
+      if (shape.kind === 'measure' && shape.points.length >= 2) {
+        const a = screen(shape.points[0].lon, shape.points[0].lat);
+        const b = screen(shape.points[shape.points.length - 1].lon, shape.points[shape.points.length - 1].lat);
+        if (a && b && Math.abs(b[1] - a[1]) > Math.abs(b[0] - a[0]) * 0.5) {
+          const towardsLeft = (a[0] + b[0]) / 2 > canvas.width / 2;
+          point = [at[0] + (towardsLeft ? -1 : 1) * (w / 2 + shape.width + 14), at[1]];
+        }
+      }
       const boxAt = (p: Point): [number, number, number, number] => [p[0] - w / 2, p[1] - h / 2, p[0] + w / 2, p[1] + h / 2];
       // Try above, below, then further away, keeping the first spot that is clear.
       const tries = [0, -1, 1, -2, 2, -3, 3];
@@ -1551,6 +1561,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                     const at = Math.max(0.001, Math.min(1, progress) - lag * Math.min(1, progress / Math.max(0.001, lag * 2)));
                     const placed = view.revealRoute(route, index, at);
                     if (!placed.tip || (!route.holdTraveler && progress >= 0.999)) return null;
+                    if (route.unitsUntil != null && frame >= route.unitsUntil) return null;
                     return <UnitIcons icon={route.travelerIcon} at={placed.tip} angle={placed.angle} size={unitSize} count={route.travelerCount ?? 1} color={route.travelerColor} heading={start && end ? Math.atan2(end[1] - start[1], end[0] - start[0]) : undefined} />;
                   })()
                 : null;

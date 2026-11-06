@@ -538,7 +538,8 @@ export function parseStoryScript(text: string): StoryParseResult {
         problems.push(`${where}: could not find "${routeParts[missingStop]}".`);
         return;
       }
-      const places = stops as MapPlace[];
+      // A stop typed as bare coordinates is a point on the way, not a town: it gets no name on screen.
+      const places = (stops as MapPlace[]).map((stop) => (COORDINATE_LABEL.test(stop.label) ? { ...stop, label: '' } : stop));
       step.kind = 'route';
       step.from = places[0];
       step.place = places[places.length - 1];
@@ -565,6 +566,13 @@ export function parseStoryScript(text: string): StoryParseResult {
           continue;
         }
         missing.push(name);
+      }
+      // A town the place list lacks, named with its coordinates: "Kinmen 24.45, 118.38".
+      const point = missing.length > 0 ? resolvePlaceOrPoint(body) : null;
+      if (point) {
+        missing.length = 0;
+        ids.length = 0;
+        place = point;
       }
       if (missing.length > 0) problems.push(`${where}: could not find ${missing.map((name) => `"${name}"`).join(', ')}.`);
       if (place) {
@@ -829,6 +837,8 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
  * finds it there, else its name with its coordinates ("Poznan 52.41, 16.93"),
  * so a town given by coordinates still reads back after the text is rebuilt.
  */
+const COORDINATE_LABEL = /^-?\d+(?:\.\d+)?\s*°?\s*[NS]?\s*[, ]\s*-?\d+(?:\.\d+)?\s*°?\s*[EW]?$/i;
+
 function placeText(place: MapPlace | null | undefined): string {
   if (!place) return '?';
   const label = place.label.trim();
@@ -1380,6 +1390,16 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       seenZoom.push(current);
     });
   }
+  const outlines = new Map<number, LonLat[]>();
+  const outlineShown = (index: number, view: StoryView): boolean => {
+    let points = outlines.get(index);
+    if (!points) {
+      points = steps[index].countryIds.flatMap((id) => mainPolygonsLonLat(id).flatMap((polygon) => polygon[0] ?? []));
+      outlines.set(index, points);
+    }
+    if (points.length === 0) return itemPoints(steps[index]).every((point) => shows(view, point));
+    return points.some(([lon, lat]) => shows(view, { label: '', lon, lat }));
+  };
   const autoExit = (index: number): number | null => {
     const points = itemPoints(steps[index]);
     for (let j = index + 1; j < steps.length; j += 1) {
@@ -1396,7 +1416,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       // Close-up detail (a cluster of cities) would only crowd a much wider view; a country's fill
       // shrinks with the map, so it stays on while the wider view still shows it.
       const crowded = steps[index].kind !== 'countries' && seenZoom[index] / Math.max(0.2, view.zoom) > 3;
-      if (crowded || points.length === 0 || !points.every((point) => shows(view, point))) {
+      // A lit country stays while any of it is on screen: zooming in on its coast (Kinmen, off China) keeps China lit.
+      const seen = steps[index].kind === 'countries' ? outlineShown(index, view) : points.length > 0 && points.every((point) => shows(view, point));
+      if (crowded || !seen) {
         return Math.round(steps[j].at * fps) + Math.round(travelFull * 0.2);
       }
     }
@@ -1999,6 +2021,16 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           }),
         );
         const made = routes[routes.length - 1];
+        // The same units moving on: a move that starts where an earlier one left its units takes them
+        // over, so the earlier ones step aside as these set off rather than showing twice.
+        if (made.holdTraveler && made.travelerIcon) {
+          for (const earlier of routes.slice(0, -1)) {
+            if (!earlier.holdTraveler || earlier.travelerIcon !== made.travelerIcon || earlier.unitsUntil != null) continue;
+            if (Math.abs(earlier.to.lat - from.lat) < 0.02 && Math.abs(((earlier.to.lon - from.lon + 540) % 360) - 180) < 0.02) {
+              earlier.unitsUntil = made.timing.startFrame;
+            }
+          }
+        }
         const until = made.exitFrame === null ? Infinity : made.exitFrame + made.exitDuration;
         if (made.labelEnds === 'both' || made.labelEnds === 'start') namedPlaces.push({ lon: from.lon, lat: from.lat, until });
         if (made.labelEnds === 'both' || made.labelEnds === 'end') namedPlaces.push({ lon: routeTarget.lon, lat: routeTarget.lat, until });

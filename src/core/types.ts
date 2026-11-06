@@ -1143,6 +1143,8 @@ export interface MapRoute {
   labelStops?: boolean;
   /** Keep the icons at the end once they arrive, rather than letting them vanish. */
   holdTraveler?: boolean;
+  /** Frame from which the held icons are gone: a later move carries the same units on from here. */
+  unitsUntil?: number | null;
   showEndpoints: boolean;
   endpointSize: number;
   /** Which ends of the route carry their place name. */

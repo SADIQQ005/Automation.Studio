@@ -265,3 +265,32 @@ describe('clearing and the camera on military beats', () => {
     expect(steps[3].camera).toBe(false);
   });
 });
+
+describe('close-up beats (Kinmen)', () => {
+  it('lets a beat stand on a town named with its coordinates, and writes it back', () => {
+    const { steps } = build('0:00 Kinmen 24.45, 118.38 | zoom 175');
+    expect(steps[0].kind).toBe('place');
+    expect(steps[0].place).toMatchObject({ label: 'Kinmen', lat: 24.45, lon: 118.38 });
+    expect(storyScriptFromSteps(steps)).toContain('Kinmen 24.45, 118.38');
+  });
+
+  it('gives stops typed as bare coordinates no name on screen', () => {
+    const { steps } = build('0:00 24.56, 118.23 -> 24.525, 118.27 | advance | icon ships');
+    expect(steps[0].from?.label).toBe('');
+    expect(steps[0].place?.label).toBe('');
+    expect(storyScriptFromSteps(steps)).toContain('24.56, 118.23 -> 24.525, 118.27');
+  });
+
+  it('hands the same units on to the next move, so they never show twice', () => {
+    const { built } = build('0:00 24.56, 118.23 -> 24.525, 118.27 | advance | icon ships\n0:08 24.525, 118.27 -> 24.505, 118.355 | advance | icon ships');
+    const [first, second] = built.content.routes;
+    expect(first.unitsUntil).toBe(second.timing.startFrame);
+    expect(second.unitsUntil ?? null).toBeNull();
+  });
+
+  it('keeps a lit country on while the camera zooms in on its coast', () => {
+    const { built } = build('0:00 China\n0:06 Kinmen 24.45, 118.38 | zoom 175\n0:12 Kinmen 24.45, 118.38 | keep camera');
+    const china = built.content.highlights.find((item) => item.countryIds.includes('CHN'));
+    expect(china?.exitFrame ?? null).toBeNull();
+  });
+});

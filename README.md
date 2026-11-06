@@ -203,9 +203,15 @@ Story beats can draw everything a war or border story needs. Every shape stays w
 badges do, and labels move off badges and each other on their own.
 
 - **Routes through stops** — `Normandy -> Caen -> Paris` draws one route through every stop. A town
-  the place list lacks can be named with its coordinates: `Berlin -> Lodz 51.76, 19.46 -> Warsaw`.
+  the place list lacks can be named with its coordinates: `Berlin -> Lodz 51.76, 19.46 -> Warsaw`,
+  and a beat can stand on one too (`0:03 Kinmen 24.45, 118.38 | zoom 175`). A stop typed as bare
+  coordinates (`24.52, 118.27`) is a point on the way and gets no name on screen.
+- **Close-ups** — the camera zooms in to 200, close enough for a 10 km crossing (Kinmen, a beach). The
+  Natural Earth coastline turns angular that close, so keep very close shots short. A lit country stays
+  lit while any of it is still on screen, so zooming in on its coast keeps its colour.
 - **Army movement** — `| advance` draws a solid line through the stops and `| retreat` a dotted one,
-  with the units on it (`icon tanks`) and a ring marking where it ends. No arrows.
+  with the units on it (`icon tanks`) and a ring marking where it ends. No arrows. A move that starts
+  where an earlier one left the same units carries them on, so they never show twice.
 - **Areas and lines** — `| area "OCCUPIED" 51,2.4; 49.7,-1.9; 47.2,6.1 hatched`,
   `| box 38.6,124 to 37.4,129.6 "DMZ"`, `| line "FRONT" 49.3,-1.2; 49.1,-0.4 dashed` (or `dotted`),
   `| parallel 38` or `| parallel 17 from 105 to 108` (named at its western end).
