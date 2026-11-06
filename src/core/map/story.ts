@@ -1343,7 +1343,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     if (step.kind === 'countries') for (const polygons of Object.values(eraShapesFor(step.countryIds, index) ?? {})) out.push(...(polygons as LonLat[][][]));
     // A route inside a country the story has just lit (Caen to Paris after "France") frames that country
     // whole, rather than zooming so close the country fills the screen.
-    if (step.kind === 'route') {
+    // A typed zoom on the route is the writer's own framing ("| zoom 110" for a close crossing): it wins.
+    if (step.kind === 'route' && step.zoom == null) {
       // The countries lit most recently: a country beat's, or the ones an invasion took.
       const lit = [...steps.slice(0, index)].reverse().find((earlier) => (earlier.kind === 'countries' && earlier.highlight) || (earlier.kind === 'route' && earlier.invade));
       const litIds = lit ? (lit.kind === 'countries' ? lit.countryIds : invadedCountries(lit)) : [];
@@ -1420,7 +1421,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       // shrinks with the map, so it stays on while the wider view still shows it.
       // Units on an army line are the story's subject, not clutter: they stay while their spot is on screen.
       const armyUnits = steps[index].kind === 'route' && Boolean(steps[index].icon) && ['advance', 'retreat'].includes(steps[index].routeStyle ?? '');
-      const crowded = steps[index].kind !== 'countries' && !armyUnits && seenZoom[index] / Math.max(0.2, view.zoom) > 3;
+      // So is a plain named place (Kinmen): one name is not a crowd. Picture cards and icons still are.
+      const plainPlace = steps[index].kind === 'place' && !steps[index].icon && (steps[index].badges ?? []).length === 0 && !steps[index].plate;
+      const crowded = steps[index].kind !== 'countries' && !armyUnits && !plainPlace && seenZoom[index] / Math.max(0.2, view.zoom) > 3;
       // A lit country stays while any of it is on screen: zooming in on its coast (Kinmen, off China) keeps China lit.
       const seen = steps[index].kind === 'countries' ? outlineShown(index, view) : points.length > 0 && points.every((point) => shows(view, point));
       if (crowded || !seen) {
@@ -1467,7 +1470,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
    * back so far they would be specks. "clear" on a beat clears them there;
    * "keep previous" lets them stay alongside.
    */
-  const subjectExit = (index: number, points: MapPlace[], fallback: number | null): number | null => {
+  // A named marker (a site) is a place on the map, not a card: it stays while the story is on its subject,
+  // and only a move away, a "clear" or a much wider view takes it off. Cards still give way to the next card.
+  const subjectExit = (index: number, points: MapPlace[], fallback: number | null, placeName = false): number | null => {
     if (story.previous === 'keep') return fallback;
     const nextStep = steps[index + 1];
     if (story.previous === 'fade') return nextStep ? Math.round(nextStep.at * fps) : fallback;
@@ -1480,10 +1485,18 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       const view = views[j];
       if (view) {
         const leaves = points.length > 0 && !points.every((point) => shows(view, point));
-        const specks = seenZoom[index] / Math.max(0.2, view.zoom) > 5;
+        // A place name seen close up would pile onto its neighbours in a much wider view.
+        const specks = seenZoom[index] / Math.max(0.2, view.zoom) > (placeName ? 3 : 5);
         if (leaves || specks) return startJ + Math.round(travelFull * 0.2);
       }
       if (!bringsOwn(later) || later.keepPrevious) continue;
+      if (placeName) {
+        const there = storyStepAnchor(later) ?? later.badges?.find((badge) => badge.place)?.place ?? later.site?.place ?? null;
+        if (!view || !there || !seenView || shows(seenView, there)) continue;
+        elsewhere += 1;
+        if (elsewhere >= 2) return startJ;
+        continue;
+      }
       // Without countries to compare (a city at sea, a route), the same shot counts as the same subject.
       const there = storyStepAnchor(later) ?? later.badges?.find((badge) => badge.place)?.place ?? later.site?.place ?? null;
       const same = sameSubject(index, j) ?? (!view || !there || !seenView || shows(seenView, there));
@@ -1642,6 +1655,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     ].filter((place): place is MapPlace => Boolean(place));
     const subjectEnd = subjectExit(index, overlayPoints, null);
     const overlayExit = subjectEnd === null ? null : Math.max(landing + reveal + 1, subjectEnd);
+    const siteEnd = step.site ? subjectExit(index, overlayPoints, null, true) : null;
+    const siteExit = siteEnd === null ? null : Math.max(landing + reveal + 1, siteEnd);
     const pulseExit = next ? Math.max(landing + reveal + 1, nextStart) : exitFrame;
 
     // An era switch: the borders of another year come in as the camera lands, today's fade.
@@ -1836,7 +1851,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
               showLabel: Boolean(step.site.label),
               label: defaultLabelStyle({ size: 22, weight: 700, color: '#1A1A1A', uppercase: true, halo: false, position: step.site.side ?? 'right', offsetX: step.site.side === 'left' ? -2 : step.site.side ? 0 : 2 }),
               timing: { startFrame: landing, durationInFrames: Math.max(6, Math.round(reveal * 0.6)), easing: 'ease-out-cubic' },
-              exitFrame: overlayExit,
+              exitFrame: siteExit,
               exitDuration: fadeOut,
             },
           ),

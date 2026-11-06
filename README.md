@@ -208,6 +208,10 @@ badges do, and labels move off badges and each other on their own.
   coordinates (`24.52, 118.27`) is a point on the way and gets no name on screen.
 - **Marker names** sit right of the point; add `left`, `top` or `bottom` to move one clear of icons:
   `marker "XIAMEN" at 24.48, 118.09 left`.
+  A marker's name stays while the story is still on that subject, and leaves on a move away, a `clear`
+  or a much wider shot (where it would pile onto its neighbours). A plain named place stays on wide shots.
+- **A typed zoom on a route wins**: `| zoom 110` on a crossing inside a lit country frames the crossing,
+  not the whole country.
 - **Close-ups** — the camera zooms in to 200, close enough for a 10 km crossing (Kinmen, a beach). The
   Natural Earth coastline turns angular that close, so keep very close shots short. A lit country stays
   lit while any of it is still on screen, so zooming in on its coast keeps its colour.

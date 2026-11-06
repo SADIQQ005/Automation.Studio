@@ -311,3 +311,24 @@ describe('marker label side', () => {
     expect(storyScriptFromSteps(steps)).toContain('site "XIAMEN" at 24.48, 118.09 left');
   });
 });
+
+describe('Xiamen beats', () => {
+  it('lets a typed zoom on a route win over framing the whole lit country', () => {
+    const script = '0:00 China\n0:06 24.63, 118.07 -> 24.56, 118.12 -> 24.47, 118.10 | advance | icon troops | zoom 110';
+    const { built } = build(script);
+    const keys = built.content.camera.keyframes;
+    expect(Math.max(...keys.map((key) => key.zoom))).toBeGreaterThan(50);
+  });
+
+  it('keeps a named marker while the story stays on its subject, and drops it on a much wider view', () => {
+    const script = [
+      '0:00 Kinmen 24.44, 118.37 | zoom 110 | marker "XIAMEN" at 24.47, 118.10 left',
+      '0:05 Kinmen 24.44, 118.37 | keep camera | marker "LONGKOU" at 24.495, 118.37',
+      '0:10 Kinmen 24.44, 118.37 | keep camera | line 24.485, 118.305; 24.555, 118.33 dotted',
+      '0:15 Taiwan | zoom 30',
+    ].join('\n');
+    const { built } = build(script);
+    const xiamen = built.content.markers.find((marker) => marker.label.text === 'XIAMEN' || (marker as any).place?.label === 'XIAMEN');
+    expect(xiamen?.exitFrame).toBeGreaterThanOrEqual(15 * 30);
+  });
+});
