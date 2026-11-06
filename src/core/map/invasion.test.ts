@@ -109,3 +109,28 @@ describe('steady spreads', () => {
     expect(poland.timing.startFrame + poland.timing.durationInFrames).toBeLessThanOrEqual(12 * 30);
   });
 });
+
+describe('invasions in another year', () => {
+  it('fills the country in the era outline and skips today’s under a historic one', async () => {
+    const { eraFromGeoJson, findEraFeature } = await import('./shapes');
+    const era = eraFromGeoJson(
+      'world_1938.geojson',
+      JSON.stringify({
+        type: 'FeatureCollection',
+        features: [
+          { type: 'Feature', properties: { NAME: 'Germany' }, geometry: { type: 'Polygon', coordinates: [[[6, 47], [6, 55], [19, 55], [19, 47], [6, 47]]] } },
+          { type: 'Feature', properties: { NAME: 'Poland' }, geometry: { type: 'Polygon', coordinates: [[[16, 49], [16, 55], [28, 55], [28, 49], [16, 49]]] } },
+          { type: 'Feature', properties: { NAME: 'USSR' }, geometry: { type: 'Polygon', coordinates: [[[28, 45], [28, 60], [60, 60], [60, 45], [28, 45]]] } },
+        ],
+      }),
+    ).era!;
+    expect(findEraFeature(era, 'German Reich')?.name).toBe('Germany');
+    expect(findEraFeature(era, 'Soviet Union')?.name).toBe('USSR');
+    const content = { ...defaultMapContent(), eras: [era] };
+    const { steps } = parseStoryScript('0:00 Germany | era 1938 | historic "German Reich" hatched\n0:04 Berlin -> Warsaw | invade Poland');
+    const built = buildMapStory(content, canvas, { ...content.story!, steps });
+    expect(built.content.highlights.some((item) => item.countryIds.includes('DEU'))).toBe(false);
+    const poland = built.content.highlights.find((item) => item.countryIds.includes('POL'))!;
+    expect(poland.eraShapes?.POL?.[0]?.[0]?.length).toBeGreaterThan(3);
+  });
+});

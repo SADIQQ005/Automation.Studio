@@ -1300,6 +1300,28 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     return fallback;
   };
 
+  // The era whose borders show at each beat, so its countries are lit in that year's shape.
+  const eraAtStep: (MapEra | null)[] = [];
+  {
+    let current: MapEra | null = null;
+    for (const step of steps) {
+      if (step.era) current = step.era === 'off' ? null : (findEra(eraList, step.era) ?? current);
+      eraAtStep.push(current);
+    }
+  }
+  /** Each country's outline in the beat's era (Poland in 1938 reached further east than today). */
+  const eraShapesFor = (ids: string[], index: number): Record<string, [number, number][][][]> | undefined => {
+    const era = eraAtStep[index];
+    if (!era) return undefined;
+    const out: Record<string, [number, number][][][]> = {};
+    for (const id of ids) {
+      const name = countryById(id)?.name;
+      const feature = name ? findEraFeature(era, name) : null;
+      if (feature) out[id] = feature.polygons;
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  };
+
   steps.forEach((step, index) => {
     const start = Math.max(0, Math.round(step.at * fps));
     const next = steps[index + 1];
@@ -1349,7 +1371,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
         : undefined;
     if (alreadyLit) {
       alreadyLit.exitFrame = exitFrame === null || alreadyLit.exitFrame === null ? null : Math.max(alreadyLit.exitFrame, exitFrame);
-    } else if (step.kind === 'countries' && step.highlight && step.countryIds.length > 0) {
+    } else if (step.kind === 'countries' && step.highlight && step.countryIds.length > 0 && !(step.shapes ?? []).some((shape) => shape.historic)) {
+      // (A beat with a "historic" country shows that instead of today's outline.)
       const single = step.countryIds.length === 1;
       highlights.push(
         newHighlight(step.countryIds, {
@@ -1361,6 +1384,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           opacity: 0.9,
           reveal: step.reveal,
           spreadShape: 'radial',
+          eraShapes: eraShapesFor(step.countryIds, index),
           // An invasion comes from somewhere: where the beat says, else where the story just was.
           spreadOrigin: step.reveal === 'spread' ? invasionStart(step.countryIds, step.spreadFrom ?? previousAnchor) : null,
           timing:
@@ -1720,6 +1744,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
               reveal: 'spread',
               spreadShape: 'path',
               spreadPath: stops,
+              eraShapes: eraShapesFor(ids, index),
               spreadReach: continued ? 0.5 : 1,
               spreadOrigin: from,
               showFront: false,

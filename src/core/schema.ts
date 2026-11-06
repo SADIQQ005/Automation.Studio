@@ -640,6 +640,7 @@ export const mapHighlightSchema = z.object({
   spreadShape: z.enum(['radial', 'sweep', 'path']).default('radial'),
   spreadPath: z.array(mapPlaceSchema).optional(),
   spreadReach: z.number().min(0).max(1).optional(),
+  eraShapes: z.record(z.string(), z.array(z.array(z.array(z.tuple([z.number(), z.number()]))))).optional(),
   spreadOrigin: mapPlaceSchema.nullable().default(null),
   spreadAngle: z.number().min(-360).max(720).default(0),
   spreadRoughness: z.number().min(0).max(1).default(0.5),

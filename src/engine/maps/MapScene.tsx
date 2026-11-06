@@ -765,7 +765,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   ): { clip: string; front: string } | null => {
     const country = countryById(id);
     if (!country) return null;
-    const [[bx0, by0], [bx1, by1]] = boundsPath.bounds({ type: 'MultiPolygon', coordinates: country.polygons });
+    const [[bx0, by0], [bx1, by1]] = boundsPath.bounds({ type: 'MultiPolygon', coordinates: highlight.eraShapes?.[id] ?? country.polygons });
     if (!Number.isFinite(bx0 + by0 + bx1 + by1)) return null;
     const place = highlight.spreadOrigin ?? { lon: country.labelPoint[0], lat: country.labelPoint[1] };
     const raw = projectPoint(projection, place.lon, place.lat) ?? [(bx0 + bx1) / 2, (by0 + by1) / 2];
@@ -800,6 +800,21 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
     ),
   );
   const countryShapes = new Map(geometry.countries.map((country) => [country.id, country]));
+  // While an era shows, a highlight fills each country in that year's outline.
+  const eraHighlightPaths = useMemo(() => {
+    const path = geoPath(projection);
+    const out = new Map<string, string>();
+    for (const highlight of content.highlights) {
+      for (const [id, polygons] of Object.entries(highlight.eraShapes ?? {})) {
+        out.set(`${highlight.id}|${id}`, path({ type: 'MultiPolygon', coordinates: polygons }) ?? '');
+      }
+    }
+    return out;
+  }, [projection, content.highlights]);
+  const shapeOf = (highlight: { id: string }, id: string): { d: string } | undefined => {
+    const era = eraHighlightPaths.get(`${highlight.id}|${id}`);
+    return era ? { d: era } : countryShapes.get(id);
+  };
   const reliefMode = style.mode === 'relief' && relief !== null;
   const landOpacity = reliefMode ? style.reliefLandTint : style.landOpacity;
   const strokeProps = { vectorEffect: 'non-scaling-stroke' as const, fill: 'none', strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
@@ -1031,7 +1046,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
           {highlightStates.map(({ highlight, countries }) =>
             highlight.fill
               ? countries.map(({ id, visible, progress, exit }) => {
-                  const shape = countryShapes.get(id);
+                  const shape = shapeOf(highlight, id);
                   if (!shape || visible <= 0) return null;
                   if (highlight.reveal === 'spread') {
                     // A path spread that only holds a corridor keeps its clip once it has finished.
@@ -1105,7 +1120,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
           {highlightStates.map(({ highlight, countries }) =>
             highlight.outline
               ? countries.map(({ id, visible }) => {
-                  const shape = countryShapes.get(id);
+                  const shape = shapeOf(highlight, id);
                   if (!shape || visible <= 0) return null;
                   const pulse = highlight.pulse && visible > 0.99 ? pulseAt(frame - highlight.timing.startFrame, 40) : 0;
                   return (
@@ -1124,7 +1139,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
           {highlightStates.map(({ highlight, countries }) =>
             highlight.reveal === 'spread' && highlight.showFront && highlight.frontWidth > 0
               ? countries.map(({ id, progress, exit }) => {
-                  const shape = countryShapes.get(id);
+                  const shape = shapeOf(highlight, id);
                   if (!shape || progress <= 0 || progress >= 1) return null;
                   const spread = spreadFor(highlight, id, progress);
                   if (!spread || !spread.front) return null;

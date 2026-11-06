@@ -1032,6 +1032,8 @@ export interface MapHighlight {
   spreadRoughness: number;
   /** For a 'path' spread: the stops the front pushes through, in order. */
   spreadPath?: MapPlace[];
+  /** While an era's borders show: the country's outline in that year, used instead of today's (by country id). */
+  eraShapes?: Record<string, [number, number][][][]>;
   /** How much of the country a path spread ends up holding: 1 takes it all, less leaves a corridor for the next beat to widen. */
   spreadReach?: number;
   showFront: boolean;

@@ -331,8 +331,41 @@ export function findEra(eras: MapEra[], query: string): MapEra | null {
   return eras.find((era) => simple(era.name) === key) ?? eras.find((era) => simple(era.name).includes(key)) ?? null;
 }
 
-/** A historical country in an era, by name: exact first, then the shortest name that contains it. */
+/**
+ * Names a narrator uses for a country that historical datasets often file
+ * under another one (historical-basemaps calls the Reich "Germany" and the
+ * Soviet Union "USSR"). Each group is tried in turn.
+ */
+const ERA_SYNONYMS: string[][] = [
+  ['german reich', 'nazi germany', 'third reich', 'reich', 'germany', 'weimar republic', 'german empire'],
+  ['soviet union', 'ussr', 'soviet', 'russia', 'russian empire', 'russian sfsr'],
+  ['empire of japan', 'imperial japan', 'japan', 'japanese empire'],
+  ['united kingdom', 'britain', 'great britain', 'uk', 'england'],
+  ['siam', 'thailand'],
+  ['iran', 'persia'],
+  ['ottoman empire', 'ottoman', 'turkey'],
+  ['austria hungary', 'austro hungarian empire', 'austria'],
+  ['united states', 'usa', 'united states of america', 'america'],
+  ['china', 'republic of china', 'chinese warlords'],
+  ['italy', 'kingdom of italy', 'fascist italy'],
+  ['british raj', 'india'],
+  ['mandatory palestine', 'palestine'],
+];
+
+/** A historical country in an era, by name: exact first, then a known other name, then the shortest name that contains it. */
 export function findEraFeature(era: MapEra, query: string): MapEraFeature | null {
+  const direct = findEraFeatureByName(era, query);
+  if (direct) return direct;
+  const key = simple(query);
+  const group = ERA_SYNONYMS.find((names) => names.some((name) => simple(name) === key));
+  for (const name of group ?? []) {
+    const found = findEraFeatureByName(era, name);
+    if (found) return found;
+  }
+  return null;
+}
+
+function findEraFeatureByName(era: MapEra, query: string): MapEraFeature | null {
   const key = simple(query);
   if (!key) return null;
   const exact = era.features.find((feature) => simple(feature.name) === key);
