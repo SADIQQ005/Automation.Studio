@@ -93,8 +93,32 @@ interface MapGeometry {
   outline: string;
   countries: CountryShape[];
   landPath: string;
-  borders: string;
-  coast: string;
+  /** Borders and coastline cut into map tiles, so the browser only draws the tiles in view. */
+  borders: string[];
+  coast: string[];
+}
+
+/**
+ * Cuts lines into pieces of at most a few hundred points and groups the pieces
+ * by the map tile (in degrees) they start in, one path per tile. A single path
+ * for every border in the world has to be drawn whole on every frame, even
+ * zoomed in on Korea; tiles off screen are skipped by the browser, which made
+ * close-up frames about forty times quicker to draw.
+ */
+export function tileLines(lines: LonLat[][], cellDegrees = 10, maxPoints = 160): LonLat[][][] {
+  const cells = new Map<string, LonLat[][]>();
+  for (const line of lines) {
+    for (let start = 0; start < line.length - 1; start += maxPoints - 1) {
+      const piece = line.slice(start, start + maxPoints);
+      if (piece.length < 2) continue;
+      const [lon, lat] = piece[0];
+      const key = `${Math.floor(lon / cellDegrees)}|${Math.floor(lat / cellDegrees)}`;
+      const list = cells.get(key);
+      if (list) list.push(piece);
+      else cells.set(key, [piece]);
+    }
+  }
+  return [...cells.values()];
 }
 
 /**
@@ -187,21 +211,20 @@ function buildGeometry(
       };
     });
   const lines = level;
-  const borders = path({
-    type: 'MultiLineString',
-    coordinates: lines.borders
+  const tiled = (list: LonLat[][]) => tileLines(list).map((tile) => path({ type: 'MultiLineString', coordinates: tile })).filter(Boolean);
+  const borders = tiled(
+    lines.borders
       .filter(
         (border, index) =>
           (showAntarctica || !border.countries.includes(ANTARCTICA)) && inView(caps?.borders[index]),
       )
       .map((border) => border.line),
-  });
-  const coast = path({
-    type: 'MultiLineString',
-    coordinates: lines.coast
+  );
+  const coast = tiled(
+    lines.coast
       .filter((line, index) => (showAntarctica || line.countryId !== ANTARCTICA) && inView(caps?.coast[index]))
       .map((line) => line.line),
-  });
+  );
   return {
     projection,
     outline: worldOutlinePath(style, projection, canvas),
@@ -700,11 +723,12 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
     [projection, style.showGraticule, style.graticuleStep],
   );
   const rivers = useMemo(() => {
-    if (!style.showRivers) return '';
+    if (!style.showRivers) return [] as string[];
     const lines = mapRivers()
       .filter((river) => river.rank <= style.riverDetail)
       .flatMap((river) => river.lines);
-    return geoPath(projection)({ type: 'MultiLineString', coordinates: lines }) ?? '';
+    const path = geoPath(projection);
+    return tileLines(lines).map((tile) => path({ type: 'MultiLineString', coordinates: tile }) ?? '').filter(Boolean);
   }, [projection, style.showRivers, style.riverDetail]);
   const choroplethParse = useMemo(
     () => (choropleth.enabled ? parseChoropleth(choropleth.rawInput) : null),
@@ -800,6 +824,19 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
     ),
   );
   const countryShapes = new Map(geometry.countries.map((country) => [country.id, country]));
+  // Which side copies of a wrapping map the frame can see.
+  const worldSpan = useMemo(() => {
+    const [[x0], [x1]] = geoPath(projection).bounds({ type: 'Sphere' });
+    return [x0, x1] as const;
+  }, [projection]);
+  const wrapNeed = (() => {
+    if (!view.wrap || !Number.isFinite(worldSpan[0] + worldSpan[1])) return { left: Boolean(view.wrap), right: Boolean(view.wrap) };
+    const k = Math.max(1e-6, transform.k);
+    const seenLeft = (0 - transform.tx) / k;
+    const seenRight = (canvas.width - transform.tx) / k;
+    const margin = 4 / k;
+    return { left: seenLeft < worldSpan[0] + margin, right: seenRight > worldSpan[1] - margin };
+  })();
   // While an era shows, a highlight fills each country in that year's outline.
   const eraHighlightPaths = useMemo(() => {
     const path = geoPath(projection);
@@ -830,7 +867,15 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
     return new Map(
       (content.eras ?? [])
         .filter((era) => era.enabled)
-        .map((era) => [era.id, path({ type: 'MultiPolygon', coordinates: era.features.flatMap((feature) => feature.polygons) }) ?? ''] as const),
+        .map(
+          (era) =>
+            [
+              era.id,
+              tileLines(era.features.flatMap((feature) => feature.polygons.flatMap((polygon) => polygon as LonLat[][])))
+                .map((tile) => path({ type: 'MultiLineString', coordinates: tile }) ?? '')
+                .filter(Boolean),
+            ] as const,
+        ),
     );
   }, [projection, content.eras]);
   // Shapes: areas fill in map space; every outline, line, ring and measure draws on in screen space.
@@ -1039,9 +1084,9 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
             if (!shape || visible <= 0) return null;
             return <path key={`ch-${fill.countryId}`} d={shape.d} fill={fill.color} opacity={visible} />;
           })}
-          {rivers ? (
-            <path d={rivers} {...strokeProps} stroke={colors.river} strokeWidth={style.riverWidth} />
-          ) : null}
+          {rivers.length > 0
+            ? rivers.map((d, index) => <path key={`rv-${index}`} d={d} {...strokeProps} stroke={colors.river} strokeWidth={style.riverWidth} />)
+            : null}
           {dim > 0 ? <path d={geometry.landPath} fill={sceneBackground} opacity={dim * 0.85} /> : null}
           {highlightStates.map(({ highlight, countries }) =>
             highlight.fill
@@ -1088,34 +1133,52 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
             if (!d) return null;
             const fade = visible * Math.min(1, progress * 1.4);
             const hatch = safeId(`${layerId}-hatch-${shape.id}`);
-            const k = Math.max(0.05, transform.k);
+            // Stripes are fixed to the map, so they move with it rather than crawling as the camera zooms.
+            // Two stripe sizes, a power of two apart, blend into each other as the zoom changes, so the
+            // stripes keep a steady size on screen without ever jumping from one size to the next.
+            const level = Math.log2(Math.max(0.05, transform.k));
+            const fine = Math.pow(2, Math.floor(level));
+            const blend = level - Math.floor(level);
+            const stripes = [
+              { id: `${hatch}-a`, k: fine, weight: 1 - blend },
+              { id: `${hatch}-b`, k: fine * 2, weight: blend },
+            ];
             return (
               <g key={`sha-${shape.id}`} opacity={fade}>
-                {shape.hatched ? (
-                  <pattern id={hatch} patternUnits="userSpaceOnUse" width={16 / k} height={16 / k} patternTransform="rotate(45)">
-                    <rect width={6 / k} height={16 / k} fill={shape.color} opacity={0.75} />
-                  </pattern>
-                ) : null}
+                {shape.hatched
+                  ? stripes.map((stripe) => (
+                      <pattern key={stripe.id} id={stripe.id} patternUnits="userSpaceOnUse" width={22 / stripe.k} height={22 / stripe.k} patternTransform="rotate(45)">
+                        <rect width={8 / stripe.k} height={22 / stripe.k} fill={shape.color} opacity={0.75} />
+                      </pattern>
+                    ))
+                  : null}
                 {shape.fillOpacity > 0 ? <path d={d} fill={shape.color} fillOpacity={shape.fillOpacity} /> : null}
-                {shape.hatched ? <path d={d} fill={`url(#${hatch})`} /> : null}
+                {shape.hatched
+                  ? stripes.map((stripe) => (stripe.weight > 0.01 ? <path key={`f-${stripe.id}`} d={d} fill={`url(#${stripe.id})`} opacity={stripe.weight} /> : null))
+                  : null}
               </g>
             );
           })}
           {style.showBorders && style.borderWidth > 0 && modernBorders > 0 ? (
-            <path d={geometry.borders} {...strokeProps} stroke={colors.border} strokeWidth={style.borderWidth} opacity={modernBorders} />
+            <g opacity={modernBorders}>
+              {geometry.borders.map((d, index) => (
+                <path key={`bd-${index}`} d={d} {...strokeProps} stroke={colors.border} strokeWidth={style.borderWidth} />
+              ))}
+            </g>
           ) : null}
           {style.showCoastline && style.coastlineWidth > 0 ? (
-            <path d={geometry.coast} {...strokeProps} stroke={colors.coastline} strokeWidth={style.coastlineWidth} />
+            <g>
+              {geometry.coast.map((d, index) => (
+                <path key={`cs-${index}`} d={d} {...strokeProps} stroke={colors.coastline} strokeWidth={style.coastlineWidth} />
+              ))}
+            </g>
           ) : null}
           {eraStates.map(({ era, visible }) => (
-            <path
-              key={`era-${era.id}`}
-              d={eraPaths.get(era.id) ?? ''}
-              {...strokeProps}
-              stroke={era.borderColor}
-              strokeWidth={era.borderWidth}
-              opacity={visible}
-            />
+            <g key={`era-${era.id}`} opacity={visible}>
+              {(eraPaths.get(era.id) ?? []).map((d, index) => (
+                <path key={index} d={d} {...strokeProps} stroke={era.borderColor} strokeWidth={era.borderWidth} />
+              ))}
+            </g>
           ))}
           {highlightStates.map(({ highlight, countries }) =>
             highlight.outline
@@ -1163,12 +1226,10 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               : null,
           )}
           </g>
-          {view.wrap ? (
-            <>
-              <use href={`#${layerId}`} transform={`translate(${-view.wrap} 0)`} />
-              <use href={`#${layerId}`} transform={`translate(${view.wrap} 0)`} />
-            </>
-          ) : null}
+          {/* The copies either side are drawn only when the view reaches past the map's edge (over the
+              Pacific); drawing them every frame tripled the cost of each frame for nothing. */}
+          {view.wrap && wrapNeed.left ? <use href={`#${layerId}`} transform={`translate(${-view.wrap} 0)`} /> : null}
+          {view.wrap && wrapNeed.right ? <use href={`#${layerId}`} transform={`translate(${view.wrap} 0)`} /> : null}
           {isGlobe && style.globeShading > 0 ? (
             // The shading belongs to the whole ball, so it eases off as the camera moves in close.
             <path d={geometry.outline} fill={`url(#${shadeId})`} opacity={1 / Math.max(1, view.zoom)} />

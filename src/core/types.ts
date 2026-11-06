@@ -1238,6 +1238,8 @@ export interface MapStoryStep {
   invade?: string[] | null;
   /** "| spread from Germany": where an invasion comes from. */
   spreadFrom?: MapPlace | null;
+  /** "| for 8s": how long the invasion's spread takes; later beats wait until it has finished. */
+  spreadSeconds?: number | null;
   /** Several icons ("icon tanks"). */
   iconCount?: number;
   /** Areas, lines, rings and measures this beat draws. */

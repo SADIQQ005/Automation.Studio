@@ -108,7 +108,9 @@ describe('era overlays', () => {
   it('finds an era and a country by a loose name', () => {
     const era = eraFromGeoJson('world_1938.geojson', geojson).era!;
     expect(findEra([era], '1938')?.id).toBe(era.id);
-    expect(findEra([era], '1945')).toBeNull();
+    // A later year falls back to the latest borders loaded before it.
+    expect(findEra([era], '1945')?.id).toBe(era.id);
+    expect(findEra([era], 'medieval')).toBeNull();
     expect(findEraFeature(era, 'german reich')?.name).toBe('German Reich');
     expect(findEraFeature(era, 'reich')?.name).toBe('German Reich');
   });

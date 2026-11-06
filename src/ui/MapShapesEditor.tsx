@@ -44,9 +44,9 @@ export const MapErasEditor: React.FC<{ project: MapProject }> = ({ project }) =>
   return (
     <div>
       <Notice>
-        Import the borders of another year as GeoJSON (for example world_1938.geojson from the historical-basemaps set). A beat with
-        "| era 1938" brings them in and fades today's borders; "| era off" goes back. "| historic &quot;German Reich&quot;" fills one of
-        its countries.
+        A beat with "| era 1938" loads that year's borders straight from the project's geojson folder (the nearest earlier year if
+        there is no file for it), brings them in and fades today's; "| era off" goes back. "| historic &quot;German Reich&quot;" fills
+        one of its countries. Importing here is only needed for a file kept somewhere else.
       </Notice>
       <input ref={input} type="file" accept=".geojson,.json,application/geo+json,application/json" multiple className="hidden" onChange={(event) => void importFiles(event.target.files)} />
       <button type="button" className={cn(smallButton, 'mb-3 w-full')} onClick={() => input.current?.click()}>

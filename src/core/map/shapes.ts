@@ -324,11 +324,45 @@ export function eraFromGeoJson(name: string, text: string, tolerance = 0.03): Er
 
 const simple = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
-/** The era a beat names: "1938" finds world_1938, "world_1938" finds it exactly. */
+/**
+ * The year an era name or a beat means: "world_1938" and "1938" are 1938,
+ * "world_bc323", "323 BC" and "323bce" are -323. Null when there is no year.
+ */
+export function eraYear(text: string): number | null {
+  const bcFirst = /\bbc[e]?_?\s*(\d+)/i.exec(text) ?? /world_bc(\d+)/i.exec(text);
+  if (bcFirst) return -Number(bcFirst[1]);
+  const match = /(\d+)\s*(bc|bce|b\.c\.)?/i.exec(text);
+  if (!match) return null;
+  return match[2] ? -Number(match[1]) : Number(match[1]);
+}
+
+/** The year to use from those available: the latest at or before the one asked for, else the earliest after it. */
+export function pickEraYear(year: number, available: number[]): number | null {
+  if (available.length === 0) return null;
+  const before = available.filter((candidate) => candidate <= year);
+  if (before.length > 0) return Math.max(...before);
+  return Math.min(...available);
+}
+
+/** The file name historical-basemaps uses for a year: world_1938, world_bc323. */
+export function eraFileName(year: number): string {
+  return year < 0 ? `world_bc${-year}.geojson` : `world_${year}.geojson`;
+}
+
+/**
+ * The era a beat names: "world_1938" exactly, then a name containing it, then
+ * by year: "1939" finds world_1938 (the borders in force by then).
+ */
 export function findEra(eras: MapEra[], query: string): MapEra | null {
   const key = simple(query);
   if (!key) return null;
-  return eras.find((era) => simple(era.name) === key) ?? eras.find((era) => simple(era.name).includes(key)) ?? null;
+  const named = eras.find((era) => simple(era.name) === key) ?? eras.find((era) => simple(era.name).includes(key));
+  if (named) return named;
+  const year = eraYear(query);
+  if (year === null) return null;
+  const dated = eras.map((era) => ({ era, year: eraYear(era.name) })).filter((entry): entry is { era: MapEra; year: number } => entry.year !== null);
+  const chosen = pickEraYear(year, dated.map((entry) => entry.year));
+  return chosen === null ? null : (dated.find((entry) => entry.year === chosen)?.era ?? null);
 }
 
 /**

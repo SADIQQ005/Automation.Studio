@@ -134,3 +134,59 @@ describe('invasions in another year', () => {
     expect(poland.eraShapes?.POL?.[0]?.[0]?.length).toBeGreaterThan(3);
   });
 });
+
+describe('invasion length set by the beat', () => {
+  it('runs the spread for exactly that long and holds the next beat back until it finishes', () => {
+    const content = defaultMapContent();
+    const { steps, problems } = parseStoryScript('0:00 Germany | keep camera\n0:02 Berlin -> Warsaw | invade Poland for 8s | keep camera\n0:05 Ukraine | keep camera\n0:06 Romania | keep camera');
+    expect(problems).toEqual([]);
+    expect(steps[1].spreadSeconds).toBe(8);
+    expect(storyScriptFromSteps(steps)).toContain('for 8s');
+    const built = buildMapStory(content, canvas, { ...content.story!, steps });
+    const poland = built.content.highlights.find((item) => item.countryIds.includes('POL'))!;
+    expect(poland.timing.durationInFrames).toBe(240);
+    const spreadEnd = poland.timing.startFrame + poland.timing.durationInFrames;
+    const ukraine = built.content.highlights.find((item) => item.countryIds.includes('UKR'))!;
+    const romania = built.content.highlights.find((item) => item.countryIds.includes('ROU'))!;
+    expect(ukraine.timing.startFrame).toBeGreaterThanOrEqual(spreadEnd);
+    expect(romania.timing.startFrame).toBeGreaterThan(ukraine.timing.startFrame);
+    expect(built.warnings.some((warning) => warning.includes('waits until'))).toBe(true);
+  });
+
+  it('reads "for 8s" on its own and on a country spread, but not inside other settings', () => {
+    const { steps } = parseStoryScript('0:00 Poland | spread from Germany | for 1:05\n0:10 France | callout "1940" "FALL OF FRANCE" | label: in 2020');
+    expect(steps[0].spreadSeconds).toBe(65);
+    expect(steps[1].spreadSeconds ?? null).toBeNull();
+  });
+});
+
+describe('era files by year', () => {
+  it('picks the borders in force by the year asked for', async () => {
+    const { eraYear, pickEraYear, findEra, eraFileName } = await import('./shapes');
+    expect(eraYear('world_1938')).toBe(1938);
+    expect(eraYear('world_bc323')).toBe(-323);
+    expect(eraYear('323 BC')).toBe(-323);
+    expect(pickEraYear(1939, [1914, 1938, 1945])).toBe(1938);
+    expect(pickEraYear(1900, [1914, 1938])).toBe(1914);
+    expect(eraFileName(-500)).toBe('world_bc500.geojson');
+    const era = (name: string) => ({ id: name, name, features: [], borderColor: '#000', borderWidth: 1, hideModernBorders: true, timing: { startFrame: 0, durationInFrames: 1, easing: 'linear' as const }, exitFrame: null, exitDuration: 1, enabled: false });
+    expect(findEra([era('world_1938'), era('world_1945')], '1941')?.name).toBe('world_1938');
+  });
+
+  it('loads the files the beats ask for from the folder', async () => {
+    const { loadStoryEras } = await import('./eraFiles');
+    const files: Record<string, string> = {
+      '/geojson/index.json': JSON.stringify(['world_1914.geojson', 'world_1938.geojson', 'places.geojson']),
+      '/geojson/world_1938.geojson': JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { NAME: 'Poland' }, geometry: { type: 'Polygon', coordinates: [[[16, 49], [16, 55], [28, 55], [28, 49], [16, 49]]] } }] }),
+    };
+    const fetcher = (async (url: string) => ({ ok: url in files, status: url in files ? 200 : 404, json: async () => JSON.parse(files[url]), text: async () => files[url] })) as unknown as typeof fetch;
+    const { steps } = parseStoryScript('0:00 Poland | era 1939\n0:04 world | era off');
+    const load = await loadStoryEras(steps, [], fetcher);
+    expect(load.eras.map((item) => item.name)).toEqual(['world_1938']);
+    expect(load.notes[0]).toContain('1938');
+    // Already loaded: nothing fetched again.
+    const again = await loadStoryEras(steps, load.eras, fetcher);
+    expect(again.eras).toHaveLength(1);
+    expect(again.notes).toEqual([]);
+  });
+});

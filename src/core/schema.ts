@@ -953,6 +953,7 @@ export const mapStoryStepSchema = z.object({
   invade: z.array(z.string()).nullable().optional(),
   spreadFrom: mapPlaceSchema.nullable().optional(),
   iconCount: z.number().int().min(1).max(6).optional(),
+  spreadSeconds: z.number().min(0.5).max(120).nullable().optional(),
   shapes: z.array(mapShapeRequestSchema).optional(),
   era: z.string().nullable().optional(),
 });

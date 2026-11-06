@@ -213,9 +213,12 @@ badges do, and labels move off badges and each other on their own.
   distance ring (km, mi or nm; without `from` it rings the beat's place).
   `| measure Taipei -> Xiamen` draws a scale bar labelled with the distance (`no label` hides it,
   a quoted label replaces it).
-- **Historical borders** — import a GeoJSON file of another year under **Historical borders**
-  (for example `world_1938.geojson` from the historical-basemaps set; outlines are simplified on
-  import). `| era 1938` brings those borders in and fades today's; `| era off` goes back.
+- **Historical borders** — keep the historical-basemaps files (`world_1938.geojson`, `world_bc323.geojson`
+  and so on) in the project's `geojson` folder. `| era 1938` loads that year's borders on build (the
+  nearest earlier year when there is no file for it: `era 1939` uses 1938; `era 323 BC` works too),
+  brings them in and fades today's; `| era off` goes back. The borders are simplified and kept in the
+  project, so rendering needs no files. While an era shows, highlights and invasions fill each country
+  in that year's outline. Files kept elsewhere can be imported under **Historical borders**.
   `| historic "German Reich" hatched` fills one of that era's countries.
 - **Invasions** — `Berlin -> Poznan 52.41, 16.93 -> Warsaw | invade | icon tanks` pushes the colour
   into the country along the stops, as a spearhead that widens behind it, with the units (three for
@@ -223,7 +226,9 @@ badges do, and labels move off badges and each other on their own.
   country carries the front on from where it stopped. `Poland | spread from Germany` pours the
   colour in from that side of the border; a plain `spread` comes from where the story just was.
   Every invasion pushes on at a steady pace for the whole beat, finishing just before the next one,
-  so the front keeps moving while the narrator speaks; ground already taken holds still.
+  so the front keeps moving while the narrator speaks; ground already taken holds still. Add
+  `for 8s` (or `invade Poland for 8s`, `for 1:05`) to set exactly how long it takes: later beats then
+  wait until it has finished, moving together so they keep their spacing (the build says which moved).
 - **Missile strikes** — `Pyongyang -> Tokyo | strike` flies a missile on a high arc, then plays an
   impact flash and two shockwaves and leaves a scorch mark.
 - **Weapons and vehicles stand bare** — `[ICON:tank]`, fighter jets, warships, missiles, troops and
@@ -616,3 +621,11 @@ out/                   rendered video and extracted frames (not committed)
 - `PROJECT_SPEC.md` — the specification this project is built against
 - `TASKS.md` — phase-by-phase checklist and current status
 - `ARCHITECTURE.md` — module boundaries, data flow and rendering decisions
+
+### Render speed
+
+Map frames are drawn with borders, coastlines, rivers and era borders cut into map tiles, so a
+close-up only draws what is in view, and the copies of a wrapping map either side are drawn only
+when the camera reaches past its edge. Renders draw several frames at once (half the processor
+cores, up to four); `RENDER_CONCURRENCY=1` goes back to one at a time. Every frame is still checked
+for flicker and redrawn if needed before encoding.

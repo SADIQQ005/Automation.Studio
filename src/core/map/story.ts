@@ -599,7 +599,20 @@ export function parseStoryScript(text: string): StoryParseResult {
       const plateMatch = /^plate\s+(.+)$/i.exec(option.trim());
       const pulseAtMatch = /^(pulse|ring|burst)\s+at\s+(.+)$/i.exec(option.trim());
       const eraMatch = /^era\s+(.+)$/i.exec(option.trim());
-      const invadeMatch = /^(spread|invade|invasion|occupy|occupation)(?:\s+(.+))?$/i.exec(option.trim());
+      // "for 8s", "over 8 seconds", "takes 1:05": how long an invasion's spread takes (also at the end of "invade ...").
+      const DURATION = /(?:^|\s)(?:for|over|takes|lasting)\s+((?:\d+:)?\d+(?:\.\d+)?)\s*(s|sec|secs|seconds?|m|min|mins|minutes?)?$/i;
+      let optionText = option.trim();
+      // Only on its own ("for 8s") or on an invasion ("invade Poland for 8s"), never inside another setting.
+      const durationMatch = /^(for|over|takes|lasting|spread|invade|invasion|occupy|occupation)\b/i.test(optionText) ? DURATION.exec(optionText) : null;
+      if (durationMatch) {
+        const raw = durationMatch[1];
+        const unit = (durationMatch[2] ?? 's').toLowerCase();
+        const seconds = raw.includes(':') ? (parseStoryTime(raw) ?? 0) : Number(raw) * (unit.startsWith('m') ? 60 : 1);
+        if (seconds > 0) step.spreadSeconds = seconds;
+        optionText = optionText.slice(0, durationMatch.index).trim();
+        if (!optionText) continue;
+      }
+      const invadeMatch = /^(spread|invade|invasion|occupy|occupation)(?:\s+(.+))?$/i.exec(optionText);
       const shape = eraMatch || badge ? null : parseShapeOption(option, storyStepAnchor(step), where, problems);
       const shapeWord = SHAPE_WORDS.test(option.trim());
       if (eraMatch) {
@@ -724,6 +737,7 @@ export function parseStoryScript(text: string): StoryParseResult {
         });
       }
     }
+    if (step.spreadSeconds && step.reveal !== 'spread') problems.push(`${where}: "for ${step.spreadSeconds}s" sets how long an invasion takes; add "spread" or "invade" to the beat.`);
     if (step.routeStyle && step.kind !== 'route') problems.push(`${where}: "${step.routeStyle}" draws a route, so write it on a beat like Normandy -> Paris.`);
     // A route over the whole world draws in place rather than zooming in on it.
     if (step.kind === 'route' && step.camera && !explicitCamera && lastCameraKind === 'world') step.camera = false;
@@ -746,6 +760,7 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
       if (step.reveal === 'spread' && !step.invade && !step.spreadFrom) options.push('spread');
       if (step.spreadFrom) options.push(`spread from ${step.spreadFrom.label}`);
       if (step.invade) options.push(`invade${step.invade.length ? ` ${step.invade.map((id) => countryById(id)?.name ?? id).join(', ')}` : ''}`);
+      if (step.spreadSeconds) options.push(`for ${step.spreadSeconds}s`);
       if (step.zoom !== null) options.push(`zoom ${step.zoom}`);
       if (!step.camera) options.push('keep camera');
       if (!step.highlight && step.kind !== 'world') options.push('no highlight');
@@ -1125,7 +1140,28 @@ export function invasionStart(countryIds: string[], from: MapPlace | null): MapP
  */
 export function buildMapStory(content: MapContent, canvas: CanvasSettings, story: MapStory): StoryBuild {
   const fps = canvas.fps;
-  const steps = [...story.steps].sort((a, b) => a.at - b.at);
+  const warnings: string[] = [];
+  // A beat that says how long its invasion takes ("for 8s") holds back every later beat until the
+  // spread has finished, so nothing else starts animating over it.
+  const steps: MapStoryStep[] = [];
+  {
+    let freeAt = -Infinity;
+    // Beats after a wait move by the same amount, so they keep their spacing rather than bunching up.
+    let shift = 0;
+    for (const step of [...story.steps].sort((a, b) => a.at - b.at)) {
+      let at = Math.round((step.at + shift) * 10) / 10;
+      if (at < freeAt) {
+        warnings.push(`The beat at ${formatStoryTime(step.at)} waits until ${formatStoryTime(freeAt)}, when the invasion before it has finished.`);
+        shift += freeAt - at;
+        at = freeAt;
+      }
+      steps.push(at === step.at ? step : { ...step, at });
+      if (step.spreadSeconds && step.reveal === 'spread') {
+        const flight = step.camera ? story.travelSeconds * 0.65 : 0;
+        freeAt = Math.max(freeAt, Math.round((at + flight + step.spreadSeconds + 0.1) * 10) / 10);
+      }
+    }
+  }
   const accents = mapAccentsFor(content.style.paletteId, content.style.colors);
   const labelTag = mapPaletteById(content.style.paletteId)?.labelTag;
   const cycle = accents.cycle.length > 0 ? accents.cycle : [accents.highlight];
@@ -1134,7 +1170,6 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     story.replaceAll !== false
       ? { ...withoutStoryItems(content), highlights: [], markers: [], routes: [], callouts: [], badges: [], connectors: [], shapes: [] }
       : withoutStoryItems(content);
-  const warnings: string[] = [];
   const keyframes: MapCameraKeyframe[] = [];
   const highlights: MapHighlight[] = [];
   const markers: MapMarker[] = [];
@@ -1332,6 +1367,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     // moving while the narrator talks: it finishes just before the next beat (or, on the last beat,
     // over a few seconds), never in a quick flash.
     const spreadSpan = (from: number) => {
+      if (step.spreadSeconds) return Math.max(1, Math.round(step.spreadSeconds * fps));
       const until = Number.isFinite(gap) ? start + gap - Math.round(fps * 0.25) : from + Math.round(fps * 5);
       return Math.max(reveal * 2, Math.min(Math.round(fps * 16), until - from));
     };
@@ -1471,7 +1507,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       if (step.era === 'off') activeEra = null;
       else {
         const era = findEra(eraList, step.era);
-        if (!era) warnings.push(`No era overlay called "${step.era}" has been imported (Map → Historical borders).`);
+        if (!era) warnings.push(`No borders found for "era ${step.era}": put the world_<year>.geojson files in the project's geojson folder (or import one under Historical borders).`);
         else {
           activeEra = era;
           const window = eraWindows.get(era.id);
