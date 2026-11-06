@@ -728,6 +728,7 @@ export const mapRouteSchema = z.object({
   travelerLag: z.number().min(0).max(0.5).optional(),
   holdTraveler: z.boolean().optional(),
   unitsUntil: z.number().nullable().optional(),
+  hideLine: z.boolean().optional(),
   labelStops: z.boolean().optional(),
   arrowHead: z.boolean().default(true),
   arrowSize: z.number().min(2).max(200).default(18),

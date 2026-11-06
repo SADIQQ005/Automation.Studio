@@ -1149,6 +1149,8 @@ export interface MapRoute {
   holdTraveler?: boolean;
   /** Frame from which the held icons are gone: a later move carries the same units on from here. */
   unitsUntil?: number | null;
+  /** Ships and boats move on the water with no line under them: only the icons show the way they go. */
+  hideLine?: boolean;
   showEndpoints: boolean;
   endpointSize: number;
   /** Which ends of the route carry their place name. */

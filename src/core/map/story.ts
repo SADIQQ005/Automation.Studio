@@ -1205,6 +1205,24 @@ export function invadedCountries(step: MapStoryStep, from: MapPlace | null = ste
   return Array.from(new Set(stops.map((stop) => countryAt(stop.lon, stop.lat)?.id).filter((id): id is string => Boolean(id) && id !== startCountry)));
 }
 
+/** An invasion's units: always tanks. */
+const INVASION_ICON = 'icon:tank';
+
+/** Ships, boats and the like: they move on the water, so they get no line under them. */
+function isNavalIcon(icon: string | null | undefined): boolean {
+  return Boolean(icon) && /(?:^|:)(ship|warship|boat|ferry|aircraft-carrier|carrier|submarine|destroyer|frigate|landing-craft)s?$/i.test(icon!.trim());
+}
+
+function insideRing(point: MapPlace, ring: MapPlace[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const a = ring[i];
+    const b = ring[j];
+    if ((a.lat > point.lat) !== (b.lat > point.lat) && point.lon < ((b.lon - a.lon) * (point.lat - a.lat)) / (b.lat - a.lat) + a.lon) inside = !inside;
+  }
+  return inside;
+}
+
 /** The red of a missile's trail and its hit. */
 const STRIKE_COLOR = '#B3261E';
 /** Olive drab, for a tank or ship with no side. */
@@ -1966,6 +1984,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
         if (step.invade) {
           // The countries taken: as named, else those the stops after the first stand in.
           const ids = invadedCountries(step, from);
+          const area = step.invadeArea ?? [];
+          const firstInside = area.length >= 3 ? stops.findIndex((stop) => insideRing(stop, area)) : -1;
+          const areaPath = firstInside > 0 ? stops.slice(firstInside) : stops;
           if (ids.length === 0) warnings.push(`Beat at ${step.at}s: "invade" found no country along the route; name it, e.g. invade Poland.`);
           else {
             // A later beat pushing on into the same country carries the front on, so this one only holds a corridor.
@@ -1979,7 +2000,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
               opacity: 0.9,
               reveal: 'spread',
               spreadShape: 'path',
-              spreadPath: stops,
+              // A drawn area is taken from where the attack first reaches it (the landing), not from the start of the road in.
+              spreadPath: areaPath,
               ...(step.invadeArea?.length
                 ? {
                     eraShapes: Object.fromEntries(ids.map((id) => [id, [[[...step.invadeArea!, step.invadeArea![0]].map((corner) => [corner.lon, corner.lat] as LonLat)]]])),
@@ -1987,7 +2009,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
                   }
                 : { eraShapes: eraShapesFor(ids, index), eraId: eraAtStep[index]?.id }),
               spreadReach: continued ? 0.5 : 1,
-              spreadOrigin: from,
+              spreadOrigin: areaPath[0] ?? from,
               showFront: false,
               outline: false,
               timing: { startFrame: routeStart, durationInFrames: routeDuration, easing: routeEasing },
@@ -2035,11 +2057,14 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             flow: style === 'line',
             ...(style === 'advance' || style === 'retreat' ? { traveler: false } : {}),
             travelerSize: 13,
-            travelerIcon: step.icon ?? null,
+            // An invasion is always shown with tanks, whatever the beat names.
+            travelerIcon: style === 'invade' ? INVASION_ICON : (step.icon ?? null),
+            // Boats and ships cross the water with no line under them.
+            ...(isNavalIcon(step.icon) && style !== 'invade' ? { hideLine: true, showEndpoints: false } : {}),
             // Lines from the story always stay on the visible map.
             stayOnMap: true,
             timing: { startFrame: routeStart, durationInFrames: routeDuration, easing: routeEasing },
-            ...(army ? { travelerCount: step.iconCount ?? 1, travelerLag: 0.07, holdTraveler: true, travelerSize: 22, travelerColor: UNIT_COLOR, arrowHead: false } : {}),
+            ...(army ? { travelerCount: step.iconCount ?? (style === 'invade' ? 3 : 1), travelerLag: step.invadeArea?.length ? 0.16 : 0.07, holdTraveler: true, travelerSize: 22, travelerColor: UNIT_COLOR, arrowHead: false } : {}),
             ...(style === 'invade' ? { curve: 'straight' as const, arrowHead: false, showEndpoints: false } : {}),
             ...(strike
               ? {

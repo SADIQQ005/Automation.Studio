@@ -186,7 +186,8 @@ function pathSpread(input: SpreadInput, progress: number, rough: number): Spread
   const growth = full ? 0.5 : 0.2 + 0.45 * reach;
   // Discs sit at fixed distances along the path (plus one at the tip), each with its own fixed
   // ragged edge, so ground already taken holds still from frame to frame and only grows.
-  const step = Math.max(3, Math.min(diag * 0.02, Math.max(total, 1) / 40));
+  // The spacing follows the size of the place, so a small island fills as one front rather than a few blobs.
+  const step = Math.max(diag * 0.004, Math.min(diag * 0.02, Math.max(total, 1e-6) / 40));
   const distances: number[] = [];
   for (let k = 0; k * step < along && k < 400; k += 1) distances.push(k * step);
   distances.push(along);

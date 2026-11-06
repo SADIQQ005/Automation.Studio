@@ -349,3 +349,22 @@ describe('invade area', () => {
     expect(storyScriptFromSteps(steps)).toContain('invade area 24.565, 118.06; 24.57, 118.15');
   });
 });
+
+describe('tanks and boats', () => {
+  it('always shows an invasion with tanks, whatever icon the beat names', () => {
+    const { built } = build('0:00 24.62, 118.08 -> 24.55, 118.12 -> 24.47, 118.11 | invade area 24.565, 118.06; 24.57, 118.15; 24.52, 118.215; 24.44, 118.2 | icon troops');
+    expect(built.content.routes[0].travelerIcon).toBe('icon:tank');
+    expect(built.content.routes[0].travelerCount).toBe(3);
+  });
+  it('starts a drawn area spread where the route first reaches the area', () => {
+    const { built } = build('0:00 24.62, 118.08 -> 24.55, 118.12 -> 24.47, 118.11 | invade area 24.565, 118.06; 24.57, 118.15; 24.52, 118.215; 24.44, 118.2; 24.42, 118.12; 24.45, 118.05');
+    const spread = built.content.highlights[0];
+    expect(spread.spreadPath?.[0]).toMatchObject({ lat: 24.55, lon: 118.12 });
+  });
+  it('draws no line under boats', () => {
+    const { built } = build('0:00 24.555, 118.33 -> 24.53, 118.35 | advance | icon ships');
+    expect(built.content.routes[0].hideLine).toBe(true);
+    const { built: tanks } = build('0:00 Berlin -> Warsaw | advance | icon tanks');
+    expect(tanks.content.routes[0].hideLine ?? false).toBe(false);
+  });
+});

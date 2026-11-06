@@ -1541,7 +1541,8 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                       walked += legs[k];
                       const share = walked / total;
                       const at = screen(stop.lon, stop.lat);
-                      if (!at || progress < share) return null;
+                      // A point on the way with no name (bare coordinates) gets no dot either.
+                      if (!at || progress < share || !stop.label) return null;
                       const shown = Math.min(1, (progress - share) * 12);
                       return (
                         <g key={`stop-${k}`} opacity={shown}>
@@ -1685,6 +1686,15 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               const width = Math.max(3, route.width);
               const lineDash = retreat ? `0.1 ${width * 2.6}` : undefined;
               const d = polylinePath(revealed.segments);
+              if (route.hideLine) {
+                // Boats and ships: only the icons cross the water.
+                return (
+                  <g key={route.id} opacity={fade}>
+                    {units}
+                    {stopLabels}
+                  </g>
+                );
+              }
               return (
                 <g key={route.id} opacity={fade}>
                   <path d={d} fill="none" stroke={colors.labelHalo} strokeWidth={width + 3} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={retreat ? `0.1 ${width * 2.6}` : undefined} opacity={0.6} />
@@ -1709,15 +1719,17 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
             }
             return (
               <g key={route.id} opacity={fade}>
-                <path
-                  d={polylinePath(revealed.segments)}
-                  fill="none"
-                  stroke={route.color}
-                  strokeWidth={route.width}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeDasharray={dash}
-                />
+                {route.hideLine ? null : (
+                  <path
+                    d={polylinePath(revealed.segments)}
+                    fill="none"
+                    stroke={route.color}
+                    strokeWidth={route.width}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeDasharray={dash}
+                  />
+                )}
                 {route.showEndpoints && start ? (
                   <circle cx={start[0]} cy={start[1]} r={route.endpointSize / 2} fill={route.color} stroke={colors.labelHalo} strokeWidth={2} />
                 ) : null}

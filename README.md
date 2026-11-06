@@ -210,6 +210,10 @@ badges do, and labels move off badges and each other on their own.
   `marker "XIAMEN" at 24.48, 118.09 left`.
   A marker's name stays while the story is still on that subject, and leaves on a move away, a `clear`
   or a much wider shot (where it would pile onto its neighbours). A plain named place stays on wide shots.
+- **Invasions are always tanks** (three of them), whatever icon the beat names, and the spread runs ahead
+  of them. Give a spread room with `for 6s` or more; the next beat waits for it.
+- **Boats and ships get no line under them** — only the icons cross the water. Unnamed points on a route
+  get no dot.
 - **Invading a place smaller than a country** — `| invade area a; b; c; …` spreads over a region drawn as
   points (an island city such as Xiamen), cut to the coastline, framed by the region, without dimming the map:
   `24.62, 118.08 -> 24.55, 118.12 -> 24.47, 118.11 | invade area 24.565, 118.06; 24.57, 118.15; … | for 3s | icon troops`.
