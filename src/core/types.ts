@@ -1044,6 +1044,8 @@ export interface MapHighlight {
   spreadPath?: MapPlace[];
   /** While an era's borders show: the country's outline in that year, used instead of today's (by country id). */
   eraShapes?: Record<string, [number, number][][][]>;
+  /** The era shapes are a drawn region ("invade area"), filled along today's coastline with no era. */
+  areaShape?: boolean;
   /** The era those outlines come from, so the fill can follow the map's own coastline. */
   eraId?: string;
   /** How much of the country a path spread ends up holding: 1 takes it all, less leaves a corridor for the next beat to widen. */
@@ -1254,6 +1256,8 @@ export interface MapStoryStep {
   routeStyle?: MapRouteStyle | null;
   /** "| invade Poland" on a route: the countries the front spreads into along it (empty works them out from the stops). */
   invade?: string[] | null;
+  /** "invade area a; b; c": the spread fills this drawn region (cut to the land) instead of whole countries. */
+  invadeArea?: MapPlace[] | null;
   /** "| spread from Germany": where an invasion comes from. */
   spreadFrom?: MapPlace | null;
   /** "| for 8s": how long the invasion's spread takes; later beats wait until it has finished. */

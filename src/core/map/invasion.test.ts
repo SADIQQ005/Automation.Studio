@@ -328,7 +328,24 @@ describe('Xiamen beats', () => {
       '0:15 Taiwan | zoom 30',
     ].join('\n');
     const { built } = build(script);
-    const xiamen = built.content.markers.find((marker) => marker.label.text === 'XIAMEN' || (marker as any).place?.label === 'XIAMEN');
+    const xiamen = built.content.markers.find((marker) => marker.place.label === 'XIAMEN');
     expect(xiamen?.exitFrame).toBeGreaterThanOrEqual(15 * 30);
+  });
+});
+
+describe('invade area', () => {
+  const script = '0:00 24.62, 118.08 -> 24.55, 118.12 -> 24.47, 118.11 | invade area 24.565, 118.06; 24.57, 118.15; 24.52, 118.215; 24.44, 118.2; 24.42, 118.12; 24.45, 118.05 | for 3s | icon troops | zoom 330';
+  it('spreads over the drawn region, not the whole country, and frames the region', () => {
+    const { steps, built } = build(script);
+    expect(steps[0].invadeArea?.length).toBe(6);
+    const spread = built.content.highlights.find((item) => item.id.includes('iv-0'));
+    expect(spread?.areaShape).toBe(true);
+    expect(spread?.dimOthers).toBe(0);
+    expect(Object.values(spread?.eraShapes ?? {})[0]?.[0]?.[0]?.length).toBe(7);
+    expect(Math.max(...built.content.camera.keyframes.map((key) => key.zoom))).toBeGreaterThan(100);
+  });
+  it('writes the area back', () => {
+    const { steps } = build(script);
+    expect(storyScriptFromSteps(steps)).toContain('invade area 24.565, 118.06; 24.57, 118.15');
   });
 });

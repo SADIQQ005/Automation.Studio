@@ -210,6 +210,12 @@ badges do, and labels move off badges and each other on their own.
   `marker "XIAMEN" at 24.48, 118.09 left`.
   A marker's name stays while the story is still on that subject, and leaves on a move away, a `clear`
   or a much wider shot (where it would pile onto its neighbours). A plain named place stays on wide shots.
+- **Invading a place smaller than a country** — `| invade area a; b; c; …` spreads over a region drawn as
+  points (an island city such as Xiamen), cut to the coastline, framed by the region, without dimming the map:
+  `24.62, 118.08 -> 24.55, 118.12 -> 24.47, 118.11 | invade area 24.565, 118.06; 24.57, 118.15; … | for 3s | icon troops`.
+- **Camera only** — a beat with `camera only` moves the camera without dropping a marker on its point, so a
+  shot can be framed between two places (`Xiamen Bay 24.48, 118.26 | zoom 330 | camera only`). Close-ups go
+  to zoom 400; the coastline turns angular that close.
 - **A typed zoom on a route wins**: `| zoom 110` on a crossing inside a lit country frames the crossing,
   not the whole country.
 - **Close-ups** — the camera zooms in to 200, close enough for a 10 km crossing (Kinmen, a beach). The

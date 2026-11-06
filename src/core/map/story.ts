@@ -707,7 +707,14 @@ export function parseStoryScript(text: string): StoryParseResult {
         step.reveal = 'spread';
         const named = (invadeMatch[2] ?? '').trim();
         const fromMatch = /^from\s+(.+)$/i.exec(named);
-        if (fromMatch) {
+        const areaMatch = /^(?:area|region|zone)\s+(.+)$/i.exec(named);
+        if (areaMatch) {
+          // A place too small or too joined-up to be a country (an island city): its outline drawn as points.
+          const corners = areaMatch[1].split(/\s*;\s*/).filter(Boolean).map((text) => resolvePlaceOrPoint(text));
+          if (corners.some((corner) => !corner) || corners.length < 3) problems.push(`${where}: "invade area" needs three or more points, split by ";".`);
+          else step.invadeArea = corners as MapPlace[];
+          step.invade = [];
+        } else if (fromMatch) {
           const from = resolvePlaceOrPoint(fromMatch[1]) ?? (() => {
             const country = findCountry(fromMatch[1]);
             return country ? { label: country.name, lon: country.labelPoint[0], lat: country.labelPoint[1] } : null;
@@ -778,7 +785,8 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
       const options: string[] = [];
       if (step.reveal === 'spread' && !step.invade && !step.spreadFrom) options.push('spread');
       if (step.spreadFrom) options.push(`spread from ${placeText(step.spreadFrom)}`);
-      if (step.invade) options.push(`invade${step.invade.length ? ` ${step.invade.map((id) => countryById(id)?.name ?? id).join(', ')}` : ''}`);
+      if (step.invade && step.invadeArea?.length) options.push(`invade area ${step.invadeArea.map((corner) => `${corner.lat}, ${corner.lon}`).join('; ')}`);
+      else if (step.invade) options.push(`invade${step.invade.length ? ` ${step.invade.map((id) => countryById(id)?.name ?? id).join(', ')}` : ''}`);
       if (step.spreadSeconds) options.push(`for ${step.spreadSeconds}s`);
       if (step.zoom !== null) options.push(`zoom ${step.zoom}`);
       if (!step.camera) options.push('keep camera');
@@ -1026,8 +1034,9 @@ export function storyStepView(
     fitted = Boolean(view);
   } else if (step.kind === 'route' && step.from && step.place) {
     const projected = [step.from, ...(step.via ?? []), step.place].map((place) => projection([place.lon, place.lat]));
-    // An invasion frames the whole country being taken, not just the road in.
-    const taken = invadedCountries(step);
+    // An invasion frames the whole country being taken, not just the road in; a drawn area frames itself.
+    const taken = step.invadeArea?.length ? [] : invadedCountries(step);
+    for (const corner of step.invadeArea ?? []) projected.push(projection([corner.lon, corner.lat]));
     if (taken.length > 0) {
       const polygons = mainPolygons(taken, (polygon) => {
         const box = pixelBox({ type: 'Polygon', coordinates: polygon });
@@ -1186,6 +1195,11 @@ export function withoutStoryItems(content: MapContent): Pick<MapContent, 'camera
 export function invadedCountries(step: MapStoryStep, from: MapPlace | null = step.from): string[] {
   if (!step.invade) return [];
   if (step.invade.length) return step.invade;
+  if (step.invadeArea?.length) {
+    const ids = step.invadeArea.map((corner) => countryAt(corner.lon, corner.lat)?.id).filter((id): id is string => Boolean(id));
+    const under = step.place ? countryAt(step.place.lon, step.place.lat)?.id : undefined;
+    return under ? [under] : ids.length ? [ids[0]] : [];
+  }
   const startCountry = from ? (countryAt(from.lon, from.lat)?.id ?? null) : null;
   const stops = [...(step.via ?? []), step.place].filter((stop): stop is MapPlace => Boolean(stop));
   return Array.from(new Set(stops.map((stop) => countryAt(stop.lon, stop.lat)?.id).filter((id): id is string => Boolean(id) && id !== startCountry)));
@@ -1966,8 +1980,12 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
               reveal: 'spread',
               spreadShape: 'path',
               spreadPath: stops,
-              eraShapes: eraShapesFor(ids, index),
-              eraId: eraAtStep[index]?.id,
+              ...(step.invadeArea?.length
+                ? {
+                    eraShapes: Object.fromEntries(ids.map((id) => [id, [[[...step.invadeArea!, step.invadeArea![0]].map((corner) => [corner.lon, corner.lat] as LonLat)]]])),
+                    areaShape: true,
+                  }
+                : { eraShapes: eraShapesFor(ids, index), eraId: eraAtStep[index]?.id }),
               spreadReach: continued ? 0.5 : 1,
               spreadOrigin: from,
               showFront: false,
@@ -1976,9 +1994,10 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
               staggerFrames: 0,
               exitFrame,
               exitDuration: fadeOut,
-              dimOthers: story.dimOthers,
+              // A drawn area is a small place beside the story's subject: the map around it stays as it is.
+              dimOthers: step.invadeArea?.length ? 0 : story.dimOthers,
               // The country taken is named once, on the first push into it.
-              labelMode: labelsOn && ids.length <= 6 && !invasions.some((earlier) => earlier.countryIds.some((id) => ids.includes(id))) ? 'country-names' : 'none',
+              labelMode: !step.invadeArea?.length && labelsOn && ids.length <= 6 && !invasions.some((earlier) => earlier.countryIds.some((id) => ids.includes(id))) ? 'country-names' : 'none',
               labelText: '',
               label: defaultLabelStyle({
                 position: 'center',

@@ -293,6 +293,8 @@ interface EraFillPaths {
   land: string;
   feature: string;
   neighbours: string;
+  /** A drawn area: fill stops exactly at its edge. */
+  exact?: boolean;
 }
 
 function landFill(style: MapStyle, country: CountryShape): string {
@@ -913,21 +915,21 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
     const eras = new Map((content.eras ?? []).map((era) => [era.id, era]));
     const landD = new Map(geometry.countries.map((country) => [country.id, country.d]));
     const boxes = countryBoxes();
-    const build = (polygons: [number, number][][][], eraId: string | undefined): EraFillPaths | null => {
+    const build = (polygons: [number, number][][][], eraId: string | undefined, drawnArea = false): EraFillPaths | null => {
       const era = eraId ? eras.get(eraId) : undefined;
-      if (!era || polygons.length === 0) return null;
+      if ((!era && !drawnArea) || polygons.length === 0) return null;
       const box = polygonsBox(polygons, 1.5);
       const land = [...boxes.entries()].filter(([, b]) => boxesMeet(b, box)).map(([id]) => landD.get(id) ?? '').join('');
-      const neighbours = era.features
+      const neighbours = (era?.features ?? [])
         .filter((feature) => !samePolygons(feature.polygons, polygons) && boxesMeet(polygonsBox(feature.polygons), box))
         .map((feature) => path({ type: 'MultiPolygon', coordinates: feature.polygons }) ?? '')
         .join('');
-      return { land, feature: path({ type: 'MultiPolygon', coordinates: polygons }) ?? '', neighbours };
+      return { land, feature: path({ type: 'MultiPolygon', coordinates: polygons }) ?? '', neighbours, ...(drawnArea ? { exact: true } : {}) };
     };
     const out = new Map<string, EraFillPaths>();
     for (const highlight of content.highlights) {
       for (const [id, polygons] of Object.entries(highlight.eraShapes ?? {})) {
-        const paths = build(polygons, highlight.eraId);
+        const paths = build(polygons, highlight.eraId, Boolean(highlight.areaShape));
         if (paths) out.set(`hl|${highlight.id}|${id}`, paths);
       }
     }
@@ -942,7 +944,8 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   /** Fills a historical country along the map's coastline (see EraFillPaths). */
   const eraFill = (key: string, paths: EraFillPaths, fill: string, fillOpacity: number, extra: { fill: string; opacity: number }[] = []) => {
     const mask = safeId(`${layerId}-eramask-${key}`);
-    const grow = 10 / Math.max(0.05, transform.k);
+    // A drawn area stops exactly at its edge (it may run close to another coast); an era's shape grows to meet the coastline.
+    const grow = paths.exact ? 0 : 10 / Math.max(0.05, transform.k);
     return (
       <>
         <mask id={mask} maskUnits="userSpaceOnUse" x={-100000} y={-100000} width={200000} height={200000}>
