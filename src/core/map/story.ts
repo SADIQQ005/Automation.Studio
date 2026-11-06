@@ -639,13 +639,16 @@ export function parseStoryScript(text: string): StoryParseResult {
         const dashed = /^(dashed|reported)$/i.test(linkMatch[1]) || linkMatch[4]?.toLowerCase() === 'dashed';
         step.links = [...(step.links ?? []), { from: normalizeSlug(linkMatch[2]), to: normalizeSlug(linkMatch[3]), dash: dashed ? 'dashed' : 'solid' }];
       } else if (siteMatch) {
-        const { value, rest } = quotedOrRaw(siteMatch[1]);
+        const sideWord = /\s+(left|right|top|bottom|above|below)$/i.exec(siteMatch[1]);
+        const sideName = sideWord ? sideWord[1].toLowerCase() : null;
+        const siteSide = sideName === 'above' ? 'top' : sideName === 'below' ? 'bottom' : (sideName as 'left' | 'right' | 'top' | 'bottom' | null);
+        const { value, rest } = quotedOrRaw(sideWord ? siteMatch[1].slice(0, sideWord.index) : siteMatch[1]);
         const at = /^at\s+(.+)$/i.exec(rest);
         const label = value || rest.replace(/\s+at\s+.*$/i, '').trim();
         const where2 = at ? at[1].trim() : value ? null : label;
         const place = where2 ? resolvePlaceOrPoint(where2) : null;
         if (where2 && !place) problems.push(`${where}: could not find "${where2}" for the site.`);
-        step.site = { label, at: at ? at[1].trim() : null, place };
+        step.site = { label, at: at ? at[1].trim() : null, place, ...(siteSide ? { side: siteSide } : {}) };
       } else if (pulseAtMatch) {
         step.pulse = pulseAtMatch[1].toLowerCase() === 'burst' ? 'burst' : 'ring';
         step.pulseAt = pulseAtMatch[2].trim();
@@ -814,7 +817,7 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
         options.push(parts.join(' '));
       }
       for (const link of step.links ?? []) options.push(`${link.dash === 'dashed' ? 'dashed' : 'link'} ${link.from} -> ${link.to}`);
-      if (step.site) options.push(`site "${step.site.label.replace(/"/g, '')}"${step.site.at ? ` at ${step.site.at}` : ''}`);
+      if (step.site) options.push(`site "${step.site.label.replace(/"/g, '')}"${step.site.at ? ` at ${step.site.at}` : ''}${step.site.side ? ` ${step.site.side}` : ''}`);
       if (step.pulse) options.push(`${step.pulse === 'burst' ? 'burst' : 'pulse'}${step.pulseAt ? ` at ${step.pulseAt}` : ''}`);
       if (step.plate) options.push(`plate "${step.plate.replace(/"/g, '')}"`);
       if (step.routeStyle && step.routeStyle !== 'line') options.push(step.routeStyle);
@@ -1831,7 +1834,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
               size: 18,
               pulse: false,
               showLabel: Boolean(step.site.label),
-              label: defaultLabelStyle({ size: 22, weight: 700, color: '#1A1A1A', uppercase: true, halo: false, position: 'right', offsetX: 2 }),
+              label: defaultLabelStyle({ size: 22, weight: 700, color: '#1A1A1A', uppercase: true, halo: false, position: step.site.side ?? 'right', offsetX: step.site.side === 'left' ? -2 : step.site.side ? 0 : 2 }),
               timing: { startFrame: landing, durationInFrames: Math.max(6, Math.round(reveal * 0.6)), easing: 'ease-out-cubic' },
               exitFrame: overlayExit,
               exitDuration: fadeOut,

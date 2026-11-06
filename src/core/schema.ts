@@ -926,6 +926,7 @@ export const mapSiteRequestSchema = z.object({
   label: z.string(),
   at: z.string().nullable().default(null),
   place: mapPlaceSchema.nullable().default(null),
+  side: z.enum(['left', 'right', 'top', 'bottom']).nullable().optional(),
 });
 
 export const mapStoryStepSchema = z.object({

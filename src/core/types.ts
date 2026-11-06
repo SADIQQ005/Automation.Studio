@@ -903,6 +903,8 @@ export interface MapSiteRequest {
   label: string;
   at: string | null;
   place: MapPlace | null;
+  /** Which side of the point the name sits on (right by default): "marker "XIAMEN" at Xiamen left". */
+  side?: 'left' | 'right' | 'top' | 'bottom' | null;
 }
 
 export type MapRouteCurve = 'great-circle' | 'arc' | 'straight';

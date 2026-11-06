@@ -301,3 +301,13 @@ describe('army units through a pull-back', () => {
     expect(built.content.routes[0].exitFrame ?? null).toBeNull();
   });
 });
+
+describe('marker label side', () => {
+  it('puts a marker name on the side the beat asks for, and keeps it on write-back', () => {
+    const { steps, built } = build('0:00 Kinmen 24.44, 118.37 | zoom 110 | marker "XIAMEN" at 24.48, 118.09 left');
+    expect(steps[0].site?.side).toBe('left');
+    const site = built.content.markers.find((marker) => marker.id.includes('st-0'));
+    expect(site?.label.position).toBe('left');
+    expect(storyScriptFromSteps(steps)).toContain('site "XIAMEN" at 24.48, 118.09 left');
+  });
+});

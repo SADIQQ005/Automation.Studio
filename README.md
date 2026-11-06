@@ -206,6 +206,8 @@ badges do, and labels move off badges and each other on their own.
   the place list lacks can be named with its coordinates: `Berlin -> Lodz 51.76, 19.46 -> Warsaw`,
   and a beat can stand on one too (`0:03 Kinmen 24.45, 118.38 | zoom 175`). A stop typed as bare
   coordinates (`24.52, 118.27`) is a point on the way and gets no name on screen.
+- **Marker names** sit right of the point; add `left`, `top` or `bottom` to move one clear of icons:
+  `marker "XIAMEN" at 24.48, 118.09 left`.
 - **Close-ups** — the camera zooms in to 200, close enough for a 10 km crossing (Kinmen, a beach). The
   Natural Earth coastline turns angular that close, so keep very close shots short. A lit country stays
   lit while any of it is still on screen, so zooming in on its coast keeps its colour.
