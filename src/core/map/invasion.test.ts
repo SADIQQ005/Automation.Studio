@@ -294,3 +294,10 @@ describe('close-up beats (Kinmen)', () => {
     expect(china?.exitFrame ?? null).toBeNull();
   });
 });
+
+describe('army units through a pull-back', () => {
+  it('keeps the boats on while the camera pulls back to the whole country and comes back', () => {
+    const { built } = build('0:00 24.555, 118.33 -> 24.53, 118.35 | advance | icon ships | zoom 110\n0:08 China\n0:14 Kinmen 24.44, 118.37 | zoom 110');
+    expect(built.content.routes[0].exitFrame ?? null).toBeNull();
+  });
+});

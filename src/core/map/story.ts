@@ -1415,7 +1415,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       }
       // Close-up detail (a cluster of cities) would only crowd a much wider view; a country's fill
       // shrinks with the map, so it stays on while the wider view still shows it.
-      const crowded = steps[index].kind !== 'countries' && seenZoom[index] / Math.max(0.2, view.zoom) > 3;
+      // Units on an army line are the story's subject, not clutter: they stay while their spot is on screen.
+      const armyUnits = steps[index].kind === 'route' && Boolean(steps[index].icon) && ['advance', 'retreat'].includes(steps[index].routeStyle ?? '');
+      const crowded = steps[index].kind !== 'countries' && !armyUnits && seenZoom[index] / Math.max(0.2, view.zoom) > 3;
       // A lit country stays while any of it is on screen: zooming in on its coast (Kinmen, off China) keeps China lit.
       const seen = steps[index].kind === 'countries' ? outlineShown(index, view) : points.length > 0 && points.every((point) => shows(view, point));
       if (crowded || !seen) {
