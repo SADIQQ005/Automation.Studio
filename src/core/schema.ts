@@ -726,6 +726,7 @@ export const mapRouteSchema = z.object({
   travelerCount: z.number().int().min(1).max(6).optional(),
   travelerLag: z.number().min(0).max(0.5).optional(),
   holdTraveler: z.boolean().optional(),
+  labelStops: z.boolean().optional(),
   arrowHead: z.boolean().default(true),
   arrowSize: z.number().min(2).max(200).default(18),
   traveler: z.boolean().default(false),
@@ -957,6 +958,7 @@ export const mapStoryStepSchema = z.object({
   spreadFrom: mapPlaceSchema.nullable().optional(),
   iconCount: z.number().int().min(1).max(6).optional(),
   spreadSeconds: z.number().min(0.5).max(120).nullable().optional(),
+  hideLabels: z.boolean().optional(),
   shapes: z.array(mapShapeRequestSchema).optional(),
   era: z.string().nullable().optional(),
 });
@@ -987,6 +989,7 @@ export const mapStorySchema = z.object({
   endHoldSeconds: z.number().min(0).max(60).default(storyDefaults.endHoldSeconds),
   badgeScale: z.number().min(0.4).max(2).optional(),
   badgeCrowdShrink: z.boolean().optional(),
+  labelBeats: z.boolean().optional(),
 });
 
 export const mapContentSchema = z.object({

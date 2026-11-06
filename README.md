@@ -239,6 +239,14 @@ badges do, and labels move off badges and each other on their own.
 - **Weapons and vehicles stand bare** — `[ICON:tank]`, fighter jets, warships, missiles, troops and
   the like are drawn on the map in their side's colour with no hexagon; other icons keep it.
   `hex` keeps a hexagon, `bare` drops it.
+- **Names and framing** — every beat names what it shows: its countries (in capitals), its city with a
+  marker, every stop of a route as the line reaches it (stops alternate above and below the line). A
+  place already named on screen is not named again. `no labels` on a beat, or the story's "Name what
+  each beat shows" switch, turns names off. The camera always fits the countries a beat lights whole,
+  historic ones included (a typed zoom can pull back, never crop them), and a route inside a country
+  the story has just lit frames that country. Lit countries are plain fills, with no edge line.
+  `clear` clears everything before it, fills and routes included. Invasions, army moves and strikes
+  always take the camera to them.
 - Shapes can be edited by hand under **Areas, lines and rings**.
 
 ### Hexagon badges, links and the geopolitical look

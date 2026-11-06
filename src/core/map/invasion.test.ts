@@ -230,3 +230,38 @@ describe('beats written back', () => {
     expect(storyScriptFromSteps(again.steps)).toBe(written);
   });
 });
+
+describe('framing what a beat lights', () => {
+  it('pulls a typed zoom back so the whole country is in frame', async () => {
+    const { storyStepView } = await import('./story');
+    const content = defaultMapContent();
+    const story = content.story!;
+    const fit = storyStepView(parseStoryScript('Russia').steps[0], content.style, canvas, story, null);
+    const typed = storyStepView(parseStoryScript('Russia | zoom 9').steps[0], content.style, canvas, story, null);
+    expect(typed.zoom).toBeLessThanOrEqual(fit.zoom);
+    // A zoom wider than the fit is kept.
+    expect(storyStepView(parseStoryScript('Russia | zoom 1.2').steps[0], content.style, canvas, story, null).zoom).toBe(1.2);
+  });
+
+  it('names every stop of a route', () => {
+    const { built } = build('0:00 Berlin -> Poznan 52.41, 16.93 -> Warsaw | advance');
+    expect(built.content.routes[0]).toMatchObject({ labelEnds: 'both', labelStops: true });
+  });
+});
+
+describe('clearing and the camera on military beats', () => {
+  it('"clear" ends the fills and routes before it, not just the badges', () => {
+    const { built } = build('0:00 France\n0:04 Caen -> Paris | advance\n0:10 world | clear');
+    const clearAt = 10 * 30;
+    for (const item of [...built.content.highlights, ...built.content.routes]) {
+      expect(item.exitFrame).not.toBeNull();
+      expect(item.exitFrame!).toBeLessThanOrEqual(clearAt);
+    }
+  });
+
+  it('flies the camera to an invasion or strike even right after a world view', () => {
+    const { steps } = parseStoryScript('0:00 world\n0:02 Pyongyang -> Seoul | invade\n0:08 world\n0:10 Shanghai -> Hamburg');
+    expect(steps[1].camera).toBe(true);
+    expect(steps[3].camera).toBe(false);
+  });
+});

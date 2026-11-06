@@ -721,8 +721,13 @@ export function parseStoryScript(text: string): StoryParseResult {
       else if (['keep camera', 'stay', 'no camera', 'hold'].includes(key)) step.camera = false;
       else if (['follow', 'go', 'move camera', 'camera'].includes(key)) explicitCamera = true;
       else if (['no highlight', 'no fill', 'camera only', 'look'].includes(key)) step.highlight = false;
-      else if (['no labels', 'no label', 'unlabelled', 'unlabeled'].includes(key)) step.showLabels = false;
-      else if (['names', 'labels', 'show names', 'name'].includes(key)) step.showLabels = true;
+      else if (['no labels', 'no label', 'unlabelled', 'unlabeled', 'no names'].includes(key)) {
+        step.showLabels = false;
+        step.hideLabels = true;
+      } else if (['names', 'labels', 'show names', 'name'].includes(key)) {
+        step.showLabels = true;
+        step.hideLabels = false;
+      }
       else problems.push(`${where}: did not understand "${option}".`);
     }
     if (calloutRequest) {
@@ -741,7 +746,9 @@ export function parseStoryScript(text: string): StoryParseResult {
     if (step.spreadSeconds && step.reveal !== 'spread') problems.push(`${where}: "for ${step.spreadSeconds}s" sets how long an invasion takes; add "spread" or "invade" to the beat.`);
     if (step.routeStyle && step.routeStyle !== 'strike' && step.kind !== 'route') problems.push(`${where}: "${step.routeStyle}" draws a route, so write it on a beat like Normandy -> Paris.`);
     // A route over the whole world draws in place rather than zooming in on it.
-    if (step.kind === 'route' && step.camera && !explicitCamera && lastCameraKind === 'world') step.camera = false;
+    // (An invasion, an army's move or a strike is a subject of its own: the camera always goes there.)
+    const military = Boolean(step.invade) || step.routeStyle === 'advance' || step.routeStyle === 'retreat' || step.routeStyle === 'strike';
+    if (step.kind === 'route' && step.camera && !explicitCamera && !military && lastCameraKind === 'world') step.camera = false;
     if (step.camera) lastCameraKind = step.kind;
     steps.push(step);
   });
@@ -766,6 +773,7 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
       if (!step.camera) options.push('keep camera');
       if (!step.highlight && step.kind !== 'world') options.push('no highlight');
       if (step.showLabels) options.push('names');
+      if (step.hideLabels) options.push('no labels');
       if (step.icon) options.push(`icon ${step.icon.replace(/^icon:/, '').replace(/-/g, ' ')}${(step.iconCount ?? 1) > 1 ? 's' : ''}`);
       if (step.label) options.push(`label: ${step.label}`);
       if (step.colorIndex !== null) options.push(`colour ${step.colorIndex + 1}`);
@@ -928,6 +936,25 @@ function mainPolygons(countryIds: string[], measure: (polygon: LonLat[][]) => Bo
   return items.filter((_, index) => chosen.has(index)).map((item) => item.polygon);
 }
 
+/** A country's main landmass in longitude/latitude (its far-flung islands and territories left out). */
+function mainPolygonsLonLat(id: string): LonLat[][][] {
+  return mainPolygons([id], (polygon) => {
+    const ring = polygon[0];
+    if (!ring?.length) return null;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const [x, y] of ring) {
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+    return x1 - x0 > 180 ? null : [[x0, y0], [x1, y1]];
+  });
+}
+
 function flatView(box: Box, projection: GeoProjection, canvas: CanvasSettings, padding: number): StoryView | null {
   const width = Math.max(1, box[1][0] - box[0][0]);
   const height = Math.max(1, box[1][1] - box[0][1]);
@@ -947,8 +974,10 @@ export function storyStepView(
   canvas: CanvasSettings,
   story: Pick<MapStory, 'padding' | 'placeZoom'>,
   previous: StoryView | null,
+  /** Outlines the beat also shows (a historic country, an era's version of a country), to frame whole. */
+  extra: LonLat[][][] = [],
 ): StoryView {
-  if (style.shape === 'globe') return globeView(step, style, canvas, story, previous);
+  if (style.shape === 'globe') return globeView(step, style, canvas, story, previous, extra);
   const projection = createMapProjection(style, canvas);
   const home = homeView(projection, canvas, style);
   const path = geoPath(projection);
@@ -958,19 +987,30 @@ export function storyStepView(
     return bounds as Box;
   };
   let view: StoryView | null = null;
+  // Set when the view was fitted to the countries the beat lights: a zoom typed on the beat may then
+  // pull back further, never closer than the fit, so every lit country is seen whole with its borders.
+  let fitted = false;
+  const extraPolygons = extra.filter((polygon) => {
+    const box = pixelBox({ type: 'Polygon', coordinates: polygon });
+    return box !== null && box[1][0] - box[0][0] < canvas.width * 0.5;
+  });
   if (step.kind === 'world') {
     view = { lon: home.lon, lat: home.lat, zoom: 1 };
   } else if (step.kind === 'countries') {
     // A piece cut by the map's edge (Chukotka, the Aleutians) projects to a
     // box spanning the whole map; leave it out of the framing.
-    const polygons = mainPolygons(step.countryIds, (polygon) => {
-      const box = pixelBox({ type: 'Polygon', coordinates: polygon });
-      return box && box[1][0] - box[0][0] < canvas.width * 0.5 ? box : null;
-    });
+    const polygons = [
+      ...mainPolygons(step.countryIds, (polygon) => {
+        const box = pixelBox({ type: 'Polygon', coordinates: polygon });
+        return box && box[1][0] - box[0][0] < canvas.width * 0.5 ? box : null;
+      }),
+      ...extraPolygons,
+    ];
     const box = polygons.length ? pixelBox({ type: 'MultiPolygon', coordinates: polygons }) : null;
     // A box wider than most of the world means the outline crossed the date line.
     const usable = box && box[1][0] - box[0][0] < canvas.width * 0.92 ? box : null;
     view = usable ? flatView(usable, projection, canvas, story.padding) : null;
+    fitted = Boolean(view);
   } else if (step.kind === 'route' && step.from && step.place) {
     const projected = [step.from, ...(step.via ?? []), step.place].map((place) => projection([place.lon, place.lat]));
     // An invasion frames the whole country being taken, not just the road in.
@@ -983,6 +1023,10 @@ export function storyStepView(
       const box = polygons.length ? pixelBox({ type: 'MultiPolygon', coordinates: polygons }) : null;
       if (box) projected.push(box[0], box[1]);
     }
+    if (extraPolygons.length > 0) {
+      const box = pixelBox({ type: 'MultiPolygon', coordinates: extraPolygons });
+      if (box) projected.push(box[0], box[1]);
+    }
     const points = projected.filter((point): point is [number, number] => Boolean(point));
     const xs = points.map((point) => point[0]);
     const ys = points.map((point) => point[1]);
@@ -992,15 +1036,26 @@ export function storyStepView(
         [Math.max(...xs), Math.max(...ys)],
       ];
       view = flatView(box, projection, canvas, story.padding + 0.4);
+      fitted = Boolean(view) && (taken.length > 0 || extraPolygons.length > 0);
     }
   } else if (step.kind === 'place' && step.place) {
     view = { lon: step.place.lon, lat: step.place.lat, zoom: story.placeZoom };
+    // A city beat that also shows a historic country frames that country.
+    if (extraPolygons.length > 0) {
+      const box = pixelBox({ type: 'MultiPolygon', coordinates: extraPolygons });
+      const wide = box ? flatView(box, projection, canvas, story.padding) : null;
+      if (wide) {
+        view = wide;
+        fitted = true;
+      }
+    }
   }
   if (!view) {
     const anchor = storyStepAnchor(step);
     view = anchor ? { lon: anchor.lon, lat: anchor.lat, zoom: 2 } : previous ?? { ...home, zoom: 1 };
   }
-  return { lon: round(view.lon), lat: round(view.lat), zoom: clampZoom(step.zoom ?? view.zoom) };
+  const zoom = fitted && step.zoom !== null ? Math.min(step.zoom, view.zoom) : (step.zoom ?? view.zoom);
+  return { lon: round(view.lon), lat: round(view.lat), zoom: clampZoom(zoom) };
 }
 
 function globeView(
@@ -1009,6 +1064,7 @@ function globeView(
   canvas: CanvasSettings,
   story: Pick<MapStory, 'padding' | 'placeZoom'>,
   previous: StoryView | null,
+  extra: LonLat[][][] = [],
 ): StoryView {
   const unit = globeRadius(style, canvas, 1);
   const half = Math.min(canvas.width, canvas.height) / 2;
@@ -1040,13 +1096,16 @@ function globeView(
         [maxX, maxY],
       ];
     });
+    polygons.push(...extra);
     if (polygons.length === 0) {
       view = previous ?? { lon: style.centralMeridian, lat: 20, zoom: 1 };
     } else {
       const object = { type: 'MultiPolygon' as const, coordinates: polygons };
       const centre = geoCentroid(object) as LonLat;
       const points = polygons.flatMap((polygon) => polygon[0].filter((_, index) => index % 4 === 0));
-      view = { lon: centre[0], lat: centre[1], zoom: fitAngle(centre, points) };
+      const fit = fitAngle(centre, points);
+      // A typed zoom may pull back further than the fit, never closer, so the lit countries are seen whole.
+      return { lon: round(centre[0]), lat: round(centre[1]), zoom: clampZoom(step.zoom !== null ? Math.min(step.zoom, fit) : fit) };
     }
   } else if (step.kind === 'route' && step.from && step.place) {
     const stops: LonLat[] = [step.from, ...(step.via ?? []), step.place].map((place) => [place.lon, place.lat]);
@@ -1199,6 +1258,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
   const shapes: MapOverlayShape[] = [];
   // Invasions so far, so a later leg into the same country keeps the earlier ones on.
   const invasions: { countryIds: string[]; highlight: MapHighlight; chain: MapHighlight[] }[] = [];
+  // Places already named on screen, and until when, so the same name is not written twice.
+  const namedPlaces: { lon: number; lat: number; until: number }[] = [];
   // The era overlay switched on by the beats so far, for "historic" areas.
   let activeEra: MapEra | null = null;
   // When each era is on: [from, to) in frames, merged into one window per era.
@@ -1235,13 +1296,65 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     pushKey(0, wide, 'open');
   }
 
+  // The era whose borders show at each beat, so its countries are lit in that year's shape.
+  const eraAtStep: (MapEra | null)[] = [];
+  {
+    let current: MapEra | null = null;
+    for (const step of steps) {
+      if (step.era) current = step.era === 'off' ? null : (findEra(eraList, step.era) ?? current);
+      eraAtStep.push(current);
+    }
+  }
+  /** Each country's outline in the beat's era (Poland in 1938 reached further east than today). */
+  const eraShapesFor = (ids: string[], index: number): Record<string, [number, number][][][]> | undefined => {
+    const era = eraAtStep[index];
+    if (!era) return undefined;
+    const out: Record<string, [number, number][][][]> = {};
+    for (const id of ids) {
+      const name = countryById(id)?.name;
+      const feature = name ? findEraFeature(era, name) : null;
+      if (feature) out[id] = feature.polygons;
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  };
+
+  /** Outlines a beat shows beyond today's countries: its historic countries and its countries in the era's shape. */
+  const framingExtra = (step: MapStoryStep, index: number): LonLat[][][] => {
+    const out: LonLat[][][] = [];
+    for (const request of step.shapes ?? []) {
+      if (!request.historic) continue;
+      const era = eraAtStep[index] ?? eraList.find((candidate) => findEraFeature(candidate, request.historic!)) ?? null;
+      const feature = era ? findEraFeature(era, request.historic) : null;
+      if (feature) out.push(...(feature.polygons as LonLat[][][]));
+    }
+    if (step.kind === 'countries') for (const polygons of Object.values(eraShapesFor(step.countryIds, index) ?? {})) out.push(...(polygons as LonLat[][][]));
+    // A route inside a country the story has just lit (Caen to Paris after "France") frames that country
+    // whole, rather than zooming so close the country fills the screen.
+    if (step.kind === 'route') {
+      // The countries lit most recently: a country beat's, or the ones an invasion took.
+      const lit = [...steps.slice(0, index)].reverse().find((earlier) => (earlier.kind === 'countries' && earlier.highlight) || (earlier.kind === 'route' && earlier.invade));
+      const litIds = lit ? (lit.kind === 'countries' ? lit.countryIds : invadedCountries(lit)) : [];
+      if (litIds.length > 0) {
+        const stops = [step.from, ...(step.via ?? []), step.place].filter((stop): stop is MapPlace => Boolean(stop));
+        const inside = new Set(stops.map((stop) => countryAt(stop.lon, stop.lat)?.id).filter((id): id is string => Boolean(id) && litIds.includes(id as string)));
+        const era = eraShapesFor([...inside], index) ?? {};
+        for (const id of inside) {
+          const polygons = era[id] ?? (countryById(id)?.polygons as LonLat[][][] | undefined) ?? [];
+          // Today's outline: only the main landmass, as the country beat framed it.
+          out.push(...(era[id] ? polygons : mainPolygonsLonLat(id)));
+        }
+      }
+    }
+    return out;
+  };
+
   // Where the camera frames each step, worked out up front so "auto" can tell
   // whether a later view still shows an earlier item.
   const views: (StoryView | null)[] = [];
   {
     let before: StoryView | null = previousView;
     for (const step of steps) {
-      const view = step.camera ? storyStepView(step, content.style, canvas, story, before) : null;
+      const view = step.camera ? storyStepView(step, content.style, canvas, story, before, framingExtra(step, views.length)) : null;
       views.push(view);
       if (view) before = view;
     }
@@ -1354,28 +1467,6 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     return fallback;
   };
 
-  // The era whose borders show at each beat, so its countries are lit in that year's shape.
-  const eraAtStep: (MapEra | null)[] = [];
-  {
-    let current: MapEra | null = null;
-    for (const step of steps) {
-      if (step.era) current = step.era === 'off' ? null : (findEra(eraList, step.era) ?? current);
-      eraAtStep.push(current);
-    }
-  }
-  /** Each country's outline in the beat's era (Poland in 1938 reached further east than today). */
-  const eraShapesFor = (ids: string[], index: number): Record<string, [number, number][][][]> | undefined => {
-    const era = eraAtStep[index];
-    if (!era) return undefined;
-    const out: Record<string, [number, number][][][]> = {};
-    for (const id of ids) {
-      const name = countryById(id)?.name;
-      const feature = name ? findEraFeature(era, name) : null;
-      if (feature) out[id] = feature.polygons;
-    }
-    return Object.keys(out).length > 0 ? out : undefined;
-  };
-
   steps.forEach((step, index) => {
     const start = Math.max(0, Math.round(step.at * fps));
     const next = steps[index + 1];
@@ -1398,7 +1489,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     let arrive = start;
 
     if (step.camera) {
-      const view = views[index] ?? storyStepView(step, content.style, canvas, story, previousView);
+      const view = views[index] ?? storyStepView(step, content.style, canvas, story, previousView, framingExtra(step, index));
       if (previousView && start > lastKeyFrame + 1) pushKey(start, previousView, `${index}-hold`);
       if (!previousView && start > 0) pushKey(0, view, `${index}-first`);
       arrive = pushKey(previousView ? start + travel : start, view, `${index}`);
@@ -1406,6 +1497,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     }
 
     const landing = step.camera ? Math.max(start, arrive - Math.round(travel * 0.35)) : start;
+    // Every beat names what it shows (the story can turn that off; a beat can say "no labels").
+    const labelsOn = !step.hideLabels && (step.showLabels || story.labelBeats !== false);
     const colorIndex = step.colorIndex ?? (story.colorMode === 'cycle' ? colorTurn : 0);
     const color = cycle[colorIndex % cycle.length];
     const primary = color === accents.highlight;
@@ -1415,7 +1508,11 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
         : story.previous === 'auto'
           ? autoExit(index)
           : null;
-    const exitFrame = exitRaw === null ? null : Math.max(landing + reveal + 1, exitRaw);
+    // "clear" on a later beat clears everything before it there: fills and routes as well as badges.
+    const clearing = steps.slice(index + 1).find((later) => later.clearPrevious);
+    const clearAt = clearing ? Math.round(clearing.at * fps) : null;
+    const exitBy = exitRaw === null ? clearAt : clearAt === null ? exitRaw : Math.min(exitRaw, clearAt);
+    const exitFrame = exitBy === null ? null : Math.max(landing + reveal + 1, exitBy);
 
     // The same countries already lit (a run of beats on one subject): keep that fill on rather than
     // laying a second one over it, which would darken the country a little more with every beat.
@@ -1452,10 +1549,13 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           exitDuration: fadeOut,
           dimOthers: story.dimOthers,
           // Only the text the beat asks for: its label, or the country names with "names".
-          labelMode: step.label ? 'custom' : step.showLabels && step.countryIds.length <= 6 ? 'country-names' : 'none',
+          labelMode: step.label ? 'custom' : labelsOn && step.countryIds.length <= 6 ? 'country-names' : 'none',
+          // A plain fill: no edge line drawn round the country.
+          outline: false,
           labelText: step.label,
           label: defaultLabelStyle({
             position: 'center',
+            uppercase: true,
             size: step.countryIds.length > 3 ? 24 : 30,
             weight: 700,
             backgroundColor: labelTag?.backgroundColor ?? null,
@@ -1478,7 +1578,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             color: step.colorIndex !== null ? color : accents.marker,
             size: 18,
             pulse: true,
-            showLabel: step.showLabels || Boolean(step.label),
+            showLabel: (labelsOn || Boolean(step.label)) && !namedPlaces.some((entry) => Math.abs(entry.lat - step.place!.lat) < 0.05 && Math.abs(entry.lon - step.place!.lon) < 0.05 && entry.until > start),
             icon: step.icon ?? null,
             timing: { startFrame: landing, durationInFrames: Math.max(6, Math.round(reveal * 0.7)), easing: 'ease-out-cubic' },
             exitFrame,
@@ -1790,6 +1890,10 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       const from = step.kind === 'route' ? (step.from ?? previousAnchor) : approach(routeTarget);
       if (from) {
         const stops = [from, ...(step.via ?? []), routeTarget];
+        const named = (place: MapPlace) =>
+          namedPlaces.some((entry) => Math.abs(entry.lat - place.lat) < 0.05 && Math.abs(entry.lon - place.lon) < 0.05 && entry.until > start);
+        const startNamed = named(from) || Boolean(previousAnchor && Math.abs(previousAnchor.lat - from.lat) < 0.05 && Math.abs(previousAnchor.lon - from.lon) < 0.05);
+        const endNamed = named(routeTarget);
         const style = step.routeStyle ?? (step.invade ? 'invade' : 'line');
         const strike = style === 'strike';
         const army = style === 'advance' || style === 'retreat' || style === 'invade';
@@ -1831,8 +1935,18 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
               exitFrame,
               exitDuration: fadeOut,
               dimOthers: story.dimOthers,
-              labelMode: 'none',
+              // The country taken is named once, on the first push into it.
+              labelMode: labelsOn && ids.length <= 6 && !invasions.some((earlier) => earlier.countryIds.some((id) => ids.includes(id))) ? 'country-names' : 'none',
               labelText: '',
+              label: defaultLabelStyle({
+                position: 'center',
+                uppercase: true,
+                size: ids.length > 3 ? 24 : 30,
+                weight: 700,
+                backgroundColor: labelTag?.backgroundColor ?? null,
+                color: labelTag?.color ?? null,
+                halo: !labelTag,
+              }),
             });
             // Earlier legs into the same country stay on until the last one goes.
             for (const earlier of invasions) {
@@ -1853,7 +1967,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             color: step.colorIndex !== null ? color : army ? accents.highlight : strike ? STRIKE_COLOR : accents.route,
             travelerColor: accents.traveler,
             // "names" on a route names where it goes; the start is usually named already.
-            labelEnds: step.showLabels ? 'end' : 'none',
+            // The route's start is named unless the beat before already named that place.
+            labelEnds: !labelsOn ? 'none' : strike || startNamed ? (endNamed ? 'none' : 'end') : endNamed ? 'start' : 'both',
+            labelStops: labelsOn && !strike,
             // Once drawn, goods keep moving along it; an army's arrow or a strike just stands.
             flow: style === 'line',
             ...(style === 'advance' || style === 'retreat' ? { traveler: false } : {}),
@@ -1882,6 +1998,11 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             exitDuration: fadeOut,
           }),
         );
+        const made = routes[routes.length - 1];
+        const until = made.exitFrame === null ? Infinity : made.exitFrame + made.exitDuration;
+        if (made.labelEnds === 'both' || made.labelEnds === 'start') namedPlaces.push({ lon: from.lon, lat: from.lat, until });
+        if (made.labelEnds === 'both' || made.labelEnds === 'end') namedPlaces.push({ lon: routeTarget.lon, lat: routeTarget.lat, until });
+        if (made.labelStops) for (const stop of step.via ?? []) namedPlaces.push({ lon: stop.lon, lat: stop.lat, until });
       }
     }
 

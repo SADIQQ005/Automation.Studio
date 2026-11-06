@@ -232,6 +232,11 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
             onChange={(value) => setStory({ badgeScale: value / 100 })}
           />
           <ToggleRow
+            label="Name what each beat shows (countries, cities, route stops)"
+            checked={story.labelBeats !== false}
+            onChange={(labelBeats) => setStory({ labelBeats })}
+          />
+          <ToggleRow
             label="Shrink badges when a beat has three or more"
             checked={story.badgeCrowdShrink !== false}
             onChange={(badgeCrowdShrink) => setStory({ badgeCrowdShrink })}

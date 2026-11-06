@@ -1139,6 +1139,8 @@ export interface MapRoute {
   travelerCount?: number;
   /** How far the icons run behind the front, as a share of the route. */
   travelerLag?: number;
+  /** Name each stop on the way (with "names" or the story's labels on), not just the ends. */
+  labelStops?: boolean;
   /** Keep the icons at the end once they arrive, rather than letting them vanish. */
   holdTraveler?: boolean;
   showEndpoints: boolean;
@@ -1221,6 +1223,8 @@ export interface MapStoryStep {
   highlight: boolean;
   reveal: MapHighlightReveal;
   showLabels: boolean;
+  /** "no labels": this beat shows no names even when the story names every beat. */
+  hideLabels?: boolean;
   /** Which palette colour to use, or null for the next in turn. */
   colorIndex: number | null;
   /** A built-in drawing: on a card above a place, or moving along a route. */
@@ -1317,6 +1321,8 @@ export interface MapStory {
   badgeScale?: number;
   /** Beats with several badges make them smaller, so they leave the map readable. */
   badgeCrowdShrink?: boolean;
+  /** Name what each beat shows (countries, cities, a route's stops); a beat can say "no labels". On unless turned off. */
+  labelBeats?: boolean;
 }
 
 export interface MapContent {

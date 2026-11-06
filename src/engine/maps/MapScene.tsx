@@ -1017,12 +1017,14 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
     return runs;
   };
   // Shape labels are placed one by one, moved off badges and earlier labels so nothing stacks.
-  const shapeLabels = (() => {
+  /**
+   * Screen boxes taken by badges, parked units and named markers at any time between two frames, so
+   * a label placed for that stretch keeps clear of them without hopping when one pops in.
+   */
+  const occupiedDuring = (firstShape: number, lastShape: number): [number, number, number, number][] => {
     const taken: [number, number, number, number][] = [];
     // Every badge that is on screen at any point while a shape shows counts, so a label does not
     // jump to a new spot the moment a badge pops in beside it.
-    const firstShape = Math.min(Infinity, ...shapeStates.map(({ shape }) => shape.timing.startFrame));
-    const lastShape = Math.max(-Infinity, ...shapeStates.map(({ shape }) => (shape.exitFrame === null ? Infinity : shape.exitFrame + shape.exitDuration)));
     const during = (timing: { startFrame: number }, exitFrame: number | null, exitDuration: number) =>
       timing.startFrame <= lastShape && (exitFrame === null || exitFrame + exitDuration >= firstShape);
     for (const badge of content.badges ?? []) {
@@ -1052,6 +1054,13 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
       const y = at[1] + marker.label.offsetY;
       taken.push([at[0] - w, y - h, at[0] + w, y + h]);
     }
+    return taken;
+  };
+  const shapeLabels = (() => {
+    const taken = occupiedDuring(
+      Math.min(Infinity, ...shapeStates.map(({ shape }) => shape.timing.startFrame)),
+      Math.max(-Infinity, ...shapeStates.map(({ shape }) => (shape.exitFrame === null ? Infinity : shape.exitFrame + shape.exitDuration))),
+    );
     const overlaps = (box: [number, number, number, number]) =>
       taken.some((other) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]);
     const placed = new Map<string, Point>();
@@ -1298,7 +1307,6 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                 {shape.hatched
                   ? stripes.map((stripe) => (stripe.weight > 0.01 ? <path key={`f-${stripe.id}`} d={d} fill={`url(#${stripe.id})`} opacity={stripe.weight} /> : null))
                   : null}
-                {shape.kind === 'area' ? <path d={d} {...strokeProps} stroke={shade(shape.color, -0.3)} strokeWidth={shape.width} /> : null}
               </g>
             );
           })}
@@ -1508,6 +1516,32 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                   : undefined;
             const tip = revealed.tip;
             const arrived = progress >= 0.999;
+            // Each stop on the way is named as the line reaches it.
+            const stopLabels =
+              route.labelStops && (route.via ?? []).length > 0
+                ? (() => {
+                    const stops = [route.from, ...(route.via ?? []), route.to];
+                    const legs = stops.slice(1).map((stop, k) => geoDistance([stops[k].lon, stops[k].lat], [stop.lon, stop.lat]));
+                    const total = legs.reduce((sum, leg) => sum + leg, 0) || 1;
+                    let walked = 0;
+                    return (route.via ?? []).map((stop, k) => {
+                      walked += legs[k];
+                      const share = walked / total;
+                      const at = screen(stop.lon, stop.lat);
+                      if (!at || progress < share) return null;
+                      const shown = Math.min(1, (progress - share) * 12);
+                      return (
+                        <g key={`stop-${k}`} opacity={shown}>
+                          <circle cx={at[0]} cy={at[1]} r={Math.max(4, route.endpointSize / 2)} fill={shade(route.color, -0.25)} stroke={colors.labelHalo} strokeWidth={2} />
+                          {stop.label ? (
+                            // Stops alternate below and above the line, so two close towns (Caen, Falaise) never sit on each other.
+                            <MapLabel at={at} text={stop.label} style={{ ...route.label, position: k % 2 === 0 ? 'bottom' : 'top', offsetY: k % 2 === 0 ? 4 : route.label.offsetY }} gap={route.endpointSize / 2 + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={1} />
+                          ) : null}
+                        </g>
+                      );
+                    });
+                  })()
+                : null;
             // Units ride a little behind the front, and stay where they arrive.
             const unitSize = route.travelerSize * 2.6;
             const lag = route.travelerLag ?? 0.07;
@@ -1524,6 +1558,10 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               return (
                 <g key={route.id} opacity={fade}>
                   {units}
+                  {stopLabels}
+                  {(route.labelEnds === 'both' || route.labelEnds === 'start') && start ? (
+                    <MapLabel at={start} text={route.from.label} style={route.label} gap={LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.min(1, progress * 4)} />
+                  ) : null}
                   {(route.labelEnds === 'both' || route.labelEnds === 'end') && end ? (
                     <MapLabel at={end} text={route.to.label} style={route.label} gap={LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.max(0, (progress - 0.9) * 10)} />
                   ) : null}
@@ -1645,6 +1683,10 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                     </g>
                   ) : null}
                   {units}
+                  {stopLabels}
+                  {(route.labelEnds === 'both' || route.labelEnds === 'start') && start ? (
+                    <MapLabel at={start} text={route.from.label} style={route.label} gap={width * 1.3 + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.min(1, progress * 4)} />
+                  ) : null}
                   {(route.labelEnds === 'both' || route.labelEnds === 'end') && end ? (
                     <MapLabel at={end} text={route.to.label} style={route.label} gap={width * 3.2 + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.max(0, (progress - 0.9) * 10)} />
                   ) : null}
@@ -1699,6 +1741,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                       );
                     })
                   : null}
+                {stopLabels}
                 {(route.labelEnds === 'both' || route.labelEnds === 'start') && start ? (
                   <MapLabel at={start} text={route.from.label} style={route.label} gap={route.endpointSize / 2 + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.min(1, progress * 4)} />
                 ) : null}
@@ -1856,12 +1899,27 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                 <MapLabel key={`hll-${highlight.id}`} at={at} text={highlight.labelText} style={highlight.label} gap={LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={first.visible * zoomGate} />
               );
             }
+            // Country names keep clear of the badges and units around them, for as long as the highlight shows.
+            const occupied = occupiedDuring(highlight.timing.startFrame, highlight.exitFrame === null ? Infinity : highlight.exitFrame + highlight.exitDuration);
             return countries.map(({ id, visible }) => {
               const country = countryById(id);
               const at = country ? screen(country.labelPoint[0], country.labelPoint[1]) : null;
               if (!country || !at) return null;
+              const text = highlight.label.uppercase ? country.name.toLocaleUpperCase() : country.name;
+              const w = measureText(text, highlight.label.size, highlight.label.weight, bodyFont, highlight.label.uppercase ? 0.06 : 0) + highlight.label.paddingX * 2 + 8;
+              const h = highlight.label.size * 1.25 + highlight.label.paddingY * 2 + 6;
+              const box = (point: Point): [number, number, number, number] => [point[0] - w / 2, point[1] - h / 2, point[0] + w / 2, point[1] + h / 2];
+              const clear = (point: Point) => !occupied.some((other) => box(point)[0] < other[2] && box(point)[2] > other[0] && box(point)[1] < other[3] && box(point)[3] > other[1]);
+              let placed: Point = at;
+              for (const step of [0, 1, -1, 2, -2, 3]) {
+                const candidate: Point = [at[0], at[1] + step * h];
+                if (clear(candidate)) {
+                  placed = candidate;
+                  break;
+                }
+              }
               return (
-                <MapLabel key={`hll-${highlight.id}-${id}`} at={at} text={country.name} style={highlight.label} gap={LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={visible * zoomGate} />
+                <MapLabel key={`hll-${highlight.id}-${id}`} at={placed} text={country.name} style={highlight.label} gap={LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={visible * zoomGate} />
               );
             });
           })}
