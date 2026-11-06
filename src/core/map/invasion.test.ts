@@ -88,3 +88,24 @@ describe('weapons and vehicles stand bare', () => {
     expect(badges.map((badge) => badge.bare)).toEqual([true, false, false]);
   });
 });
+
+describe('steady spreads', () => {
+  it('takes the beat to push across at a steady pace', async () => {
+    const { easingFn } = await import('../animation');
+    const steady = easingFn('steady');
+    // Constant speed through the middle: equal steps of time cover equal ground.
+    const a = steady(0.4) - steady(0.3);
+    const b = steady(0.7) - steady(0.6);
+    expect(Math.abs(a - b)).toBeLessThan(1e-9);
+    expect(steady(0)).toBe(0);
+    expect(steady(1)).toBe(1);
+    const content = defaultMapContent();
+    const { steps } = parseStoryScript('0:00 Germany\n0:04 Poland | spread\n0:12 world');
+    const built = buildMapStory(content, canvas, { ...content.story!, steps });
+    const poland = built.content.highlights.find((item) => item.countryIds.includes('POL'))!;
+    expect(poland.timing.easing).toBe('steady');
+    // It runs until just before the next beat at 0:12, not for a second or two.
+    expect(poland.timing.startFrame + poland.timing.durationInFrames).toBeGreaterThan(11 * 30);
+    expect(poland.timing.startFrame + poland.timing.durationInFrames).toBeLessThanOrEqual(12 * 30);
+  });
+});

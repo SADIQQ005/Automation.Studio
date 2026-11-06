@@ -520,10 +520,11 @@ const cornerPosition = (corner: MapCorner | MapTextPosition, canvas: CanvasSetti
  * Units on the move: one or several icons side by side at a point on a route,
  * mirrored when heading west so a tank never drives backwards.
  */
-const UnitIcons: React.FC<{ icon: string; at: Point; angle: number; size: number; count: number; rotate?: boolean; color: string }> = ({ icon, at, angle, size, count, rotate, color }) => {
+const UnitIcons: React.FC<{ icon: string; at: Point; angle: number; size: number; count: number; rotate?: boolean; color: string; heading?: number }> = ({ icon, at, angle, size, count, rotate, color, heading }) => {
   // Dark outlines and the unit's colour, so it reads over a filled country or the sea.
   const colours = { ink: '#232321', light: '#EDEBE3', mid: shade(color, 0.28), accent: color };
-  const west = Math.cos(angle) < -0.15;
+  // Which way the units face comes from the whole route (start to end), so a bend never flips them back and forth.
+  const west = Math.cos(heading ?? angle) < -0.15;
   const across: Point = [-Math.sin(angle), Math.cos(angle)];
   const back: Point = [-Math.cos(angle), -Math.sin(angle)];
   const slots = Array.from({ length: Math.max(1, count) }, (_, index) => {
@@ -846,8 +847,14 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   // Shape labels are placed one by one, moved off badges and earlier labels so nothing stacks.
   const shapeLabels = (() => {
     const taken: [number, number, number, number][] = [];
+    // Every badge that is on screen at any point while a shape shows counts, so a label does not
+    // jump to a new spot the moment a badge pops in beside it.
+    const firstShape = Math.min(Infinity, ...shapeStates.map(({ shape }) => shape.timing.startFrame));
+    const lastShape = Math.max(-Infinity, ...shapeStates.map(({ shape }) => (shape.exitFrame === null ? Infinity : shape.exitFrame + shape.exitDuration)));
+    const during = (timing: { startFrame: number }, exitFrame: number | null, exitDuration: number) =>
+      timing.startFrame <= lastShape && (exitFrame === null || exitFrame + exitDuration >= firstShape);
     for (const badge of content.badges ?? []) {
-      if (!badge.enabled || visibilityAt(frame, badge.timing, badge.exitFrame, badge.exitDuration) <= 0) continue;
+      if (!badge.enabled || !during(badge.timing, badge.exitFrame, badge.exitDuration)) continue;
       const at = screen(badge.place.lon, badge.place.lat);
       if (!at) continue;
       const half = badge.size * 0.6;
@@ -855,9 +862,17 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
       const y = at[1] + badge.offsetY;
       taken.push([x - half, y - half, x + half, y + half * 1.9]);
     }
+    // Units that stop where they arrive (tanks at the end of an invasion) hold that spot too.
+    for (const route of content.routes) {
+      if (!route.enabled || !route.holdTraveler || !route.travelerIcon || !during(route.timing, route.exitFrame, route.exitDuration)) continue;
+      const at = screen(route.to.lon, route.to.lat);
+      if (!at) continue;
+      const half = route.travelerSize * 2.6 * (0.6 + 0.55 * Math.max(0, (route.travelerCount ?? 1) - 1));
+      taken.push([at[0] - half, at[1] - half, at[0] + half, at[1] + half]);
+    }
     for (const marker of content.markers) {
       if (!marker.enabled || !marker.showLabel || !marker.place.label) continue;
-      if (visibilityAt(frame, marker.timing, marker.exitFrame, marker.exitDuration) <= 0) continue;
+      if (!during(marker.timing, marker.exitFrame, marker.exitDuration)) continue;
       const at = screen(marker.place.lon, marker.place.lat);
       if (!at) continue;
       const w = measureText(marker.place.label.toUpperCase(), marker.label.size, marker.label.weight, bodyFont, 0.06) / 2 + marker.label.paddingX;
@@ -1267,7 +1282,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                     const at = Math.max(0.001, Math.min(1, progress) - lag * Math.min(1, progress / Math.max(0.001, lag * 2)));
                     const placed = view.revealRoute(route, index, at);
                     if (!placed.tip || (!route.holdTraveler && progress >= 0.999)) return null;
-                    return <UnitIcons icon={route.travelerIcon} at={placed.tip} angle={placed.angle} size={unitSize} count={route.travelerCount ?? 1} color={route.travelerColor} />;
+                    return <UnitIcons icon={route.travelerIcon} at={placed.tip} angle={placed.angle} size={unitSize} count={route.travelerCount ?? 1} color={route.travelerColor} heading={start && end ? Math.atan2(end[1] - start[1], end[0] - start[0]) : undefined} />;
                   })()
                 : null;
             if (route.style === 'invade') {

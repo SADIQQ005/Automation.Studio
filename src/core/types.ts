@@ -25,7 +25,9 @@ export type EasingName =
   | 'ease-out'
   | 'ease-in-out'
   | 'ease-out-cubic'
-  | 'ease-in-out-cubic';
+  | 'ease-in-out-cubic'
+  /** Constant speed with a short soft start and finish: an invasion pushing on through the narration. */
+  | 'steady';
 
 export interface KeyframeTiming {
   startFrame: number;

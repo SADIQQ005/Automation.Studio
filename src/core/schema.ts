@@ -50,6 +50,7 @@ export const easingNameSchema = z.enum([
   'ease-in-out',
   'ease-out-cubic',
   'ease-in-out-cubic',
+  'steady',
 ]);
 
 export const keyframeTimingSchema = z.object({

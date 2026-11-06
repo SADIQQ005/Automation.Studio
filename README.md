@@ -222,6 +222,8 @@ badges do, and labels move off badges and each other on their own.
   a plural) just behind the front and staying where they arrive. A later beat invading the same
   country carries the front on from where it stopped. `Poland | spread from Germany` pours the
   colour in from that side of the border; a plain `spread` comes from where the story just was.
+  Every invasion pushes on at a steady pace for the whole beat, finishing just before the next one,
+  so the front keeps moving while the narrator speaks; ground already taken holds still.
 - **Missile strikes** — `Pyongyang -> Tokyo | strike` flies a missile on a high arc, then plays an
   impact flash and two shockwaves and leaves a scorch mark.
 - **Weapons and vehicles stand bare** — `[ICON:tank]`, fighter jets, warships, missiles, troops and

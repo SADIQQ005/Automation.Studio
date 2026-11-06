@@ -11,6 +11,7 @@ import type {
   MapConnector,
   MapPlateEntrance,
   CanvasSettings,
+  EasingName,
   MapCameraKeyframe,
   MapContent,
   MapHeadline,
@@ -938,6 +939,16 @@ export function storyStepView(
     view = usable ? flatView(usable, projection, canvas, story.padding) : null;
   } else if (step.kind === 'route' && step.from && step.place) {
     const projected = [step.from, ...(step.via ?? []), step.place].map((place) => projection([place.lon, place.lat]));
+    // An invasion frames the whole country being taken, not just the road in.
+    const taken = invadedCountries(step);
+    if (taken.length > 0) {
+      const polygons = mainPolygons(taken, (polygon) => {
+        const box = pixelBox({ type: 'Polygon', coordinates: polygon });
+        return box && box[1][0] - box[0][0] < canvas.width * 0.5 ? box : null;
+      });
+      const box = polygons.length ? pixelBox({ type: 'MultiPolygon', coordinates: polygons }) : null;
+      if (box) projected.push(box[0], box[1]);
+    }
     const points = projected.filter((point): point is [number, number] => Boolean(point));
     const xs = points.map((point) => point[0]);
     const ys = points.map((point) => point[1]);
@@ -1063,6 +1074,15 @@ export function withoutStoryItems(content: MapContent): Pick<MapContent, 'camera
     shapes: (content.shapes ?? []).filter((item) => !isStoryItem(item)),
     eras: content.eras ?? [],
   };
+}
+
+/** The countries an "invade" route takes: as named, else those its stops after the first stand in. */
+export function invadedCountries(step: MapStoryStep, from: MapPlace | null = step.from): string[] {
+  if (!step.invade) return [];
+  if (step.invade.length) return step.invade;
+  const startCountry = from ? (countryAt(from.lon, from.lat)?.id ?? null) : null;
+  const stops = [...(step.via ?? []), step.place].filter((stop): stop is MapPlace => Boolean(stop));
+  return Array.from(new Set(stops.map((stop) => countryAt(stop.lon, stop.lat)?.id).filter((id): id is string => Boolean(id) && id !== startCountry)));
 }
 
 /** The red of a missile's trail and its hit. */
@@ -1286,6 +1306,13 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     const nextStart = next ? Math.round(next.at * fps) : Infinity;
     if (next && nextStart <= start) warnings.push(`Steps at ${step.at}s and ${next.at}s are at the same moment.`);
     const gap = Math.max(1, nextStart - start);
+    // An invasion takes the beat's whole length to push across, at a steady pace, so the colour keeps
+    // moving while the narrator talks: it finishes just before the next beat (or, on the last beat,
+    // over a few seconds), never in a quick flash.
+    const spreadSpan = (from: number) => {
+      const until = Number.isFinite(gap) ? start + gap - Math.round(fps * 0.25) : from + Math.round(fps * 5);
+      return Math.max(reveal * 2, Math.min(Math.round(fps * 16), until - from));
+    };
     // The camera only has to arrive before the next step that moves it again;
     // steps that keep the camera (markers, routes) do not cut its flight short.
     const nextMove = steps.slice(index + 1).find((entry) => entry.camera);
@@ -1336,7 +1363,10 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           spreadShape: 'radial',
           // An invasion comes from somewhere: where the beat says, else where the story just was.
           spreadOrigin: step.reveal === 'spread' ? invasionStart(step.countryIds, step.spreadFrom ?? previousAnchor) : null,
-          timing: { startFrame: landing, durationInFrames: step.reveal === 'spread' ? reveal * 3 : reveal, easing: 'ease-in-out-cubic' },
+          timing:
+            step.reveal === 'spread'
+              ? { startFrame: landing, durationInFrames: spreadSpan(landing), easing: 'steady' }
+              : { startFrame: landing, durationInFrames: reveal, easing: 'ease-in-out-cubic' },
           staggerFrames: single ? 0 : Math.min(4, Math.floor(reveal / Math.max(1, step.countryIds.length))),
           exitFrame,
           exitDuration: fadeOut,
@@ -1665,15 +1695,17 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
         const strike = style === 'strike';
         const army = style === 'advance' || style === 'retreat' || style === 'invade';
         const routeStart = step.camera ? Math.max(start, landing - Math.round(travel * 0.3)) : start;
+        const invading = style === 'invade' || Boolean(step.invade);
         const routeDuration = strike
           ? Math.max(reveal, Math.round(Math.min(gap * 0.6, travelFull * 1.1)))
-          : Math.max(reveal, Math.round(Math.min(gap, travelFull * 1.5) * 0.8));
+          : invading
+            ? spreadSpan(routeStart)
+            : Math.max(reveal, Math.round(Math.min(gap, travelFull * 1.5) * 0.8));
+        const routeEasing: EasingName = strike ? 'ease-in' : invading ? 'steady' : 'ease-in-out-cubic';
+        stepEnd = Math.max(stepEnd, routeStart + routeDuration);
         if (step.invade) {
           // The countries taken: as named, else those the stops after the first stand in.
-          const startCountry = countryAt(from.lon, from.lat)?.id ?? null;
-          const ids = step.invade.length
-            ? step.invade
-            : Array.from(new Set(stops.slice(1).map((stop) => countryAt(stop.lon, stop.lat)?.id).filter((id): id is string => Boolean(id) && id !== startCountry)));
+          const ids = invadedCountries(step, from);
           if (ids.length === 0) warnings.push(`Beat at ${step.at}s: "invade" found no country along the route; name it, e.g. invade Poland.`);
           else {
             // A later beat pushing on into the same country carries the front on, so this one only holds a corridor.
@@ -1692,7 +1724,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
               spreadOrigin: from,
               showFront: false,
               outline: false,
-              timing: { startFrame: routeStart, durationInFrames: routeDuration, easing: 'ease-in-out-cubic' },
+              timing: { startFrame: routeStart, durationInFrames: routeDuration, easing: routeEasing },
               staggerFrames: 0,
               exitFrame,
               exitDuration: fadeOut,
@@ -1727,7 +1759,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             travelerIcon: step.icon ?? null,
             // Lines from the story always stay on the visible map.
             stayOnMap: true,
-            timing: { startFrame: routeStart, durationInFrames: routeDuration, easing: strike ? 'ease-in' : 'ease-in-out-cubic' },
+            timing: { startFrame: routeStart, durationInFrames: routeDuration, easing: routeEasing },
             ...(army ? { travelerCount: step.iconCount ?? 1, travelerLag: 0.07, holdTraveler: true, travelerSize: 22, travelerColor: UNIT_COLOR } : {}),
             ...(style === 'invade' ? { curve: 'straight' as const, arrowHead: false, showEndpoints: false } : {}),
             ...(strike
@@ -1751,7 +1783,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       }
     }
 
-    lastFrame = Math.max(lastFrame, landing + reveal * (step.reveal === 'spread' ? 3 : 1), step.callout ? landing + reveal : 0, stepEnd, arrive);
+    lastFrame = Math.max(lastFrame, landing + (step.reveal === 'spread' && step.kind === 'countries' ? spreadSpan(landing) : reveal), step.callout ? landing + reveal : 0, stepEnd, arrive);
     previousAnchor = storyStepAnchor(step) ?? previousAnchor;
   });
 

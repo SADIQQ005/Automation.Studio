@@ -184,21 +184,26 @@ function pathSpread(input: SpreadInput, progress: number, rough: number): Spread
   };
   const tipWidth = diag * 0.04;
   const growth = full ? 0.5 : 0.2 + 0.45 * reach;
+  // Discs sit at fixed distances along the path (plus one at the tip), each with its own fixed
+  // ragged edge, so ground already taken holds still from frame to frame and only grows.
   const step = Math.max(3, Math.min(diag * 0.02, Math.max(total, 1) / 40));
-  const count = Math.min(220, Math.max(1, Math.ceil(along / step)));
+  const distances: number[] = [];
+  for (let k = 0; k * step < along && k < 400; k += 1) distances.push(k * step);
+  distances.push(along);
   const rings: string[] = [];
   const SIDES = 44;
-  for (let index = 0; index <= count; index += 1) {
-    const distance = (along * index) / count;
+  distances.forEach((distance, k) => {
     const [cx, cy] = pointAt(distance);
     const radius = tipWidth + (along - distance) * growth + widen * diag * 1.15;
+    const tip = k === distances.length - 1;
+    const seed = tip ? input.seed : (input.seed + k * 0.0713) % 1;
     const points: Point[] = [];
-    for (let k = 0; k < SIDES; k += 1) {
-      const theta = (k / SIDES) * Math.PI * 2;
-      const r = radius * (1 + rough * 0.55 * frontNoise(theta, (input.seed + index * 0.071) % 1, progress * 3));
+    for (let side = 0; side < SIDES; side += 1) {
+      const theta = (side / SIDES) * Math.PI * 2;
+      const r = radius * (1 + rough * 0.55 * frontNoise(theta, seed, 0));
       points.push([cx + Math.cos(theta) * r, cy + Math.sin(theta) * r]);
     }
     rings.push(polyline(points, true));
-  }
+  });
   return { clip: rings.join(''), front: '' };
 }
