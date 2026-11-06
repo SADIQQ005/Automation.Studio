@@ -37,7 +37,7 @@ import { formatMeterValue } from '../infographic/meters';
 import { createMapProjection, globeRadius, homeView } from './geometry';
 import type { Point } from './geometry';
 import { mapAccentsFor, mapPaletteById, shade } from './palettes';
-import { findEra, findEraFeature, newShape, parseDistance } from './shapes';
+import { findEra, findEraFeature, newShape, parseDistance, withBorderLines } from './shapes';
 import { BADGE_ICON_COLOR, BADGE_ICON_FILL, BADGE_SIZES, PLATE_COLOR, assetKindFromWord, flagIso, iconIsBare, newBadge, newConnector, normalizeSlug, sideColor } from './badges';
 
 /**
@@ -595,7 +595,8 @@ export function parseStoryScript(text: string): StoryParseResult {
       const maxMatch = /^max\s+([\d.]+)$/i.exec(option.trim());
       const badge = parseBadgeOption(option.trim(), where, problems);
       const linkMatch = LINK_OPTION.exec(option.trim());
-      const siteMatch = /^site\s+(.+)$/i.exec(option.trim());
+      // "marker" and "pin" are other words for a site: a point and a name for a place.
+      const siteMatch = /^(?:site|marker|pin|location)\s+(.+)$/i.exec(option.trim());
       const plateMatch = /^plate\s+(.+)$/i.exec(option.trim());
       const pulseAtMatch = /^(pulse|ring|burst)\s+at\s+(.+)$/i.exec(option.trim());
       const eraMatch = /^era\s+(.+)$/i.exec(option.trim());
@@ -738,7 +739,7 @@ export function parseStoryScript(text: string): StoryParseResult {
       }
     }
     if (step.spreadSeconds && step.reveal !== 'spread') problems.push(`${where}: "for ${step.spreadSeconds}s" sets how long an invasion takes; add "spread" or "invade" to the beat.`);
-    if (step.routeStyle && step.kind !== 'route') problems.push(`${where}: "${step.routeStyle}" draws a route, so write it on a beat like Normandy -> Paris.`);
+    if (step.routeStyle && step.routeStyle !== 'strike' && step.kind !== 'route') problems.push(`${where}: "${step.routeStyle}" draws a route, so write it on a beat like Normandy -> Paris.`);
     // A route over the whole world draws in place rather than zooming in on it.
     if (step.kind === 'route' && step.camera && !explicitCamera && lastCameraKind === 'world') step.camera = false;
     if (step.camera) lastCameraKind = step.kind;
@@ -1439,6 +1440,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           reveal: step.reveal,
           spreadShape: 'radial',
           eraShapes: eraShapesFor(step.countryIds, index),
+          eraId: eraAtStep[index]?.id,
           // An invasion comes from somewhere: where the beat says, else where the story just was.
           spreadOrigin: step.reveal === 'spread' ? invasionStart(step.countryIds, step.spreadFrom ?? previousAnchor) : null,
           timing:
@@ -1541,6 +1543,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     (step.shapes ?? []).forEach((request, shapeIndex) => {
       let points = request.points;
       let polygons: [number, number][][][] | undefined;
+      let eraId: string | undefined;
       if (request.historic) {
         const era = activeEra ?? eraList.find((candidate) => findEraFeature(candidate, request.historic!)) ?? null;
         const feature = era ? findEraFeature(era, request.historic) : null;
@@ -1553,6 +1556,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           return;
         }
         polygons = feature.polygons;
+        eraId = era?.id;
         const ring = feature.polygons[0][0];
         points = [{ label: feature.name, lon: ring.reduce((sum, p) => sum + p[0], 0) / ring.length, lat: ring.reduce((sum, p) => sum + p[1], 0) / ring.length }];
       }
@@ -1565,6 +1569,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           id: `${STORY_PREFIX}sh-${index}-${shapeIndex}`,
           label: request.label,
           polygons,
+          eraId,
+          // A historical country is lit as solidly as any other country; a drawn zone sits a little lighter.
+          ...(request.historic ? { fillOpacity: 0.9 } : request.kind === 'area' ? { fillOpacity: 0.6 } : {}),
           radiusKm: request.radiusKm,
           color: step.colorIndex !== null ? color : request.kind === 'area' || request.kind === 'ring' ? (request.historic ? accents.highlight : accents.route) : '#1A1A1A',
           hatched: request.hatched,
@@ -1707,6 +1714,12 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             },
           ),
         );
+        // A badge on the same spot would cover the site's point and name: it stands just above instead.
+        const near = (a: MapPlace, b: MapPlace) => Math.abs(a.lat - b.lat) < 0.25 && Math.abs(((a.lon - b.lon + 540) % 360) - 180) < 0.25;
+        for (const badge of badges) {
+          if (!badge.id.startsWith(`${STORY_PREFIX}bg-${index}-`) || badge.offsetY !== 0 || !near(badge.place, place)) continue;
+          badge.offsetY = -Math.round(badge.size * 1.05);
+        }
       }
     }
 
@@ -1765,22 +1778,31 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       );
     }
 
-    if (step.kind === 'route' && step.place) {
-      const from = step.from ?? previousAnchor;
+    // "Tokyo | strike" (no route): the jet comes in over the target from where the story just was,
+    // or from the west-southwest when there is nowhere before.
+    const strikeTarget = step.routeStyle === 'strike' && step.kind !== 'route' ? storyStepAnchor(step) : null;
+    const routeTarget = step.kind === 'route' ? step.place : strikeTarget;
+    if (routeTarget) {
+      const approach = (target: MapPlace): MapPlace => {
+        const before = previousAnchor && geoDistance([previousAnchor.lon, previousAnchor.lat], [target.lon, target.lat]) > 0.02 ? previousAnchor : null;
+        return before ?? { label: '', lon: target.lon - 7, lat: target.lat - 2.5 };
+      };
+      const from = step.kind === 'route' ? (step.from ?? previousAnchor) : approach(routeTarget);
       if (from) {
-        const stops = [from, ...(step.via ?? []), step.place];
+        const stops = [from, ...(step.via ?? []), routeTarget];
         const style = step.routeStyle ?? (step.invade ? 'invade' : 'line');
         const strike = style === 'strike';
         const army = style === 'advance' || style === 'retreat' || style === 'invade';
         const routeStart = step.camera ? Math.max(start, landing - Math.round(travel * 0.3)) : start;
         const invading = style === 'invade' || Boolean(step.invade);
         const routeDuration = strike
-          ? Math.max(reveal, Math.round(Math.min(gap * 0.6, travelFull * 1.1)))
+          ? // The jet's run in to the target; the drop and the hit follow it.
+            Math.max(reveal * 2, Math.round(Math.min(Number.isFinite(gap) ? gap * 0.5 : fps * 2.5, fps * 2.5)))
           : invading
             ? spreadSpan(routeStart)
             : Math.max(reveal, Math.round(Math.min(gap, travelFull * 1.5) * 0.8));
-        const routeEasing: EasingName = strike ? 'ease-in' : invading ? 'steady' : 'ease-in-out-cubic';
-        stepEnd = Math.max(stepEnd, routeStart + routeDuration);
+        const routeEasing: EasingName = strike ? 'linear' : invading ? 'steady' : 'ease-in-out-cubic';
+        stepEnd = Math.max(stepEnd, routeStart + routeDuration + (strike ? Math.round(fps * 1.4) : 0));
         if (step.invade) {
           // The countries taken: as named, else those the stops after the first stand in.
           const ids = invadedCountries(step, from);
@@ -1799,6 +1821,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
               spreadShape: 'path',
               spreadPath: stops,
               eraShapes: eraShapesFor(ids, index),
+              eraId: eraAtStep[index]?.id,
               spreadReach: continued ? 0.5 : 1,
               spreadOrigin: from,
               showFront: false,
@@ -1821,9 +1844,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           }
         }
         routes.push(
-          newRoute(from, step.place, {
+          newRoute(from, routeTarget, {
             id: `${STORY_PREFIX}rt-${index}`,
-            name: `Story ${index + 1}: ${[from, ...(step.via ?? []), step.place].map((place) => place.label).join(' → ')}`,
+            name: `Story ${index + 1}: ${stops.map((place) => place.label).join(' → ')}`,
             via: step.via ?? [],
             style,
             // An army's arrow takes the first side's colour, like a highlighted country; a trade route keeps the route colour.
@@ -1839,13 +1862,13 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             // Lines from the story always stay on the visible map.
             stayOnMap: true,
             timing: { startFrame: routeStart, durationInFrames: routeDuration, easing: routeEasing },
-            ...(army ? { travelerCount: step.iconCount ?? 1, travelerLag: 0.07, holdTraveler: true, travelerSize: 22, travelerColor: UNIT_COLOR } : {}),
+            ...(army ? { travelerCount: step.iconCount ?? 1, travelerLag: 0.07, holdTraveler: true, travelerSize: 22, travelerColor: UNIT_COLOR, arrowHead: false } : {}),
             ...(style === 'invade' ? { curve: 'straight' as const, arrowHead: false, showEndpoints: false } : {}),
             ...(strike
               ? {
-                  // A ballistic arc, the missile itself on its nose, and the hit at the end.
-                  curve: 'arc' as const,
-                  arcHeight: 0.42,
+                  // A jet flies in on a straight line over the target and drops the missile.
+                  curve: 'straight' as const,
+                  arcHeight: 0,
                   width: 3,
                   arrowHead: false,
                   showEndpoints: false,
@@ -1879,7 +1902,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     keyframes.length > 0
       ? { ...base.camera, enabled: true, keyframes }
       : base.camera;
-  const headlineEnd = Math.max(0, ...(story.headlines ?? []).map((headline) => (headline.until ?? headline.at + 2) * fps));
+  const headlineEnd = Math.max(0, ...(story.headlines ?? []).map((headline) => (headline.until ?? headline.at + 4) * fps));
   const fitted = Math.max(1, Math.round(Math.max(lastFrame, headlineEnd) + Math.max(0, story.endHoldSeconds) * fps));
   // A length typed for the clip (to match the narration) wins over the fitted one.
   const suggestedDuration = story.clipSeconds ? Math.max(1, Math.round(story.clipSeconds * fps)) : fitted;
@@ -1903,7 +1926,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             const window = eraWindows.get(era.id);
             if (!window) return { ...era, enabled: false };
             return {
-              ...era,
+              // Eras saved before their frontiers were worked out get them now.
+              ...withBorderLines(era),
               enabled: true,
               timing: { ...era.timing, startFrame: window.from, durationInFrames: Math.max(1, reveal) },
               exitFrame: window.to === null ? null : Math.max(window.from + reveal + 1, window.to),

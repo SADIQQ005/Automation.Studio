@@ -204,8 +204,8 @@ badges do, and labels move off badges and each other on their own.
 
 - **Routes through stops** — `Normandy -> Caen -> Paris` draws one route through every stop. A town
   the place list lacks can be named with its coordinates: `Berlin -> Lodz 51.76, 19.46 -> Warsaw`.
-- **Army arrows** — `| advance` turns a route into a broad tapered arrow that grows forward;
-  `| retreat` draws it lighter with a dashed edge.
+- **Army movement** — `| advance` draws a solid line through the stops and `| retreat` a dotted one,
+  with the units on it (`icon tanks`) and a ring marking where it ends. No arrows.
 - **Areas and lines** — `| area "OCCUPIED" 51,2.4; 49.7,-1.9; 47.2,6.1 hatched`,
   `| box 38.6,124 to 37.4,129.6 "DMZ"`, `| line "FRONT" 49.3,-1.2; 49.1,-0.4 dashed` (or `dotted`),
   `| parallel 38` or `| parallel 17 from 105 to 108` (named at its western end).
@@ -217,8 +217,9 @@ badges do, and labels move off badges and each other on their own.
   and so on) in the project's `geojson` folder. `| era 1938` loads that year's borders on build (the
   nearest earlier year when there is no file for it: `era 1939` uses 1938; `era 323 BC` works too),
   brings them in and fades today's; `| era off` goes back. The borders are simplified and kept in the
-  project, so rendering needs no files. While an era shows, highlights and invasions fill each country
-  in that year's outline. Files kept elsewhere can be imported under **Historical borders**.
+  project, so rendering needs no files. Only the era's frontiers are drawn, and only on land, over the
+  map's own coastline; its countries (highlights, invasions, `historic`) fill along that coastline too,
+  so nothing spills into the sea. Use an era only when the borders really differed from today's. Files kept elsewhere can be imported under **Historical borders**.
   `| historic "German Reich" hatched` fills one of that era's countries.
 - **Invasions** — `Berlin -> Poznan 52.41, 16.93 -> Warsaw | invade | icon tanks` pushes the colour
   into the country along the stops, as a spearhead that widens behind it, with the units (three for
@@ -229,8 +230,12 @@ badges do, and labels move off badges and each other on their own.
   so the front keeps moving while the narrator speaks; ground already taken holds still. Add
   `for 8s` (or `invade Poland for 8s`, `for 1:05`) to set exactly how long it takes: later beats then
   wait until it has finished, moving together so they keep their spacing (the build says which moved).
-- **Missile strikes** — `Pyongyang -> Tokyo | strike` flies a missile on a high arc, then plays an
-  impact flash and two shockwaves and leaves a scorch mark.
+- **Air strikes** — `Seoul -> Pyongyang | strike` (or just `Pyongyang | strike`) sends a fighter jet in on a
+  dotted track over the target; it drops the missile just before, flies on out, and the missile falls onto
+  the target with a flash, two shockwaves and a scorch mark. `icon missiles` drops several.
+- **Markers** — `| marker "PUSAN PERIMETER" at 35.4, 128.6` (or `site`, `pin`) marks a place with a point
+  and a name: the clean choice for a region that cannot be outlined exactly. A badge on the same spot
+  stands just above it.
 - **Weapons and vehicles stand bare** — `[ICON:tank]`, fighter jets, warships, missiles, troops and
   the like are drawn on the map in their side's colour with no hexagon; other icons keep it.
   `hex` keeps a hexagon, `bare` drops it.

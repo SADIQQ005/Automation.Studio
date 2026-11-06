@@ -304,13 +304,15 @@ export function eraFromGeoJson(name: string, text: string, tolerance = 0.03): Er
   }
   if (byName.size === 0) return { ok: false, problem: `${name} has no country outlines in it.`, skipped };
   const base = name.replace(/^.*[\\/]/, '').replace(/\.(geo)?json$/i, '');
+  const features = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
   return {
     ok: true,
     skipped,
     era: {
       id: nextId('era'),
       name: base,
-      features: [...byName.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      features,
+      borderLines: eraBorderLines(features),
       borderColor: '#5E4B3C',
       borderWidth: 1.6,
       hideModernBorders: true,
@@ -514,4 +516,100 @@ export function taperedArrowPath(segments: XY[][], width: number): string {
   const barbRight: XY = [neck.point[0] - neck.normal[0] * (headWidth / 2), neck.point[1] - neck.normal[1] * (headWidth / 2)];
   const outline = [...left, barbLeft, tip, barbRight, ...right.reverse()];
   return `M${outline.map((point) => `${point[0].toFixed(1)},${point[1].toFixed(1)}`).join('L')}Z`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Era frontiers without coastlines                                    */
+/* ------------------------------------------------------------------ */
+
+type Box4 = [number, number, number, number];
+
+function featureBox(feature: MapEraFeature): Box4 {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const polygon of feature.polygons) {
+    for (const [lon, lat] of polygon[0] ?? []) {
+      if (lon < x0) x0 = lon;
+      if (lon > x1) x1 = lon;
+      if (lat < y0) y0 = lat;
+      if (lat > y1) y1 = lat;
+    }
+  }
+  return [x0, y0, x1, y1];
+}
+
+/** Even-odd test over every ring of a feature (holes included). */
+function insideFeature(feature: MapEraFeature, lon: number, lat: number): boolean {
+  let inside = false;
+  for (const polygon of feature.polygons) {
+    for (const ring of polygon) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+        const [xi, yi] = ring[i];
+        const [xj, yj] = ring[j];
+        if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi || 1e-12) + xi) inside = !inside;
+      }
+    }
+  }
+  return inside;
+}
+
+/**
+ * The era's borders between countries, without its coastlines: an edge of a
+ * country is kept when the land just across it belongs to another country of
+ * the era; where there is nothing across it, it is a coast, and the map's own
+ * (more detailed) coastline is drawn instead. Each shared border is kept once.
+ */
+export function eraBorderLines(features: MapEraFeature[]): [number, number][][] {
+  const boxes = features.map(featureBox);
+  const step = 0.03;
+  const lines: [number, number][][] = [];
+  features.forEach((feature, index) => {
+    const across = (lon: number, lat: number): number => {
+      for (let other = 0; other < features.length; other += 1) {
+        if (other === index) continue;
+        const [x0, y0, x1, y1] = boxes[other];
+        if (lon < x0 || lon > x1 || lat < y0 || lat > y1) continue;
+        if (insideFeature(features[other], lon, lat)) return other;
+      }
+      return -1;
+    };
+    for (const polygon of feature.polygons) {
+      for (const ring of polygon) {
+        let run: [number, number][] = [];
+        const flush = () => {
+          if (run.length >= 2) lines.push(run);
+          run = [];
+        };
+        for (let k = 1; k < ring.length; k += 1) {
+          const a = ring[k - 1];
+          const b = ring[k];
+          const dx = b[0] - a[0];
+          const dy = b[1] - a[1];
+          const length = Math.hypot(dx, dy) || 1;
+          const mx = (a[0] + b[0]) / 2;
+          const my = (a[1] + b[1]) / 2;
+          // Look a little way off both sides of the edge's middle.
+          const nx = (-dy / length) * step;
+          const ny = (dx / length) * step;
+          const left = across(mx + nx, my + ny);
+          const right = left >= 0 ? left : across(mx - nx, my - ny);
+          // A border shared with a country listed earlier was already kept from that side.
+          const shared = right >= 0 && right > index;
+          if (shared) {
+            if (run.length === 0) run.push(a);
+            run.push(b);
+          } else flush();
+        }
+        flush();
+      }
+    }
+  });
+  return lines;
+}
+
+/** Fills in the frontiers of an era imported before they were worked out on import. */
+export function withBorderLines(era: MapEra): MapEra {
+  return era.borderLines ? era : { ...era, borderLines: eraBorderLines(era.features) };
 }

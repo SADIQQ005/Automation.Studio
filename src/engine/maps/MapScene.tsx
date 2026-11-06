@@ -71,10 +71,12 @@ import type { MapHeadline } from '../../core/types';
 import { BadgeLayer } from './Badges';
 import { measureText } from './measure';
 import { PLATE_COLOR, defaultMapWatermark, watermarkAsset } from '../../core/map/badges';
-import { shapeGeometry, shapeLabelPoint, shapeOutline, shapeText, taperedArrowPath } from '../../core/map/shapes';
+import { shapeGeometry, shapeLabelPoint, shapeOutline, shapeText } from '../../core/map/shapes';
 import { defaultLabelStyle } from '../../core/map/defaults';
 
 const ANTARCTICA = 'ATA';
+/** How long a headline stays up when its beat does not say "until". */
+export const HEADLINE_HOLD_SECONDS = 4;
 const LABEL_GAP = 10;
 const EDGE_MARGIN = 72;
 /** Upper bound on the reprojected flat relief image, so large fills stay within memory. */
@@ -233,6 +235,64 @@ function buildGeometry(
     borders,
     coast,
   };
+}
+
+/** Each country's longitude/latitude box, for picking the land near a shape. */
+let countryBoxCache: Map<string, [number, number, number, number]> | null = null;
+function countryBoxes(): Map<string, [number, number, number, number]> {
+  if (countryBoxCache) return countryBoxCache;
+  countryBoxCache = new Map(
+    mapCountries().map((country) => {
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      for (const polygon of country.polygons) {
+        for (const [lon, lat] of polygon[0] ?? []) {
+          x0 = Math.min(x0, lon);
+          x1 = Math.max(x1, lon);
+          y0 = Math.min(y0, lat);
+          y1 = Math.max(y1, lat);
+        }
+      }
+      return [country.id, [x0, y0, x1, y1]] as const;
+    }),
+  );
+  return countryBoxCache;
+}
+
+function polygonsBox(polygons: [number, number][][][], pad = 0): [number, number, number, number] {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const polygon of polygons) {
+    for (const [lon, lat] of polygon[0] ?? []) {
+      x0 = Math.min(x0, lon);
+      x1 = Math.max(x1, lon);
+      y0 = Math.min(y0, lat);
+      y1 = Math.max(y1, lat);
+    }
+  }
+  return [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+}
+
+const boxesMeet = (a: [number, number, number, number], b: [number, number, number, number]) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+const samePolygons = (a: [number, number][][][], b: [number, number][][][]) =>
+  a.length === b.length && a[0]?.[0]?.length === b[0]?.[0]?.length && a[0]?.[0]?.[0]?.[0] === b[0]?.[0]?.[0]?.[0] && a[0]?.[0]?.[0]?.[1] === b[0]?.[0]?.[0]?.[1];
+
+/**
+ * The paths that fill a historical country along the map's own coastline:
+ * the modern land near it, the country itself, and its era neighbours. The
+ * fill is the modern land, masked to the country grown a few pixels outward,
+ * with the neighbours cut back out, so it meets the coast exactly (no spill
+ * into the sea, no slivers of bare coast) while its inland frontiers stay
+ * the era's.
+ */
+interface EraFillPaths {
+  land: string;
+  feature: string;
+  neighbours: string;
 }
 
 function landFill(style: MapStyle, country: CountryShape): string {
@@ -848,6 +908,55 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
     }
     return out;
   }, [projection, content.highlights]);
+  const eraFills = useMemo(() => {
+    const path = geoPath(projection);
+    const eras = new Map((content.eras ?? []).map((era) => [era.id, era]));
+    const landD = new Map(geometry.countries.map((country) => [country.id, country.d]));
+    const boxes = countryBoxes();
+    const build = (polygons: [number, number][][][], eraId: string | undefined): EraFillPaths | null => {
+      const era = eraId ? eras.get(eraId) : undefined;
+      if (!era || polygons.length === 0) return null;
+      const box = polygonsBox(polygons, 1.5);
+      const land = [...boxes.entries()].filter(([, b]) => boxesMeet(b, box)).map(([id]) => landD.get(id) ?? '').join('');
+      const neighbours = era.features
+        .filter((feature) => !samePolygons(feature.polygons, polygons) && boxesMeet(polygonsBox(feature.polygons), box))
+        .map((feature) => path({ type: 'MultiPolygon', coordinates: feature.polygons }) ?? '')
+        .join('');
+      return { land, feature: path({ type: 'MultiPolygon', coordinates: polygons }) ?? '', neighbours };
+    };
+    const out = new Map<string, EraFillPaths>();
+    for (const highlight of content.highlights) {
+      for (const [id, polygons] of Object.entries(highlight.eraShapes ?? {})) {
+        const paths = build(polygons, highlight.eraId);
+        if (paths) out.set(`hl|${highlight.id}|${id}`, paths);
+      }
+    }
+    for (const shape of content.shapes ?? []) {
+      if (shape.polygons && shape.eraId) {
+        const paths = build(shape.polygons, shape.eraId);
+        if (paths) out.set(`sh|${shape.id}`, paths);
+      }
+    }
+    return out;
+  }, [projection, geometry, content.highlights, content.shapes, content.eras]);
+  /** Fills a historical country along the map's coastline (see EraFillPaths). */
+  const eraFill = (key: string, paths: EraFillPaths, fill: string, fillOpacity: number, extra: { fill: string; opacity: number }[] = []) => {
+    const mask = safeId(`${layerId}-eramask-${key}`);
+    const grow = 10 / Math.max(0.05, transform.k);
+    return (
+      <>
+        <mask id={mask} maskUnits="userSpaceOnUse" x={-100000} y={-100000} width={200000} height={200000}>
+          <path d={paths.feature} fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={grow} strokeLinejoin="round" />
+          {paths.neighbours ? <path d={paths.neighbours} fill="#000000" /> : null}
+          <path d={paths.feature} fill="#FFFFFF" />
+        </mask>
+        <g mask={`url(#${mask})`}>
+          {fillOpacity > 0 ? <path d={paths.land} fill={fill} fillOpacity={fillOpacity} /> : null}
+          {extra.map((layer, index) => (layer.opacity > 0.01 ? <path key={index} d={paths.land} fill={layer.fill} opacity={layer.opacity} /> : null))}
+        </g>
+      </>
+    );
+  };
   const shapeOf = (highlight: { id: string }, id: string): { d: string } | undefined => {
     const era = eraHighlightPaths.get(`${highlight.id}|${id}`);
     return era ? { d: era } : countryShapes.get(id);
@@ -871,7 +980,10 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
           (era) =>
             [
               era.id,
-              tileLines(era.features.flatMap((feature) => feature.polygons.flatMap((polygon) => polygon as LonLat[][])))
+              tileLines(
+                (era.borderLines as LonLat[][] | undefined) ??
+                  era.features.flatMap((feature) => feature.polygons.flatMap((polygon) => polygon as LonLat[][])),
+              )
                 .map((tile) => path({ type: 'MultiLineString', coordinates: tile }) ?? '')
                 .filter(Boolean),
             ] as const,
@@ -1048,6 +1160,11 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
           opacity={intro}
         >
           <g id={layerId}>
+          {(content.shapes ?? []).some((shape) => shape.kind === 'area') ? (
+            <clipPath id={`${layerId}-landclip`}>
+              <path d={geometry.landPath} />
+            </clipPath>
+          ) : null}
           {style.showOcean && !reliefMode ? (
             <path d={geometry.outline} fill={colors.ocean} />
           ) : null}
@@ -1093,6 +1210,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               ? countries.map(({ id, visible, progress, exit }) => {
                   const shape = shapeOf(highlight, id);
                   if (!shape || visible <= 0) return null;
+                  const eraPathsFor = eraFills.get(`hl|${highlight.id}|${id}`);
                   if (highlight.reveal === 'spread') {
                     // A path spread that only holds a corridor keeps its clip once it has finished.
                     const partial = highlight.spreadShape === 'path' && (highlight.spreadReach ?? 1) < 0.999;
@@ -1106,15 +1224,20 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                             <path d={spread.clip} />
                           </clipPath>
                         ) : null}
-                        <path
-                          d={shape.d}
-                          fill={highlight.color}
-                          fillOpacity={highlight.opacity * exit}
-                          clipPath={spread ? `url(#${clip})` : undefined}
-                        />
+                        {eraPathsFor ? (
+                          <g clipPath={spread ? `url(#${clip})` : undefined}>{eraFill(`${highlight.id}-${id}`, eraPathsFor, highlight.color, highlight.opacity * exit)}</g>
+                        ) : (
+                          <path
+                            d={shape.d}
+                            fill={highlight.color}
+                            fillOpacity={highlight.opacity * exit}
+                            clipPath={spread ? `url(#${clip})` : undefined}
+                          />
+                        )}
                       </g>
                     );
                   }
+                  if (eraPathsFor) return <g key={`hl-${highlight.id}-${id}`}>{eraFill(`${highlight.id}-${id}`, eraPathsFor, highlight.color, highlight.opacity * visible)}</g>;
                   return (
                     <path
                       key={`hl-${highlight.id}-${id}`}
@@ -1143,19 +1266,39 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               { id: `${hatch}-a`, k: fine, weight: 1 - blend },
               { id: `${hatch}-b`, k: fine * 2, weight: blend },
             ];
+            const patterns = shape.hatched
+              ? stripes.map((stripe) => (
+                  <pattern key={stripe.id} id={stripe.id} patternUnits="userSpaceOnUse" width={22 / stripe.k} height={22 / stripe.k} patternTransform="rotate(45)">
+                    <rect width={8 / stripe.k} height={22 / stripe.k} fill={shade(shape.color, -0.35)} opacity={0.8} />
+                  </pattern>
+                ))
+              : null;
+            const historic = eraFills.get(`sh|${shape.id}`);
+            if (historic) {
+              // A historical country: filled like any lit country, along the map's own coastline.
+              return (
+                <g key={`sha-${shape.id}`} opacity={fade}>
+                  {patterns}
+                  {eraFill(
+                    `sh-${shape.id}`,
+                    historic,
+                    shape.color,
+                    shape.fillOpacity,
+                    shape.hatched ? stripes.map((stripe) => ({ fill: `url(#${stripe.id})`, opacity: stripe.weight })) : [],
+                  )}
+                </g>
+              );
+            }
+            // A drawn area stops at the coast; a range ring may cross the sea.
+            const landOnly = shape.kind === 'area' ? `url(#${layerId}-landclip)` : undefined;
             return (
-              <g key={`sha-${shape.id}`} opacity={fade}>
-                {shape.hatched
-                  ? stripes.map((stripe) => (
-                      <pattern key={stripe.id} id={stripe.id} patternUnits="userSpaceOnUse" width={22 / stripe.k} height={22 / stripe.k} patternTransform="rotate(45)">
-                        <rect width={8 / stripe.k} height={22 / stripe.k} fill={shape.color} opacity={0.75} />
-                      </pattern>
-                    ))
-                  : null}
+              <g key={`sha-${shape.id}`} opacity={fade} clipPath={landOnly}>
+                {patterns}
                 {shape.fillOpacity > 0 ? <path d={d} fill={shape.color} fillOpacity={shape.fillOpacity} /> : null}
                 {shape.hatched
                   ? stripes.map((stripe) => (stripe.weight > 0.01 ? <path key={`f-${stripe.id}`} d={d} fill={`url(#${stripe.id})`} opacity={stripe.weight} /> : null))
                   : null}
+                {shape.kind === 'area' ? <path d={d} {...strokeProps} stroke={shade(shape.color, -0.3)} strokeWidth={shape.width} /> : null}
               </g>
             );
           })}
@@ -1173,8 +1316,14 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               ))}
             </g>
           ) : null}
+          {eraStates.length > 0 ? (
+            <clipPath id={`${layerId}-land`}>
+              <path d={geometry.landPath} />
+            </clipPath>
+          ) : null}
           {eraStates.map(({ era, visible }) => (
-            <g key={`era-${era.id}`} opacity={visible}>
+            // Only the era's frontiers, and only over land: the map's own coastline does the rest.
+            <g key={`era-${era.id}`} opacity={visible} clipPath={`url(#${layerId}-land)`}>
               {(eraPaths.get(era.id) ?? []).map((d, index) => (
                 <path key={index} d={d} {...strokeProps} stroke={era.borderColor} strokeWidth={era.borderWidth} />
               ))}
@@ -1260,6 +1409,16 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
             : null}
 
           {shapeStates.map(({ shape, progress, visible }) => {
+            // Areas are outlined in map space, along the coast; here only lines, rings and measures draw on.
+            if (shape.kind === 'area') {
+              const text = shapeText(shape);
+              const labelPoint = text ? (shapeLabels.get(shape.id) ?? null) : null;
+              return labelPoint ? (
+                <g key={`shl-${shape.id}`} opacity={visible}>
+                  <MapLabel at={labelPoint} text={text} style={shapePlate} gap={0} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.max(0, Math.min(1, (progress - 0.4) * 3))} />
+                </g>
+              ) : null;
+            }
             const runs = shapeOutline(shape).flatMap(toScreenRun);
             if (runs.length === 0) return null;
             const drawn = shape.drawOn ? revealPolyline(runs, progress) : { segments: runs, tip: null, angle: 0, length: 0 };
@@ -1372,82 +1531,122 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               );
             }
             if (route.style === 'strike') {
-              const arrival = route.timing.startFrame + route.timing.durationInFrames;
-              const since = frame - arrival;
-              const trailFade = since > 0 ? Math.max(0.3, 1 - since / (canvas.fps * 1.2)) : 0.95;
+              // An air strike: a fighter jet flies in on a straight line, lets the missile go just before
+              // the target, and flies on out; the missile falls (shrinking as it drops away from the
+              // camera) onto the target, then the flash, the shockwaves and a scorch mark.
+              if (!start || !end) return null;
+              const fps = canvas.fps;
+              const flight = Math.max(1, route.timing.durationInFrames);
+              const fall = Math.round(fps * 0.6);
+              const onward = Math.round(fps * 1.2);
+              const elapsed = frame - route.timing.startFrame;
+              const dx = end[0] - start[0];
+              const dy = end[1] - start[1];
+              const span = Math.max(1, Math.hypot(dx, dy));
+              const ux = dx / span;
+              const uy = dy / span;
+              const heading = Math.atan2(dy, dx);
+              const drift = Math.min(60, span * 0.15);
+              const release: Point = [end[0] - ux * drift, end[1] - uy * drift];
+              const beyond = Math.min(420, Math.max(180, span * 0.35));
+              const exitPoint: Point = [end[0] + ux * beyond, end[1] + uy * beyond];
+              const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
+              const smooth = (t: number) => t * t * (3 - 2 * t);
+              let jet: Point;
+              let jetOpacity = 1;
+              if (elapsed <= flight) {
+                const t = clamp01(elapsed / flight);
+                jet = [start[0] + (release[0] - start[0]) * t, start[1] + (release[1] - start[1]) * t];
+              } else {
+                const t = clamp01((elapsed - flight) / onward);
+                jet = [release[0] + (exitPoint[0] - release[0]) * t, release[1] + (exitPoint[1] - release[1]) * t];
+                jetOpacity = 1 - smooth(clamp01((t - 0.55) / 0.45));
+              }
+              const dropT = (elapsed - flight) / fall;
+              const since = elapsed - flight - fall;
+              const trailFade = since > 0 ? Math.max(0, 1 - since / (fps * 1.5)) : 1;
               const ease = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
               const flash = since >= 0 && since < 12 ? since / 12 : null;
               const core = since >= 0 && since < 18 ? since / 18 : null;
+              const payload = route.travelerIcon ?? 'icon:missile';
+              const salvo = Math.max(1, route.travelerCount ?? 1);
+              const jetSize = unitSize * 1.25;
+              const across: Point = [-uy, ux];
               return (
                 <g key={route.id} opacity={fade}>
+                  {/* The jet's dotted track, fading once the strike has landed. */}
                   <path
-                    d={polylinePath(revealed.segments)}
+                    d={`M${start[0].toFixed(1)},${start[1].toFixed(1)}L${jet[0].toFixed(1)},${jet[1].toFixed(1)}`}
                     fill="none"
                     stroke={route.color}
                     strokeWidth={route.width}
                     strokeLinecap="round"
-                    strokeDasharray={`${route.width * 2.5} ${route.width * 2}`}
-                    opacity={trailFade}
+                    strokeDasharray={`0.1 ${route.width * 3}`}
+                    opacity={0.85 * trailFade * jetOpacity}
                   />
-                  {!arrived && tip && route.travelerIcon ? (
-                    <UnitIcons icon={route.travelerIcon} at={tip} angle={revealed.angle} size={unitSize} count={route.travelerCount ?? 1} rotate color={route.travelerColor} />
+                  {dropT >= 0 && dropT < 1
+                    ? Array.from({ length: salvo }, (_, index) => {
+                        const offset = (index - (salvo - 1) / 2) * unitSize * 0.7;
+                        const t = smooth(clamp01(dropT));
+                        const from: Point = [release[0] + across[0] * offset, release[1] + across[1] * offset];
+                        const to: Point = [end[0] + across[0] * offset * 0.6, end[1] + across[1] * offset * 0.6];
+                        const at: Point = [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
+                        const scale = 1 - 0.55 * t;
+                        return (
+                          <g key={index} transform={`translate(${at[0].toFixed(2)} ${at[1].toFixed(2)}) scale(${scale.toFixed(3)}) translate(${(-at[0]).toFixed(2)} ${(-at[1]).toFixed(2)})`}>
+                            <UnitIcons icon={payload} at={at} angle={heading} size={unitSize * 0.9} count={1} rotate color={route.travelerColor} />
+                          </g>
+                        );
+                      })
+                    : null}
+                  {jetOpacity > 0.01 ? (
+                    <g opacity={jetOpacity}>
+                      <UnitIcons icon="icon:fighter-jet" at={jet} angle={heading} size={jetSize} count={1} rotate color={route.travelerColor} />
+                    </g>
                   ) : null}
-                  {end && since >= 0 ? (
+                  {since >= 0 ? (
                     <g>
                       {/* What is left after the hit: a scorch mark and a dull ring. */}
                       <circle cx={end[0]} cy={end[1]} r={20} fill="none" stroke={route.color} strokeWidth={3} opacity={Math.min(0.7, since / 10)} />
                       <circle cx={end[0]} cy={end[1]} r={10} fill={shade(route.color, -0.55)} opacity={Math.min(0.95, since / 6)} />
-                      {/* Two shockwaves, one just after the other. */}
                       {[0, 6].map((delay) => {
                         const t = (since - delay) / 30;
                         if (t < 0 || t > 1) return null;
                         return (
-                          <circle
-                            key={delay}
-                            cx={end[0]}
-                            cy={end[1]}
-                            r={14 + 190 * ease(t)}
-                            fill="none"
-                            stroke="#FFFFFF"
-                            strokeWidth={Math.max(0.5, 6 * (1 - t))}
-                            opacity={(1 - t) * 0.9}
-                          />
+                          <circle key={delay} cx={end[0]} cy={end[1]} r={14 + 190 * ease(t)} fill="none" stroke="#FFFFFF" strokeWidth={Math.max(0.5, 6 * (1 - t))} opacity={(1 - t) * 0.9} />
                         );
                       })}
                       {core !== null ? <circle cx={end[0]} cy={end[1]} r={16 + 34 * ease(core)} fill="#F28C28" opacity={(1 - core) * 0.95} /> : null}
                       {flash !== null ? <circle cx={end[0]} cy={end[1]} r={24 + 110 * ease(flash)} fill="#FFF4C8" opacity={(1 - flash) * 0.9} /> : null}
                     </g>
                   ) : null}
-                  {(route.labelEnds === 'both' || route.labelEnds === 'end') && end ? (
-                    <MapLabel at={end} text={route.to.label} style={route.label} gap={28 + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.max(0, (progress - 0.9) * 10)} />
+                  {(route.labelEnds === 'both' || route.labelEnds === 'end') ? (
+                    <MapLabel at={end} text={route.to.label} style={route.label} gap={28 + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={since >= 0 ? Math.min(1, since / 10) : 0} />
                   ) : null}
                 </g>
               );
             }
             if (route.style === 'advance' || route.style === 'retreat') {
-              const body = Math.max(30, route.width * 7.5);
-              const arrow = taperedArrowPath(revealed.segments, body);
+              // An army's movement: a solid line for an advance, a dotted one for a retreat, the units on
+              // it, and a ring marking where it ends. No arrows.
               const retreat = route.style === 'retreat';
+              const width = Math.max(3, route.width);
+              const lineDash = retreat ? `0.1 ${width * 2.6}` : undefined;
+              const d = polylinePath(revealed.segments);
               return (
                 <g key={route.id} opacity={fade}>
-                  {arrow ? (
-                    <>
-                      <path d={arrow} fill="none" stroke={colors.labelHalo} strokeWidth={5} strokeLinejoin="round" opacity={0.55} />
-                      <path
-                        d={arrow}
-                        // A shade darker than the side's colour, so it reads over a country lit in that colour.
-                        fill={shade(route.color, -0.2)}
-                        fillOpacity={retreat ? 0.6 : 0.95}
-                        stroke={shade(route.color, -0.5)}
-                        strokeWidth={2.5}
-                        strokeLinejoin="round"
-                        strokeDasharray={retreat ? '10 7' : undefined}
-                      />
-                    </>
+                  <path d={d} fill="none" stroke={colors.labelHalo} strokeWidth={width + 3} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={retreat ? `0.1 ${width * 2.6}` : undefined} opacity={0.6} />
+                  <path d={d} fill="none" stroke={shade(route.color, -0.25)} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={lineDash} />
+                  {start ? <circle cx={start[0]} cy={start[1]} r={width * 1.3} fill={shade(route.color, -0.25)} stroke={colors.labelHalo} strokeWidth={2} /> : null}
+                  {end && arrived ? (
+                    <g>
+                      <circle cx={end[0]} cy={end[1]} r={width * 3.2} fill="none" stroke={shade(route.color, -0.25)} strokeWidth={2.5} />
+                      <circle cx={end[0]} cy={end[1]} r={width * 1.3} fill={shade(route.color, -0.25)} stroke={colors.labelHalo} strokeWidth={2} />
+                    </g>
                   ) : null}
                   {units}
                   {(route.labelEnds === 'both' || route.labelEnds === 'end') && end ? (
-                    <MapLabel at={end} text={route.to.label} style={route.label} gap={body + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.max(0, (progress - 0.9) * 10)} />
+                    <MapLabel at={end} text={route.to.label} style={route.label} gap={width * 3.2 + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.max(0, (progress - 0.9) * 10)} />
                   ) : null}
                 </g>
               );
@@ -2017,7 +2216,9 @@ const Headlines: React.FC<{
       {sorted.map((headline, index) => {
         const start = headline.at * fps;
         const next = sorted[index + 1];
-        const end = (headline.until ?? (next ? next.at : Number.POSITIVE_INFINITY)) * fps;
+        // A headline without "until" holds for four seconds (less if the next one comes sooner), so a
+        // title never sits over the rest of the video.
+        const end = (headline.until ?? Math.min(headline.at + HEADLINE_HOLD_SECONDS, next ? next.at : Number.POSITIVE_INFINITY)) * fps;
         const inT = clamp01((frame - start) / (0.5 * fps));
         const outT = Number.isFinite(end) ? clamp01((end - frame) / (0.35 * fps)) : 1;
         if (frame < start || outT <= 0) return null;

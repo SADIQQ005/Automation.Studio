@@ -685,6 +685,8 @@ export interface MapOverlayShape {
   points: MapPlace[];
   /** A historical country's outline from an era overlay, used instead of points for an area. */
   polygons?: [number, number][][][];
+  /** The era a historic country comes from, so it fills along the map's own coastline. */
+  eraId?: string;
   /** Ring radius in kilometres. */
   radiusKm: number;
   color: string;
@@ -721,6 +723,12 @@ export interface MapEra {
   /** e.g. "world_1938": what a beat calls it with "era 1938". */
   name: string;
   features: MapEraFeature[];
+  /**
+   * The era's borders between countries only (no coastlines), worked out on
+   * import, so the era draws its frontiers over the map's own coastline
+   * rather than a second, coarser one.
+   */
+  borderLines?: [number, number][][];
   borderColor: string;
   borderWidth: number;
   /** Fade today's borders while this era shows. */
@@ -1034,6 +1042,8 @@ export interface MapHighlight {
   spreadPath?: MapPlace[];
   /** While an era's borders show: the country's outline in that year, used instead of today's (by country id). */
   eraShapes?: Record<string, [number, number][][][]>;
+  /** The era those outlines come from, so the fill can follow the map's own coastline. */
+  eraId?: string;
   /** How much of the country a path spread ends up holding: 1 takes it all, less leaves a corridor for the next beat to widen. */
   spreadReach?: number;
   showFront: boolean;

@@ -63,16 +63,41 @@ describe('invasions', () => {
   });
 });
 
-describe('missile strikes', () => {
-  it('flies a missile on a high arc to its target', () => {
+describe('air strikes', () => {
+  it('sends a jet in a straight line over the target to drop the missile', () => {
     const { steps, built } = build('0:00 Pyongyang -> Tokyo | strike');
     expect(steps[0].routeStyle).toBe('strike');
     const route = built.content.routes[0];
     expect(route.style).toBe('strike');
-    expect(route.curve).toBe('arc');
+    expect(route.curve).toBe('straight');
     expect(route.travelerIcon).toBe('icon:missile');
     expect(route.arrowHead).toBe(false);
     expect(storyScriptFromSteps(steps)).toContain('| strike');
+  });
+
+  it('strikes a place named on its own, the jet coming from where the story was', () => {
+    const { built } = build('0:00 Seoul\n0:04 Pyongyang | strike');
+    const route = built.content.routes.find((item) => item.style === 'strike')!;
+    expect(route.to.lat).toBeCloseTo(39.03, 0);
+    expect(route.from.label).toContain('Seoul');
+  });
+});
+
+describe('army lines and sites', () => {
+  it('draws advances and retreats as lines without arrow heads', () => {
+    const { built } = build('0:00 Caen -> Paris | advance\n0:05 Paris -> Caen | retreat');
+    expect(built.content.routes.map((route) => [route.style, route.arrowHead])).toEqual([
+      ['advance', false],
+      ['retreat', false],
+    ]);
+  });
+
+  it('lifts a badge off a site on the same spot so the name shows', () => {
+    const { built } = build('0:00 Germany | [PORTRAIT:adolf-hitler] "ADOLF HITLER" at 52.52, 13.40 | site "BERLIN" at 52.52, 13.40');
+    const badge = (built.content.badges ?? [])[0];
+    expect(badge.offsetY).toBeLessThan(0);
+    // "marker" is another word for a site.
+    expect(parseStoryScript('0:00 Germany | marker "MUNICH" at 48.14, 11.58').steps[0].site?.label).toBe('MUNICH');
   });
 });
 
