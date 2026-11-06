@@ -70,7 +70,9 @@ import { SANS_FONT_STACK } from '../../core/fonts';
 import type { MapHeadline } from '../../core/types';
 import { BadgeLayer } from './Badges';
 import { measureText } from './measure';
-import { defaultMapWatermark, watermarkAsset } from '../../core/map/badges';
+import { PLATE_COLOR, defaultMapWatermark, watermarkAsset } from '../../core/map/badges';
+import { shapeGeometry, shapeLabelPoint, shapeOutline, shapeText, taperedArrowPath } from '../../core/map/shapes';
+import { defaultLabelStyle } from '../../core/map/defaults';
 
 const ANTARCTICA = 'ATA';
 const LABEL_GAP = 10;
@@ -752,6 +754,120 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   const reliefMode = style.mode === 'relief' && relief !== null;
   const landOpacity = reliefMode ? style.reliefLandTint : style.landOpacity;
   const strokeProps = { vectorEffect: 'non-scaling-stroke' as const, fill: 'none', strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
+
+  // Era overlays: the borders of another year, with today's fading while one shows.
+  const eraStates = (content.eras ?? [])
+    .filter((era) => era.enabled)
+    .map((era) => ({ era, visible: visibilityAt(frame, era.timing, era.exitFrame, era.exitDuration) }))
+    .filter((state) => state.visible > 0);
+  const modernBorders = 1 - Math.max(0, ...eraStates.filter((state) => state.era.hideModernBorders).map((state) => state.visible));
+  const eraPaths = useMemo(() => {
+    const path = geoPath(projection);
+    return new Map(
+      (content.eras ?? [])
+        .filter((era) => era.enabled)
+        .map((era) => [era.id, path({ type: 'MultiPolygon', coordinates: era.features.flatMap((feature) => feature.polygons) }) ?? ''] as const),
+    );
+  }, [projection, content.eras]);
+  // Shapes: areas fill in map space; every outline, line, ring and measure draws on in screen space.
+  const shapeStates = (content.shapes ?? [])
+    .filter((shape) => shape.enabled)
+    .map((shape) => ({
+      shape,
+      progress: entranceAt(frame, shape.timing),
+      visible: visibilityAt(frame, shape.timing, shape.exitFrame, shape.exitDuration),
+    }))
+    .filter((state) => state.visible > 0);
+  const areaPath = geoPath(projection);
+  const toScreenRun = (line: [number, number][]): Point[][] => {
+    const runs: Point[][] = [];
+    let current: Point[] = [];
+    for (const [lon, lat] of line) {
+      const point = screen(lon, lat);
+      const last = current[current.length - 1];
+      if (!point || (last && Math.abs(point[0] - last[0]) > canvas.width * 0.5)) {
+        if (current.length > 1) runs.push(current);
+        current = point ? [point] : [];
+        continue;
+      }
+      current.push(point);
+    }
+    if (current.length > 1) runs.push(current);
+    return runs;
+  };
+  // Shape labels are placed one by one, moved off badges and earlier labels so nothing stacks.
+  const shapeLabels = (() => {
+    const taken: [number, number, number, number][] = [];
+    for (const badge of content.badges ?? []) {
+      if (!badge.enabled || visibilityAt(frame, badge.timing, badge.exitFrame, badge.exitDuration) <= 0) continue;
+      const at = screen(badge.place.lon, badge.place.lat);
+      if (!at) continue;
+      const half = badge.size * 0.6;
+      const x = at[0] + badge.offsetX;
+      const y = at[1] + badge.offsetY;
+      taken.push([x - half, y - half, x + half, y + half * 1.9]);
+    }
+    for (const marker of content.markers) {
+      if (!marker.enabled || !marker.showLabel || !marker.place.label) continue;
+      if (visibilityAt(frame, marker.timing, marker.exitFrame, marker.exitDuration) <= 0) continue;
+      const at = screen(marker.place.lon, marker.place.lat);
+      if (!at) continue;
+      const w = measureText(marker.place.label.toUpperCase(), marker.label.size, marker.label.weight, bodyFont, 0.06) / 2 + marker.label.paddingX;
+      const h = (marker.label.size * 1.25) / 2 + marker.label.paddingY;
+      const y = at[1] + marker.label.offsetY;
+      taken.push([at[0] - w, y - h, at[0] + w, y + h]);
+    }
+    const overlaps = (box: [number, number, number, number]) =>
+      taken.some((other) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]);
+    const placed = new Map<string, Point>();
+    for (const { shape } of shapeStates) {
+      const text = shapeText(shape);
+      if (!text) continue;
+      const outline = shapeOutline(shape);
+      let at: Point | null = null;
+      let lift = 0;
+      const sameLat = shape.kind === 'line' && shape.points.length >= 2 && shape.points.every((point) => Math.abs(point.lat - shape.points[0].lat) < 1e-6);
+      const w = measureText(text.toUpperCase(), 30, 800, bodyFont, 0.06) + 24;
+      const h = 30 * 1.25 + 10;
+      if (sameLat) {
+        // A parallel is named at its western end, sitting on the line, like on a printed map.
+        const runs = toScreenRun(outline[0] ?? []);
+        const start = runs[0]?.[0];
+        if (start) at = [Math.max(EDGE_MARGIN + w / 2, start[0] + w / 2 + 8), start[1]];
+      } else {
+        const labelAt = shapeLabelPoint(shape);
+        at = labelAt ? screen(labelAt.lon, labelAt.lat) : null;
+        if (shape.kind === 'ring') lift = h / 2 + 6;
+        if (shape.kind === 'measure') lift = h / 2 + shape.width + 6;
+      }
+      if (!at) continue;
+      let point: Point = [at[0], at[1] - lift];
+      const boxAt = (p: Point): [number, number, number, number] => [p[0] - w / 2, p[1] - h / 2, p[0] + w / 2, p[1] + h / 2];
+      // Try above, below, then further away, keeping the first spot that is clear.
+      const tries = [0, -1, 1, -2, 2, -3, 3];
+      for (const step of tries) {
+        const candidate: Point = [point[0], point[1] + step * (h + 6)];
+        if (!overlaps(boxAt(candidate))) {
+          point = candidate;
+          break;
+        }
+      }
+      taken.push(boxAt(point));
+      placed.set(shape.id, point);
+    }
+    return placed;
+  })();
+  const shapePlate = defaultLabelStyle({
+    size: 30,
+    weight: 800,
+    color: '#FFFFFF',
+    backgroundColor: PLATE_COLOR,
+    paddingX: 12,
+    paddingY: 5,
+    uppercase: true,
+    halo: false,
+    position: 'center',
+  });
   const choroplethBase = choropleth.enabled ? entranceAt(frame, choropleth.timing) : 0;
   const sceneBackground = colors.background;
 
@@ -885,12 +1001,42 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                 })
               : null,
           )}
-          {style.showBorders && style.borderWidth > 0 ? (
-            <path d={geometry.borders} {...strokeProps} stroke={colors.border} strokeWidth={style.borderWidth} />
+          {shapeStates.map(({ shape, progress, visible }) => {
+            if (shape.kind !== 'area' && shape.kind !== 'ring') return null;
+            const geo = shapeGeometry(shape);
+            const d = geo ? areaPath(geo as Parameters<typeof areaPath>[0]) : null;
+            if (!d) return null;
+            const fade = visible * Math.min(1, progress * 1.4);
+            const hatch = safeId(`${layerId}-hatch-${shape.id}`);
+            const k = Math.max(0.05, transform.k);
+            return (
+              <g key={`sha-${shape.id}`} opacity={fade}>
+                {shape.hatched ? (
+                  <pattern id={hatch} patternUnits="userSpaceOnUse" width={16 / k} height={16 / k} patternTransform="rotate(45)">
+                    <rect width={6 / k} height={16 / k} fill={shape.color} opacity={0.75} />
+                  </pattern>
+                ) : null}
+                {shape.fillOpacity > 0 ? <path d={d} fill={shape.color} fillOpacity={shape.fillOpacity} /> : null}
+                {shape.hatched ? <path d={d} fill={`url(#${hatch})`} /> : null}
+              </g>
+            );
+          })}
+          {style.showBorders && style.borderWidth > 0 && modernBorders > 0 ? (
+            <path d={geometry.borders} {...strokeProps} stroke={colors.border} strokeWidth={style.borderWidth} opacity={modernBorders} />
           ) : null}
           {style.showCoastline && style.coastlineWidth > 0 ? (
             <path d={geometry.coast} {...strokeProps} stroke={colors.coastline} strokeWidth={style.coastlineWidth} />
           ) : null}
+          {eraStates.map(({ era, visible }) => (
+            <path
+              key={`era-${era.id}`}
+              d={eraPaths.get(era.id) ?? ''}
+              {...strokeProps}
+              stroke={era.borderColor}
+              strokeWidth={era.borderWidth}
+              opacity={visible}
+            />
+          ))}
           {highlightStates.map(({ highlight, countries }) =>
             highlight.outline
               ? countries.map(({ id, visible }) => {
@@ -972,6 +1118,80 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               })
             : null}
 
+          {shapeStates.map(({ shape, progress, visible }) => {
+            const runs = shapeOutline(shape).flatMap(toScreenRun);
+            if (runs.length === 0) return null;
+            const drawn = shape.drawOn ? revealPolyline(runs, progress) : { segments: runs, tip: null, angle: 0, length: 0 };
+            const width = shape.width;
+            const dash =
+              shape.dash === 'dashed' ? `${width * 3.2} ${width * 2.2}` : shape.dash === 'dotted' ? `0.1 ${width * 2.4}` : undefined;
+            const text = shapeText(shape);
+            const labelPoint = text ? (shapeLabels.get(shape.id) ?? null) : null;
+            // A measure ends in short bars across the line, like a scale on a chart.
+            const ends =
+              shape.kind === 'measure'
+                ? [runs[0][0], runs[runs.length - 1][runs[runs.length - 1].length - 1]]
+                : [];
+            const endAngle = (from: Point, to: Point) => Math.atan2(to[1] - from[1], to[0] - from[0]) + Math.PI / 2;
+            const first = runs[0];
+            const last = runs[runs.length - 1];
+            return (
+              <g key={`shl-${shape.id}`} opacity={visible}>
+                <path
+                  d={polylinePath(drawn.segments)}
+                  fill="none"
+                  stroke={shape.kind === 'line' || shape.kind === 'measure' ? colors.labelHalo : 'none'}
+                  strokeWidth={width + 3}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeDasharray={dash}
+                  opacity={0.7}
+                />
+                <path
+                  d={polylinePath(drawn.segments)}
+                  fill="none"
+                  stroke={shape.color}
+                  strokeWidth={width}
+                  strokeLinecap={shape.dash === 'dotted' ? 'round' : 'butt'}
+                  strokeLinejoin="round"
+                  strokeDasharray={dash}
+                />
+                {ends.map((point, endIndex) => {
+                  if (endIndex === 1 && progress < 0.999) return null;
+                  const angle =
+                    endIndex === 0
+                      ? endAngle(first[0], first[Math.min(1, first.length - 1)])
+                      : endAngle(last[Math.max(0, last.length - 2)], last[last.length - 1]);
+                  const reach = width * 3.2;
+                  return (
+                    <line
+                      key={endIndex}
+                      x1={point[0] - Math.cos(angle) * reach}
+                      y1={point[1] - Math.sin(angle) * reach}
+                      x2={point[0] + Math.cos(angle) * reach}
+                      y2={point[1] + Math.sin(angle) * reach}
+                      stroke={shape.color}
+                      strokeWidth={width}
+                      strokeLinecap="round"
+                    />
+                  );
+                })}
+                {labelPoint ? (
+                  <MapLabel
+                    at={labelPoint}
+                    text={text}
+                    style={shapePlate}
+                    gap={0}
+                    fallbackColor={colors.label}
+                    haloColor={colors.labelHalo}
+                    fontFamily={bodyFont}
+                    opacity={Math.max(0, Math.min(1, (progress - 0.55) * 3))}
+                  />
+                ) : null}
+              </g>
+            );
+          })}
+
           {content.routes.map((route, index) => {
             if (!route.enabled) return null;
             const progress = entranceAt(frame, route.timing);
@@ -988,6 +1208,33 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                   : undefined;
             const tip = revealed.tip;
             const arrived = progress >= 0.999;
+            if (route.style === 'advance' || route.style === 'retreat') {
+              const body = Math.max(30, route.width * 7.5);
+              const arrow = taperedArrowPath(revealed.segments, body);
+              const retreat = route.style === 'retreat';
+              return (
+                <g key={route.id} opacity={fade}>
+                  {arrow ? (
+                    <>
+                      <path d={arrow} fill="none" stroke={colors.labelHalo} strokeWidth={5} strokeLinejoin="round" opacity={0.55} />
+                      <path
+                        d={arrow}
+                        // A shade darker than the side's colour, so it reads over a country lit in that colour.
+                        fill={shade(route.color, -0.2)}
+                        fillOpacity={retreat ? 0.6 : 0.95}
+                        stroke={shade(route.color, -0.5)}
+                        strokeWidth={2.5}
+                        strokeLinejoin="round"
+                        strokeDasharray={retreat ? '10 7' : undefined}
+                      />
+                    </>
+                  ) : null}
+                  {(route.labelEnds === 'both' || route.labelEnds === 'end') && end ? (
+                    <MapLabel at={end} text={route.to.label} style={route.label} gap={body + LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={Math.max(0, (progress - 0.9) * 10)} />
+                  ) : null}
+                </g>
+              );
+            }
             return (
               <g key={route.id} opacity={fade}>
                 <path

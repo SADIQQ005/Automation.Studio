@@ -370,7 +370,7 @@ const ROUTE_SAMPLES = 96;
  * shortest path on the globe (and split where they cross the map edge); arcs
  * bow sideways by `arcHeight` of their length; straight routes are one line.
  */
-export function routeSegments(route: MapRoute, projection: GeoProjection): Point[][] {
+function singleRouteSegments(route: MapRoute, projection: GeoProjection): Point[][] {
   const fromLL: LonLat = [route.from.lon, route.from.lat];
   const toLL: LonLat = [route.to.lon, route.to.lat];
   if (route.curve === 'great-circle') {
@@ -473,7 +473,7 @@ export function nearestWrap(x: number, centre: number, wrap: number | null): num
  * one by one and unwrapped, so a route over the antimeridian stays in one
  * piece instead of being cut at the map edge.
  */
-export function unwrappedRouteSegments(route: MapRoute, projection: GeoProjection, wrap: number): Point[][] {
+function singleUnwrappedRouteSegments(route: MapRoute, projection: GeoProjection, wrap: number): Point[][] {
   const fromLL: LonLat = [route.from.lon, route.from.lat];
   const toLL: LonLat = [route.to.lon, route.to.lat];
   const unwrap = (points: Point[]): Point[] => {
@@ -604,7 +604,7 @@ export function onVisibleHemisphere(state: GlobeState, lon: number, lat: number)
  * to the visible hemisphere. Arc and straight routes follow the great circle
  * too, since "straight" has no other meaning on a sphere.
  */
-export function globeRouteReveal(
+function singleGlobeRouteReveal(
   route: MapRoute,
   projection: GeoProjection,
   state: GlobeState,
@@ -629,4 +629,81 @@ export function globeRouteReveal(
     if (tip && back) angle = Math.atan2(tip[1] - back[1], tip[0] - back[0]);
   }
   return { segments, tip, angle, length: polylineLength(segments) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Routes through several places                                       */
+/* ------------------------------------------------------------------ */
+
+/** A route split into its legs: from, through each stop in "via", to the end. One leg when there are no stops. */
+export function routeLegs(route: MapRoute): MapRoute[] {
+  const stops = route.via ?? [];
+  if (stops.length === 0) return [route];
+  const places = [route.from, ...stops, route.to];
+  return places.slice(1).map((to, index) => ({ ...route, from: places[index], to, via: [] }));
+}
+
+/** Joins legs end to end into one polyline where they meet, so a route through several places reads as one line. */
+function joinLegs(legs: Point[][][]): Point[][] {
+  const out: Point[][] = [];
+  for (const segments of legs) {
+    for (const segment of segments) {
+      const last = out[out.length - 1];
+      const tail = last?.[last.length - 1];
+      if (last && tail && segment[0] && Math.hypot(tail[0] - segment[0][0], tail[1] - segment[0][1]) < 1.5) {
+        last.push(...segment.slice(1));
+      } else out.push([...segment]);
+    }
+  }
+  return out;
+}
+
+/**
+ * A route as polylines in world-view pixels. Great-circle routes follow the
+ * earth's curve; a route with stops is drawn leg by leg, joined into one line.
+ */
+export function routeSegments(route: MapRoute, projection: GeoProjection): Point[][] {
+  const legs = routeLegs(route);
+  if (legs.length === 1) return singleRouteSegments(route, projection);
+  return joinLegs(legs.map((leg) => singleRouteSegments(leg, projection)));
+}
+
+/** routeSegments for a wrapping map: each leg starts on the copy of the world where the one before it ended. */
+export function unwrappedRouteSegments(route: MapRoute, projection: GeoProjection, wrap: number): Point[][] {
+  const legs = routeLegs(route);
+  if (legs.length === 1) return singleUnwrappedRouteSegments(route, projection, wrap);
+  const placed: Point[][][] = [];
+  let end: Point | null = null;
+  for (const leg of legs) {
+    let segments = singleUnwrappedRouteSegments(leg, projection, wrap);
+    const first = segments[0]?.[0];
+    if (end && first) {
+      const shift = nearestWrap(first[0], end[0], wrap) - first[0];
+      if (shift !== 0) segments = segments.map((segment) => segment.map(([x, y]) => [x + shift, y] as Point));
+    }
+    const lastSegment = segments[segments.length - 1];
+    end = lastSegment ? lastSegment[lastSegment.length - 1] : end;
+    placed.push(segments);
+  }
+  return joinLegs(placed);
+}
+
+/** The first share of a globe route; a route with stops is shared out between its legs by their length on the earth. */
+export function globeRouteReveal(route: MapRoute, projection: GeoProjection, state: GlobeState, fraction: number): RevealedPolyline {
+  const legs = routeLegs(route);
+  if (legs.length === 1) return singleGlobeRouteReveal(route, projection, state, fraction);
+  const lengths = legs.map((leg) => Math.max(1e-9, geoDistance([leg.from.lon, leg.from.lat], [leg.to.lon, leg.to.lat])));
+  const total = lengths.reduce((sum, value) => sum + value, 0);
+  let remaining = clamp(fraction, 0, 1) * total;
+  const parts: Point[][][] = [];
+  let last: RevealedPolyline = { segments: [], tip: null, angle: 0, length: 0 };
+  legs.forEach((leg, index) => {
+    if (remaining <= 0) return;
+    const share = Math.min(1, remaining / lengths[index]);
+    remaining -= lengths[index];
+    last = singleGlobeRouteReveal(leg, projection, state, share);
+    parts.push(last.segments);
+  });
+  const segments = joinLegs(parts);
+  return { segments, tip: last.tip, angle: last.angle, length: polylineLength(segments) };
 }

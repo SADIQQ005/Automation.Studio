@@ -118,6 +118,19 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
             smaller), and is replaced when a later beat there brings its own; <span className="font-mono">clear</span> clears it,{' '}
             <span className="font-mono">keep previous</span> stacks the new badges with it.
           </span>
+          <span className="mt-1.5 block">
+            Military and history: <span className="font-mono">Normandy -&gt; Caen -&gt; Paris</span> (a route through stops) with{' '}
+            <span className="font-mono">| advance</span> or <span className="font-mono">| retreat</span> (a broad army arrow);{' '}
+            <span className="font-mono">area "OCCUPIED" 51,2.4; 49.7,-1.9; 47.2,6.1 hatched</span>,{' '}
+            <span className="font-mono">box 38.6,124 to 37.4,129.6 "DMZ"</span>, <span className="font-mono">line "FRONT" 49.3,-1.2; 49.1,-0.4 dashed</span>,{' '}
+            <span className="font-mono">parallel 38</span> (or <span className="font-mono">parallel 17 from 105 to 108</span>);{' '}
+            <span className="font-mono">range 50 km from Seoul "ARTILLERY RANGE"</span> (a true-distance ring; miles and nm work);{' '}
+            <span className="font-mono">measure Taipei -&gt; Xiamen</span> (labelled with the distance, or <span className="font-mono">no label</span>);{' '}
+            <span className="font-mono">era 1938</span> / <span className="font-mono">era off</span> (borders imported under Historical borders) and{' '}
+            <span className="font-mono">historic "German Reich" hatched</span> (fills one of that era's countries). Icons include tank, warship,
+            aircraft carrier, submarine, fighter jet, helicopter, drone, artillery, missile, nuclear bomb, radiation, soldier, troops, paratrooper,
+            bunker, radar and satellite.
+          </span>
           The map shows no text
           unless you ask for it with a label or names. Regions such as
           Europe, Western Africa, Middle East, EU, Southeast Asia, Scandinavia or BRICS work too.

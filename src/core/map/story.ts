@@ -19,6 +19,10 @@ import type {
   MapMarker,
   MapPlace,
   MapRoute,
+  MapRouteStyle,
+  MapOverlayShape,
+  MapShapeRequest,
+  MapEra,
   MapStory,
   MapStoryStep,
   MapStyle,
@@ -32,6 +36,7 @@ import { formatMeterValue } from '../infographic/meters';
 import { createMapProjection, globeRadius, homeView } from './geometry';
 import type { Point } from './geometry';
 import { mapAccentsFor, mapPaletteById, shade } from './palettes';
+import { findEra, findEraFeature, newShape, parseDistance } from './shapes';
 import { BADGE_ICON_COLOR, BADGE_ICON_FILL, BADGE_SIZES, PLATE_COLOR, assetKindFromWord, flagIso, newBadge, newConnector, normalizeSlug, sideColor } from './badges';
 
 /**
@@ -220,6 +225,12 @@ function resolvePlaceOrPoint(text: string): MapPlace | null {
     if (point[4]?.toUpperCase() === 'W') lon = -Math.abs(lon);
     if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { label: raw, lon, lat };
   }
+  // A named point for a town the place list does not have: "Lodz 51.76, 19.46" or "\"Falaise\" 48.9,-0.2".
+  const named = /^["“]?([^"”]*?[^\d\s"”.,-][^"”]*?)["”]?\s+(-?\d+(?:\.\d+)?\s*°?\s*[NS]?\s*[, ]\s*-?\d+(?:\.\d+)?\s*°?\s*[EW]?)$/i.exec(raw);
+  if (named) {
+    const point = resolvePlaceOrPoint(named[2]);
+    if (point && point.label === named[2].trim()) return { ...point, label: named[1].trim() };
+  }
   return resolvePlace(raw);
 }
 
@@ -332,6 +343,154 @@ const quotedOrRaw = (text: string) => {
  *
  * A line without a time comes four seconds after the one before it.
  */
+/* ------------------------------------------------------------------ */
+/* Areas, lines, rings and measures                                    */
+/* ------------------------------------------------------------------ */
+
+const SHAPE_WORDS = /^(area|zone|box|line|front|parallel|range|radius|measure|distance|historic)\b\s*(.*)$/i;
+
+/** "51.0,2.4; 49.7,-1.9; Paris" (or the same split by "->") into places; null names the one it could not find. */
+function placeList(text: string): { places: MapPlace[]; missing: string | null } {
+  const parts = text
+    .split(/\s*(?:;|->|→|=>)\s*/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const places: MapPlace[] = [];
+  for (const part of parts) {
+    const place = resolvePlaceOrPoint(part);
+    if (!place) return { places, missing: part };
+    places.push(place);
+  }
+  return { places, missing: null };
+}
+
+/**
+ * Reads a shape option:
+ *   area "OCCUPIED ZONE" 51.0,2.4; 49.7,-1.9; 47.2,6.1 | hatched
+ *   box 38.6,124 to 37.4,129.6 "DMZ"
+ *   line "FRONT LINE" 49.3,-1.2; 49.1,-0.4 dashed
+ *   parallel 38 from 124 to 130 "38TH PARALLEL"
+ *   range 50 km from Seoul "ARTILLERY RANGE"
+ *   measure Taipei -> Xiamen      (labelled with the distance; "no label" hides it)
+ *   historic "German Reich" hatched   (a country from the era overlay)
+ * The whole option is kept as typed so the beat writes back out unchanged.
+ */
+function parseShapeOption(option: string, anchor: MapPlace | null, where: string, problems: string[]): MapShapeRequest | null {
+  const match = SHAPE_WORDS.exec(option.trim());
+  if (!match) return null;
+  const word = match[1].toLowerCase();
+  let rest = match[2];
+  // The label is the first quoted text; style words can come anywhere after the points.
+  const quoted = /["“]([^"“”]*)["”]/u.exec(rest);
+  const label = quoted ? quoted[1].trim() : '';
+  if (quoted) rest = rest.replace(quoted[0], ' ');
+  const flag = (pattern: RegExp) => {
+    const found = pattern.test(rest);
+    rest = rest.replace(pattern, ' ');
+    return found;
+  };
+  const hatched = flag(/\b(hatched|hatch|striped)\b/gi);
+  const dotted = flag(/\bdotted\b/gi);
+  const dashed = flag(/\bdashed\b/gi);
+  const solid = flag(/\bsolid\b/gi);
+  const noLabel = flag(/\bno\s+label\b/gi);
+  rest = rest.replace(/\s+/g, ' ').trim();
+  const dash = dotted ? 'dotted' : dashed ? 'dashed' : solid ? 'solid' : null;
+  const request: MapShapeRequest = { kind: 'area', label, at: option.trim(), points: [], radiusKm: 0, dash, hatched };
+  const need = (places: MapPlace[], missing: string | null, count: number, what: string): boolean => {
+    if (missing) {
+      problems.push(`${where}: could not find "${missing}" for the ${word}.`);
+      return false;
+    }
+    if (places.length < count) {
+      problems.push(`${where}: ${what}`);
+      return false;
+    }
+    return true;
+  };
+
+  if (word === 'historic') {
+    const name = label || rest;
+    if (!name) {
+      problems.push(`${where}: name the historical country, e.g. historic "German Reich".`);
+      return null;
+    }
+    return { ...request, label: label || name, historic: name };
+  }
+  if (word === 'area' || word === 'zone') {
+    const { places, missing } = placeList(rest);
+    if (!need(places, missing, 3, 'an area needs at least three points, e.g. area "ZONE" 51,2; 49,-1; 47,6.')) return null;
+    return { ...request, points: places };
+  }
+  if (word === 'box') {
+    const corners = rest.split(/\s+to\s+|\s*(?:;|->|→)\s*/i).map((part) => part.trim()).filter(Boolean);
+    const a = corners[0] ? resolvePlaceOrPoint(corners[0]) : null;
+    const b = corners[1] ? resolvePlaceOrPoint(corners[1]) : null;
+    if (!a || !b) {
+      problems.push(`${where}: a box needs two corners, e.g. box 38.6,124 to 37.4,129.6.`);
+      return null;
+    }
+    const points = [
+      { label: '', lat: a.lat, lon: a.lon },
+      { label: '', lat: a.lat, lon: b.lon },
+      { label: '', lat: b.lat, lon: b.lon },
+      { label: '', lat: b.lat, lon: a.lon },
+    ];
+    return { ...request, points };
+  }
+  if (word === 'line' || word === 'front') {
+    const { places, missing } = placeList(rest);
+    if (!need(places, missing, 2, 'a line needs at least two points, e.g. line "FRONT" 49.3,-1.2; 49.1,-0.4.')) return null;
+    return { ...request, kind: 'line', points: places, dash: dash ?? (word === 'front' ? 'dashed' : null) };
+  }
+  if (word === 'parallel') {
+    const parallel = /^(-?\d+(?:\.\d+)?)\s*°?\s*([NS])?(?:\s+from\s+(-?\d+(?:\.\d+)?)\s*°?\s*([EW])?\s+to\s+(-?\d+(?:\.\d+)?)\s*°?\s*([EW])?)?$/i.exec(rest);
+    if (!parallel) {
+      problems.push(`${where}: write a parallel as parallel 38 or parallel 17 from 105 to 108.`);
+      return null;
+    }
+    let lat = Number(parallel[1]);
+    if (parallel[2]?.toUpperCase() === 'S') lat = -Math.abs(lat);
+    const lonOf = (value: string | undefined, side: string | undefined, fallback: number) => {
+      if (value === undefined) return fallback;
+      const lon = Number(value);
+      return side?.toUpperCase() === 'W' ? -Math.abs(lon) : lon;
+    };
+    const centre = anchor?.lon ?? 0;
+    const west = lonOf(parallel[3], parallel[4], Math.max(-180, centre - 12));
+    const east = lonOf(parallel[5], parallel[6], Math.min(180, centre + 12));
+    return {
+      ...request,
+      kind: 'line',
+      label,
+      points: [
+        { label: '', lat, lon: west },
+        { label: '', lat, lon: east },
+      ],
+      dash: dash ?? 'dashed',
+    };
+  }
+  if (word === 'range' || word === 'radius') {
+    const ring = /^(.+?)\s*(?:from|around|of|at)\s+(.+)$/i.exec(rest);
+    const distanceText = ring ? ring[1] : rest;
+    const radiusKm = parseDistance(distanceText);
+    if (!radiusKm) {
+      problems.push(`${where}: give the range a distance, e.g. range 50 km from Seoul.`);
+      return null;
+    }
+    const centre = ring ? resolvePlaceOrPoint(ring[2]) : anchor;
+    if (!centre) {
+      problems.push(`${where}: ${ring ? `could not find "${ring[2]}" for the range.` : 'a range needs a centre, e.g. range 50 km from Seoul.'}`);
+      return null;
+    }
+    return { ...request, kind: 'ring', points: [centre], radiusKm, dash: dash ?? 'dashed' };
+  }
+  // measure / distance
+  const { places, missing } = placeList(rest);
+  if (!need(places, missing, 2, 'a measure needs two places, e.g. measure Taipei -> Xiamen.')) return null;
+  return { ...request, kind: 'measure', points: [places[0], places[places.length - 1]], dash: dash ?? 'solid', showLength: !noLabel };
+}
+
 export function parseStoryScript(text: string): StoryParseResult {
   const steps: MapStoryStep[] = [];
   const headlines: MapHeadline[] = [];
@@ -366,16 +525,19 @@ export function parseStoryScript(text: string): StoryParseResult {
     if (WORLD_WORDS.has(normalizeName(body))) {
       step.kind = 'world';
       step.highlight = false;
-    } else if (routeParts.length === 2) {
-      const from = resolvePlace(routeParts[0]);
-      const to = resolvePlace(routeParts[1]);
-      if (!from || !to) {
-        problems.push(`${where}: could not find ${!from ? `"${routeParts[0]}"` : `"${routeParts[1]}"`}.`);
+    } else if (routeParts.length >= 2) {
+      // "Normandy -> Paris -> Berlin": one route through every stop.
+      const stops = routeParts.map((part) => resolvePlaceOrPoint(part));
+      const missingStop = stops.findIndex((stop) => !stop);
+      if (missingStop >= 0) {
+        problems.push(`${where}: could not find "${routeParts[missingStop]}".`);
         return;
       }
+      const places = stops as MapPlace[];
       step.kind = 'route';
-      step.from = from;
-      step.place = to;
+      step.from = places[0];
+      step.place = places[places.length - 1];
+      if (places.length > 2) step.via = places.slice(1, -1);
     } else {
       const names = body.split(/\s*,\s*|\s+and\s+|\s*&\s*|\s*\+\s*/).filter(Boolean);
       const ids: string[] = [];
@@ -431,7 +593,17 @@ export function parseStoryScript(text: string): StoryParseResult {
       const siteMatch = /^site\s+(.+)$/i.exec(option.trim());
       const plateMatch = /^plate\s+(.+)$/i.exec(option.trim());
       const pulseAtMatch = /^(pulse|ring|burst)\s+at\s+(.+)$/i.exec(option.trim());
-      if (badge === 'footage') {
+      const eraMatch = /^era\s+(.+)$/i.exec(option.trim());
+      const shape = eraMatch || badge ? null : parseShapeOption(option, storyStepAnchor(step), where, problems);
+      const shapeWord = SHAPE_WORDS.test(option.trim());
+      if (eraMatch) {
+        const name = eraMatch[1].trim();
+        step.era = /^(off|none|today|modern|now)$/i.test(name) ? 'off' : name;
+      } else if (shape) {
+        step.shapes = [...(step.shapes ?? []), shape];
+      } else if (shapeWord && !badge && !LINK_OPTION.test(option.trim())) {
+        // parseShapeOption already said what was wrong.
+      } else if (badge === 'footage') {
         problems.push(`${where}: footage plays in the Vintage Film section; name the upload footage__<name>.mp4 there.`);
       } else if (badge) {
         step.badges = [...(step.badges ?? []), badge];
@@ -494,6 +666,8 @@ export function parseStoryScript(text: string): StoryParseResult {
       else if (label) step.label = label[1].trim();
       else if (key === 'spread' || key === 'invade' || key === 'invasion') step.reveal = 'spread';
       else if (key === 'fade') step.reveal = 'fade';
+      else if (['advance', 'attack', 'offensive', 'push', 'arrow'].includes(key)) step.routeStyle = 'advance';
+      else if (['retreat', 'withdraw', 'withdrawal', 'fall back'].includes(key)) step.routeStyle = 'retreat';
       else if (['clear', 'clear previous', 'clear all', 'new subject'].includes(key)) step.clearPrevious = true;
       else if (['keep previous', 'keep all', 'keep badges', 'add'].includes(key)) step.keepPrevious = true;
       else if (['keep camera', 'stay', 'no camera', 'hold'].includes(key)) step.camera = false;
@@ -516,6 +690,7 @@ export function parseStoryScript(text: string): StoryParseResult {
         });
       }
     }
+    if (step.routeStyle && step.kind !== 'route') problems.push(`${where}: "${step.routeStyle}" draws a route, so write it on a beat like Normandy -> Paris.`);
     // A route over the whole world draws in place rather than zooming in on it.
     if (step.kind === 'route' && step.camera && !explicitCamera && lastCameraKind === 'world') step.camera = false;
     if (step.camera) lastCameraKind = step.kind;
@@ -572,6 +747,9 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
       if (step.site) options.push(`site "${step.site.label.replace(/"/g, '')}"${step.site.at ? ` at ${step.site.at}` : ''}`);
       if (step.pulse) options.push(`${step.pulse === 'burst' ? 'burst' : 'pulse'}${step.pulseAt ? ` at ${step.pulseAt}` : ''}`);
       if (step.plate) options.push(`plate "${step.plate.replace(/"/g, '')}"`);
+      if (step.routeStyle && step.routeStyle !== 'line') options.push(step.routeStyle);
+      for (const shape of step.shapes ?? []) options.push(shape.at);
+      if (step.era) options.push(`era ${step.era}`);
       if (step.clearPrevious) options.push('clear');
       if (step.keepPrevious) options.push('keep previous');
       return `${time} ${storyStepTarget(step)}${options.length ? ` | ${options.join(' | ')}` : ''}`;
@@ -590,7 +768,7 @@ export function storyStepTarget(step: MapStoryStep): string {
     case 'world':
       return 'world';
     case 'route':
-      return `${step.from?.label ?? '?'} -> ${step.place?.label ?? '?'}`;
+      return [step.from, ...(step.via ?? []), step.place].map((place) => place?.label ?? '?').join(' -> ');
     case 'place':
       return step.place?.label ?? '?';
     case 'countries':
@@ -722,12 +900,14 @@ export function storyStepView(
     const usable = box && box[1][0] - box[0][0] < canvas.width * 0.92 ? box : null;
     view = usable ? flatView(usable, projection, canvas, story.padding) : null;
   } else if (step.kind === 'route' && step.from && step.place) {
-    const a = projection([step.from.lon, step.from.lat]);
-    const b = projection([step.place.lon, step.place.lat]);
-    if (a && b && Math.abs(a[0] - b[0]) < canvas.width * 0.92) {
+    const projected = [step.from, ...(step.via ?? []), step.place].map((place) => projection([place.lon, place.lat]));
+    const points = projected.filter((point): point is [number, number] => Boolean(point));
+    const xs = points.map((point) => point[0]);
+    const ys = points.map((point) => point[1]);
+    if (points.length === projected.length && Math.max(...xs) - Math.min(...xs) < canvas.width * 0.92) {
       const box: Box = [
-        [Math.min(a[0], b[0]), Math.min(a[1], b[1])],
-        [Math.max(a[0], b[0]), Math.max(a[1], b[1])],
+        [Math.min(...xs), Math.min(...ys)],
+        [Math.max(...xs), Math.max(...ys)],
       ];
       view = flatView(box, projection, canvas, story.padding + 0.4);
     }
@@ -787,10 +967,9 @@ function globeView(
       view = { lon: centre[0], lat: centre[1], zoom: fitAngle(centre, points) };
     }
   } else if (step.kind === 'route' && step.from && step.place) {
-    const a: LonLat = [step.from.lon, step.from.lat];
-    const b: LonLat = [step.place.lon, step.place.lat];
-    const centre = geoCentroid({ type: 'LineString', coordinates: [a, b] }) as LonLat;
-    view = { lon: centre[0], lat: centre[1], zoom: fitAngle(centre, [a, b]) * 0.8 };
+    const stops: LonLat[] = [step.from, ...(step.via ?? []), step.place].map((place) => [place.lon, place.lat]);
+    const centre = geoCentroid({ type: 'LineString', coordinates: stops }) as LonLat;
+    view = { lon: centre[0], lat: centre[1], zoom: fitAngle(centre, stops) * 0.8 };
   } else if (step.place) {
     view = { lon: step.place.lon, lat: step.place.lat, zoom: story.placeZoom };
   } else {
@@ -824,7 +1003,7 @@ export function storyStepAnchor(step: MapStoryStep): MapPlace | null {
 /* ------------------------------------------------------------------ */
 
 export interface StoryBuild {
-  content: Pick<MapContent, 'camera' | 'highlights' | 'markers' | 'routes' | 'callouts' | 'badges' | 'connectors'>;
+  content: Pick<MapContent, 'camera' | 'highlights' | 'markers' | 'routes' | 'callouts' | 'badges' | 'connectors' | 'shapes' | 'eras'>;
   /** The frame the last step finishes revealing. */
   lastFrame: number;
   /** A clip length that ends the configured hold after the last step. */
@@ -835,7 +1014,7 @@ export interface StoryBuild {
 const isStoryItem = (item: { id: string }) => item.id.startsWith(STORY_PREFIX);
 
 /** Removes everything a previous build made, keeping hand-made items. */
-export function withoutStoryItems(content: MapContent): Pick<MapContent, 'camera' | 'highlights' | 'markers' | 'routes' | 'callouts' | 'badges' | 'connectors'> {
+export function withoutStoryItems(content: MapContent): Pick<MapContent, 'camera' | 'highlights' | 'markers' | 'routes' | 'callouts' | 'badges' | 'connectors' | 'shapes' | 'eras'> {
   return {
     camera: { ...content.camera, keyframes: content.camera.keyframes.filter((keyframe) => !isStoryItem(keyframe)) },
     highlights: content.highlights.filter((item) => !isStoryItem(item)),
@@ -844,6 +1023,8 @@ export function withoutStoryItems(content: MapContent): Pick<MapContent, 'camera
     callouts: (content.callouts ?? []).filter((item) => !isStoryItem(item)),
     badges: (content.badges ?? []).filter((item) => !isStoryItem(item)),
     connectors: (content.connectors ?? []).filter((item) => !isStoryItem(item)),
+    shapes: (content.shapes ?? []).filter((item) => !isStoryItem(item)),
+    eras: content.eras ?? [],
   };
 }
 
@@ -862,7 +1043,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
   // By default a build starts from a clean map: whatever was on it before is cleared.
   const base =
     story.replaceAll !== false
-      ? { ...withoutStoryItems(content), highlights: [], markers: [], routes: [], callouts: [], badges: [], connectors: [] }
+      ? { ...withoutStoryItems(content), highlights: [], markers: [], routes: [], callouts: [], badges: [], connectors: [], shapes: [] }
       : withoutStoryItems(content);
   const warnings: string[] = [];
   const keyframes: MapCameraKeyframe[] = [];
@@ -872,6 +1053,13 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
   const callouts: MapCallout[] = [];
   const badges: MapBadge[] = [];
   const connectors: MapConnector[] = [];
+  const shapes: MapOverlayShape[] = [];
+  // The era overlay switched on by the beats so far, for "historic" areas.
+  let activeEra: MapEra | null = null;
+  // When each era is on: [from, to) in frames, merged into one window per era.
+  const eraWindows = new Map<string, { from: number; to: number | null }>();
+  const eraList = content.eras ?? [];
+  const anyEraBeat = steps.some((step) => step.era);
   // Each beat with badges moves differently from the one before (pop, draw, drop, flip…).
   let badgeTurn = 0;
   // The entrance the last beat with badges used, so the next one never repeats it (even when a beat names its own).
@@ -914,7 +1102,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     }
   }
   const itemPoints = (step: MapStoryStep): MapPlace[] => {
-    if (step.kind === 'route') return [step.from ?? null, step.place].filter((place): place is MapPlace => Boolean(place));
+    if (step.kind === 'route') return [step.from ?? null, ...(step.via ?? []), step.place].filter((place): place is MapPlace => Boolean(place));
     const anchor = storyStepAnchor(step);
     return anchor ? [anchor] : [];
   };
@@ -966,7 +1154,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       inEffect.push(current);
     });
   }
-  const bringsOwn = (step: MapStoryStep) => (step.badges ?? []).length > 0 || Boolean(step.site);
+  const bringsOwn = (step: MapStoryStep) => (step.badges ?? []).length > 0 || Boolean(step.site) || (step.shapes ?? []).length > 0;
   /** The countries a beat is about: its own, or the one its city stands in. Null for the world or a route. */
   const subjectOf = (step: MapStoryStep): string[] | null => {
     if (step.kind === 'countries' && step.countryIds.length > 0) return step.countryIds;
@@ -1145,6 +1333,69 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     const subjectEnd = subjectExit(index, overlayPoints, null);
     const overlayExit = subjectEnd === null ? null : Math.max(landing + reveal + 1, subjectEnd);
     const pulseExit = next ? Math.max(landing + reveal + 1, nextStart) : exitFrame;
+
+    // An era switch: the borders of another year come in as the camera lands, today's fade.
+    if (step.era) {
+      const on = landing;
+      if (activeEra) {
+        const window = eraWindows.get(activeEra.id);
+        if (window && window.to === null) window.to = on;
+      }
+      if (step.era === 'off') activeEra = null;
+      else {
+        const era = findEra(eraList, step.era);
+        if (!era) warnings.push(`No era overlay called "${step.era}" has been imported (Map → Historical borders).`);
+        else {
+          activeEra = era;
+          const window = eraWindows.get(era.id);
+          if (window) {
+            if (window.to !== null) warnings.push(`The era "${era.name}" comes back after another; it stays on in between.`);
+            window.to = null;
+          } else eraWindows.set(era.id, { from: on, to: null });
+        }
+      }
+    }
+
+    // Areas, lines, range rings and measures stay with the subject like badges do.
+    (step.shapes ?? []).forEach((request, shapeIndex) => {
+      let points = request.points;
+      let polygons: [number, number][][][] | undefined;
+      if (request.historic) {
+        const era = activeEra ?? eraList.find((candidate) => findEraFeature(candidate, request.historic!)) ?? null;
+        const feature = era ? findEraFeature(era, request.historic) : null;
+        if (!feature) {
+          warnings.push(
+            era
+              ? `"${request.historic}" is not in the era "${era.name}".`
+              : `"${request.historic}" needs an era overlay; import one under Map → Historical borders and add "era <name>" to a beat.`,
+          );
+          return;
+        }
+        polygons = feature.polygons;
+        const ring = feature.polygons[0][0];
+        points = [{ label: feature.name, lon: ring.reduce((sum, p) => sum + p[0], 0) / ring.length, lat: ring.reduce((sum, p) => sum + p[1], 0) / ring.length }];
+      }
+      if (points.length === 0) return;
+      const shapeExitRaw = subjectExit(index, points.slice(0, 1).concat(points.length > 1 ? [points[points.length - 1]] : []), null);
+      const startFrame = landing + shapeIndex * stagger;
+      const duration = request.kind === 'area' ? reveal : Math.max(reveal, Math.round(reveal * 1.4));
+      shapes.push(
+        newShape(request.kind, points, {
+          id: `${STORY_PREFIX}sh-${index}-${shapeIndex}`,
+          label: request.label,
+          polygons,
+          radiusKm: request.radiusKm,
+          color: step.colorIndex !== null ? color : request.kind === 'area' || request.kind === 'ring' ? (request.historic ? accents.highlight : accents.route) : '#1A1A1A',
+          hatched: request.hatched,
+          ...(request.dash ? { dash: request.dash } : {}),
+          showLength: request.kind === 'measure' ? request.showLength !== false : false,
+          timing: { startFrame, durationInFrames: duration, easing: 'ease-in-out-cubic' },
+          exitFrame: shapeExitRaw === null ? null : Math.max(startFrame + duration + 1, shapeExitRaw),
+          exitDuration: fadeOut,
+        }),
+      );
+      lastFrame = Math.max(lastFrame, startFrame + duration);
+    });
     const samePlace = (a: MapPlace | null, b: MapPlace | null) => Boolean(a && b && Math.abs(a.lon - b.lon) < 1e-6 && Math.abs(a.lat - b.lat) < 1e-6);
     const carried = (request: MapBadgeRequest, place: MapPlace) =>
       badges.find(
@@ -1336,13 +1587,17 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
         routes.push(
           newRoute(from, step.place, {
             id: `${STORY_PREFIX}rt-${index}`,
-            name: `Story ${index + 1}: ${from.label} → ${step.place.label}`,
-            color: step.colorIndex !== null ? color : accents.route,
+            name: `Story ${index + 1}: ${[from, ...(step.via ?? []), step.place].map((place) => place.label).join(' → ')}`,
+            via: step.via ?? [],
+            style: step.routeStyle ?? 'line',
+            // An army's arrow takes the first side's colour, like a highlighted country; a trade route keeps the route colour.
+            color: step.colorIndex !== null ? color : step.routeStyle === 'advance' || step.routeStyle === 'retreat' ? accents.highlight : accents.route,
             travelerColor: accents.traveler,
             // "names" on a route names where it goes; the start is usually named already.
             labelEnds: step.showLabels ? 'end' : 'none',
-            // Once drawn, goods keep moving along it.
-            flow: true,
+            // Once drawn, goods keep moving along it (an army's arrow just stands).
+            flow: !step.routeStyle || step.routeStyle === 'line',
+            ...(step.routeStyle === 'advance' || step.routeStyle === 'retreat' ? { traveler: false } : {}),
             travelerSize: 13,
             travelerIcon: step.icon ?? null,
             // Lines from the story always stay on the visible map.
@@ -1387,6 +1642,20 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       callouts: [...(base.callouts ?? []), ...callouts],
       badges: [...(base.badges ?? []), ...badges],
       connectors: [...(base.connectors ?? []), ...connectors],
+      shapes: [...(base.shapes ?? []), ...shapes],
+      eras: anyEraBeat
+        ? eraList.map((era) => {
+            const window = eraWindows.get(era.id);
+            if (!window) return { ...era, enabled: false };
+            return {
+              ...era,
+              enabled: true,
+              timing: { ...era.timing, startFrame: window.from, durationInFrames: Math.max(1, reveal) },
+              exitFrame: window.to === null ? null : Math.max(window.from + reveal + 1, window.to),
+              exitDuration: Math.max(1, reveal),
+            };
+          })
+        : eraList,
     },
     lastFrame,
     suggestedDuration,

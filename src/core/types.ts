@@ -662,6 +662,89 @@ export interface MapCallout {
   enabled: boolean;
 }
 
+/* ---------------------------- Map shapes --------------------------- */
+
+/**
+ * Drawn in map coordinates, so they move and scale with the camera:
+ * - area: any region by its corner points (a redoubt, a beachhead, a
+ *   disputed sector), or a historical country from an era overlay
+ * - line: a front, wall, ceasefire line or parallel through any points
+ * - ring: a true-distance circle round a place (range, reach, exclusion zone)
+ * - measure: a distance line between two places with its length
+ */
+export type MapShapeKind = 'area' | 'line' | 'ring' | 'measure';
+
+export interface MapOverlayShape {
+  id: string;
+  kind: MapShapeKind;
+  /** Shown only when set; a measure with no label shows its length. */
+  label: string;
+  /** Area outline, line path, ring centre, or the two ends of a measure. */
+  points: MapPlace[];
+  /** A historical country's outline from an era overlay, used instead of points for an area. */
+  polygons?: [number, number][][][];
+  /** Ring radius in kilometres. */
+  radiusKm: number;
+  color: string;
+  /** Area fill opacity, 0 to 1 (0 is outline only). */
+  fillOpacity: number;
+  /** Diagonal stripes over the area, for occupied or contested ground. */
+  hatched: boolean;
+  /** Line width in pixels at 1080p. */
+  width: number;
+  dash: MapStrokeDash;
+  /** Lines and rings draw on along their length; areas fill in. */
+  drawOn: boolean;
+  /** Show the measured length on a measure (unless a label replaces it). */
+  showLength: boolean;
+  timing: KeyframeTiming;
+  exitFrame: number | null;
+  exitDuration: number;
+  enabled: boolean;
+}
+
+/** One country or territory in an era overlay. */
+export interface MapEraFeature {
+  name: string;
+  polygons: [number, number][][][];
+}
+
+/**
+ * The borders of another time, imported from a GeoJSON file (for example the
+ * historical-basemaps world_1938 file). While it shows, today's borders fade
+ * out so the map reads as that year.
+ */
+export interface MapEra {
+  id: string;
+  /** e.g. "world_1938": what a beat calls it with "era 1938". */
+  name: string;
+  features: MapEraFeature[];
+  borderColor: string;
+  borderWidth: number;
+  /** Fade today's borders while this era shows. */
+  hideModernBorders: boolean;
+  timing: KeyframeTiming;
+  exitFrame: number | null;
+  exitDuration: number;
+  /** Off until a story beat or the editor turns it on. */
+  enabled: boolean;
+}
+
+/** A shape a story beat asks for, as typed. */
+export interface MapShapeRequest {
+  kind: MapShapeKind;
+  label: string;
+  /** The whole option as typed ("area \"ZONE\" 51,2; 49,-1; 47,6"), written back out unchanged. */
+  at: string;
+  points: MapPlace[];
+  radiusKm: number;
+  dash: MapStrokeDash | null;
+  hatched: boolean;
+  /** A historical country named with "historic". */
+  historic?: string | null;
+  showLength?: boolean;
+}
+
 /* ---------------------------- Map badges --------------------------- */
 
 /** What a hexagon badge holds: a person's photo, an organisation's logo, a flag, or an icon. */
@@ -998,11 +1081,17 @@ export interface MapMarker {
   enabled: boolean;
 }
 
+/** A thin line, or a broad tapered arrow like an army's advance on a military map (retreat is the same, paler and dashed). */
+export type MapRouteStyle = 'line' | 'advance' | 'retreat';
+
 export interface MapRoute {
   id: string;
   name: string;
   from: MapPlace;
   to: MapPlace;
+  /** Places the route passes through on the way, in order. */
+  via?: MapPlace[];
+  style?: MapRouteStyle;
   curve: MapRouteCurve;
   /** Bend of an arc route as a share of its length, 0 to 0.8. */
   arcHeight: number;
@@ -1122,6 +1211,14 @@ export interface MapStoryStep {
   pulsePlace?: MapPlace | null;
   /** A large black country plate at the beat's place. */
   plate?: string | null;
+  /** Stops a route passes through on its way, in order. */
+  via?: MapPlace[];
+  /** Draw this beat's route as a thin line, an advance arrow, or a retreat. */
+  routeStyle?: MapRouteStyle | null;
+  /** Areas, lines, rings and measures this beat draws. */
+  shapes?: MapShapeRequest[];
+  /** Switches to the borders of an era overlay from this beat ("era 1938"), or back to today's ("era off"). */
+  era?: string | null;
   /** Clears what earlier beats left on the map as this beat starts. */
   clearPrevious?: boolean;
   /** Leaves earlier beats' badges on even though this beat brings its own. */
@@ -1203,6 +1300,10 @@ export interface MapContent {
   connectors?: MapConnector[];
   /** Other names an upload may carry for a slug: { "kim-il-sung": ["president-kim"] }. */
   assetAliases?: Record<string, string[]>;
+  /** Areas, lines, range rings and measures drawn on the map. */
+  shapes?: MapOverlayShape[];
+  /** Historical border overlays imported from GeoJSON. */
+  eras?: MapEra[];
   /** How each uploaded picture is framed in its badges, by asset id; set once, used by every badge. */
   assetFraming?: Record<string, MapAssetFraming>;
   /** The channel logo in a corner. */

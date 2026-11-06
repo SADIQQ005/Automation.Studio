@@ -52,6 +52,7 @@ import {
 import { VintageMaterial } from './VintageEditor';
 import { MapStoryPanel } from './MapStoryEditor';
 import { MapBadgeAssetsPanel, MapBadgesEditor, MapConnectorsEditor } from './MapBadgesEditor';
+import { MapErasEditor, MapShapesEditor } from './MapShapesEditor';
 import { MotionAssetsPanel, MotionElementsPanel, MotionStoryPanel } from './MotionEditor';
 import { ScreenshotMaterial } from './ScreenshotEditor';
 import { MatchCutMaterial } from './MatchCutEditor';
@@ -1495,10 +1496,13 @@ export const LeftPanel: React.FC = () => {
           >
             <MapBadgeAssetsPanel project={project} />
           </PanelSection>
+          <PanelSection title="Historical borders" hint={`${project.content.eras?.length ?? 0} imported`}>
+            <MapErasEditor project={project} />
+          </PanelSection>
           {/* The story makes these; editing them by hand is optional, so they stay folded away. */}
           <details className="border-b border-[var(--studio-border)]">
             <summary className="cursor-pointer px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">
-              Edit by hand — highlights, badges, links, routes, markers, callouts, data
+              Edit by hand — highlights, badges, links, areas, routes, markers, callouts, data
             </summary>
           <PanelSection
             title="Highlights"
@@ -1511,6 +1515,9 @@ export const LeftPanel: React.FC = () => {
           </PanelSection>
           <PanelSection title="Links between badges" hint={`${project.content.connectors?.length ?? 0} drawn`}>
             <MapConnectorsEditor project={project} />
+          </PanelSection>
+          <PanelSection title="Areas, lines and rings" hint={`${project.content.shapes?.length ?? 0} drawn`}>
+            <MapShapesEditor project={project} />
           </PanelSection>
           <PanelSection title="Routes" hint={`${project.content.routes.length} drawn`}>
             <MapRoutesEditor project={project} />

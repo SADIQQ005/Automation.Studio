@@ -97,7 +97,7 @@ size, rotation, colours, entrance (fade, rise, drop, slide, pop, zoom, wipe, dra
 blur), exit, easing and on-screen motion (float, pulse, slow push-in), all timed in seconds so
 they match the narration and never stretch when the clip length changes.
 
-1. **Input material** — 55 built-in sketch icons drawn by the app in the scene's colours
+1. **Input material** — 84 built-in sketch icons (including a military set: tank, warship, aircraft carrier, submarine, fighter jet, helicopter, drone, artillery, missile, nuclear bomb, radiation, soldier, troops, paratrooper, bunker, radar, satellite) drawn by the app in the scene's colours
    (factory, office, city skyline, bank, government, house, warehouse, shop, hospital, school,
    port crane, cargo ship, truck, car, electric car, train, plane, oil barrel, oil pump, power
    plant, wind turbine, solar panel, battery, chip, gear, engine, coins, money bag, banknotes,
@@ -196,6 +196,28 @@ editable; nothing is fixed.
   a linear, logarithmic or quantile scale, smooth or in 2–9 steps, with low/middle/high colours, a
   legend, value labels, and a reveal that can run lowest-first, highest-first, west-to-east or in
   table order. Rows that do not match a country are listed, never guessed.
+
+### Military and historical maps
+
+Story beats can draw everything a war or border story needs. Every shape stays with its subject like
+badges do, and labels move off badges and each other on their own.
+
+- **Routes through stops** — `Normandy -> Caen -> Paris` draws one route through every stop. A town
+  the place list lacks can be named with its coordinates: `Berlin -> Lodz 51.76, 19.46 -> Warsaw`.
+- **Army arrows** — `| advance` turns a route into a broad tapered arrow that grows forward;
+  `| retreat` draws it lighter with a dashed edge.
+- **Areas and lines** — `| area "OCCUPIED" 51,2.4; 49.7,-1.9; 47.2,6.1 hatched`,
+  `| box 38.6,124 to 37.4,129.6 "DMZ"`, `| line "FRONT" 49.3,-1.2; 49.1,-0.4 dashed` (or `dotted`),
+  `| parallel 38` or `| parallel 17 from 105 to 108` (named at its western end).
+- **Range rings and distances** — `| range 50 km from Seoul "ARTILLERY RANGE"` draws a true
+  distance ring (km, mi or nm; without `from` it rings the beat's place).
+  `| measure Taipei -> Xiamen` draws a scale bar labelled with the distance (`no label` hides it,
+  a quoted label replaces it).
+- **Historical borders** — import a GeoJSON file of another year under **Historical borders**
+  (for example `world_1938.geojson` from the historical-basemaps set; outlines are simplified on
+  import). `| era 1938` brings those borders in and fades today's; `| era off` goes back.
+  `| historic "German Reich" hatched` fills one of that era's countries.
+- Shapes can be edited by hand under **Areas, lines and rings**.
 
 ### Hexagon badges, links and the geopolitical look
 

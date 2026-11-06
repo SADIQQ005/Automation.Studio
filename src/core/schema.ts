@@ -716,6 +716,8 @@ export const mapRouteSchema = z.object({
   color: hexColor,
   width: z.number().min(0.5).max(60),
   dash: z.enum(['solid', 'dashed', 'dotted']).default('solid'),
+  via: z.array(mapPlaceSchema).optional(),
+  style: z.enum(['line', 'advance', 'retreat']).optional(),
   arrowHead: z.boolean().default(true),
   arrowSize: z.number().min(2).max(200).default(18),
   traveler: z.boolean().default(false),
@@ -781,6 +783,54 @@ export const mapTextSchema = z.object({
 });
 
 const storyDefaults = defaultMapStory();
+
+const lonLatSchema = z.tuple([z.number(), z.number()]);
+const polygonsSchema = z.array(z.array(z.array(lonLatSchema)));
+
+export const mapShapeSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(['area', 'line', 'ring', 'measure']),
+  label: z.string().default(''),
+  points: z.array(mapPlaceSchema).default([]),
+  polygons: polygonsSchema.optional(),
+  radiusKm: z.number().min(0).max(20000).default(0),
+  color: hexColor.default('#B5655A'),
+  fillOpacity: z.number().min(0).max(1).default(0.35),
+  hatched: z.boolean().default(false),
+  width: z.number().min(0.5).max(40).default(3),
+  dash: z.enum(['solid', 'dashed', 'dotted']).default('solid'),
+  drawOn: z.boolean().default(true),
+  showLength: z.boolean().default(true),
+  timing: mapTimingSchema,
+  exitFrame: exitFrameSchema,
+  exitDuration: z.number().int().min(0).default(12),
+  enabled: z.boolean().default(true),
+});
+
+export const mapEraSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  features: z.array(z.object({ name: z.string(), polygons: polygonsSchema })).default([]),
+  borderColor: hexColor.default('#5E4B3C'),
+  borderWidth: z.number().min(0.2).max(10).default(1.6),
+  hideModernBorders: z.boolean().default(true),
+  timing: mapTimingSchema,
+  exitFrame: exitFrameSchema,
+  exitDuration: z.number().int().min(0).default(15),
+  enabled: z.boolean().default(false),
+});
+
+export const mapShapeRequestSchema = z.object({
+  kind: z.enum(['area', 'line', 'ring', 'measure']),
+  label: z.string().default(''),
+  at: z.string().default(''),
+  points: z.array(mapPlaceSchema).default([]),
+  radiusKm: z.number().min(0).default(0),
+  dash: z.enum(['solid', 'dashed', 'dotted']).nullable().default(null),
+  hatched: z.boolean().default(false),
+  historic: z.string().nullable().optional(),
+  showLength: z.boolean().optional(),
+});
 
 const badgeKindSchema = z.enum(['portrait', 'org', 'flag', 'icon']);
 const badgeSideSchema = z.enum(['a', 'b', 'c', 'neutral']);
@@ -889,6 +939,10 @@ export const mapStoryStepSchema = z.object({
   plate: z.string().nullable().optional(),
   clearPrevious: z.boolean().optional(),
   keepPrevious: z.boolean().optional(),
+  via: z.array(mapPlaceSchema).optional(),
+  routeStyle: z.enum(['line', 'advance', 'retreat']).nullable().optional(),
+  shapes: z.array(mapShapeRequestSchema).optional(),
+  era: z.string().nullable().optional(),
 });
 
 export const mapHeadlineSchema = z.object({
@@ -931,6 +985,8 @@ export const mapContentSchema = z.object({
   story: mapStorySchema.default(() => defaultMapStory()),
   badges: z.array(mapBadgeSchema).default([]),
   connectors: z.array(mapConnectorSchema).default([]),
+  shapes: z.array(mapShapeSchema).default([]),
+  eras: z.array(mapEraSchema).default([]),
   assetAliases: z.record(z.string(), z.array(z.string())).default({}),
   assetFraming: z
     .record(z.string(), z.object({ x: z.number().min(0).max(1).default(0.5), y: z.number().min(0).max(1).default(0.5), zoom: z.number().min(1).max(6).default(1) }))
