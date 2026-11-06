@@ -758,7 +758,7 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
       const time = `${minutes}:${seconds < 10 ? '0' : ''}${Number.isInteger(seconds) ? seconds : seconds.toFixed(1)}`;
       const options: string[] = [];
       if (step.reveal === 'spread' && !step.invade && !step.spreadFrom) options.push('spread');
-      if (step.spreadFrom) options.push(`spread from ${step.spreadFrom.label}`);
+      if (step.spreadFrom) options.push(`spread from ${placeText(step.spreadFrom)}`);
       if (step.invade) options.push(`invade${step.invade.length ? ` ${step.invade.map((id) => countryById(id)?.name ?? id).join(', ')}` : ''}`);
       if (step.spreadSeconds) options.push(`for ${step.spreadSeconds}s`);
       if (step.zoom !== null) options.push(`zoom ${step.zoom}`);
@@ -815,15 +815,33 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
     .join('\n');
 }
 
+/**
+ * How a place is written back into the beats: its name when the place list
+ * finds it there, else its name with its coordinates ("Poznan 52.41, 16.93"),
+ * so a town given by coordinates still reads back after the text is rebuilt.
+ */
+function placeText(place: MapPlace | null | undefined): string {
+  if (!place) return '?';
+  const label = place.label.trim();
+  const round = (value: number) => Math.round(value * 1000) / 1000;
+  const coords = `${round(place.lat)}, ${round(place.lon)}`;
+  if (!label) return coords;
+  // Typed as plain coordinates: already says where it is.
+  if (/^-?\d+(?:\.\d+)?\s*°?\s*[NS]?\s*[, ]\s*-?\d+(?:\.\d+)?\s*°?\s*[EW]?$/i.test(label)) return label;
+  const found = resolvePlace(label);
+  if (found && Math.abs(found.lat - place.lat) < 0.05 && Math.abs(found.lon - place.lon) < 0.05) return label;
+  return `${label} ${coords}`;
+}
+
 /** A short description of what a step shows. */
 export function storyStepTarget(step: MapStoryStep): string {
   switch (step.kind) {
     case 'world':
       return 'world';
     case 'route':
-      return [step.from, ...(step.via ?? []), step.place].map((place) => place?.label ?? '?').join(' -> ');
+      return [step.from, ...(step.via ?? []), step.place].map(placeText).join(' -> ');
     case 'place':
-      return step.place?.label ?? '?';
+      return placeText(step.place);
     case 'countries':
     default:
       return step.countryIds.map((id) => countryById(id)?.name ?? id).join(', ');

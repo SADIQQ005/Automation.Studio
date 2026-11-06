@@ -190,3 +190,18 @@ describe('era files by year', () => {
     expect(again.notes).toEqual([]);
   });
 });
+
+describe('beats written back', () => {
+  it('keeps the coordinates of towns the place list does not have', () => {
+    const script = '0:00 Berlin -> Poznan 52.41, 16.93 | invade Poland for 6s | icon tanks\n0:08 Caen -> Falaise 48.89, -0.19 -> Paris | advance';
+    const first = parseStoryScript(script);
+    const written = storyScriptFromSteps(first.steps);
+    expect(written).toContain('Poznan 52.41, 16.93');
+    expect(written).toContain('Falaise 48.89, -0.19');
+    // Known places stay plain names.
+    expect(written).toContain('Berlin -> Poznan');
+    const again = parseStoryScript(written);
+    expect(again.problems).toEqual([]);
+    expect(storyScriptFromSteps(again.steps)).toBe(written);
+  });
+});
