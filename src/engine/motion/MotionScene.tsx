@@ -19,7 +19,8 @@ import { isDarkColor } from '../../core/utils';
 import { BackgroundLayer } from '../background/BackgroundLayer';
 import { MONO_FONT_STACK, SANS_FONT_STACK } from '../../core/fonts';
 import { CONDENSED_FONT_STACK } from '../../core/text/counter';
-import { DEFAULT_ICON_COLORS, iconDataUrl, isBuiltInIcon, type IconColors } from '../../core/motion/icons';
+import { DEFAULT_ICON_COLORS, findBuiltInIcon, iconDataUrl, iconMarkup, isBuiltInIcon, type IconColors } from '../../core/motion/icons';
+import { gridColumns, TRAY_COLUMNS, trayGeometry } from '../../core/motion/story';
 import { bracePath, quadAtDistance, quadLength } from '../../core/motion/marks';
 import { findFlag, flagMarkup } from '../../core/infographic/flags';
 import { countryById, findCountry } from '../../core/map/data';
@@ -1512,6 +1513,392 @@ const ChainElement: React.FC<{ element: MotionElement; state: ElementState; pale
   );
 };
 
+/* ------------------------------------------------------------------ */
+/* Networks and money: round badges, dashed links with coins, trays,   */
+/* icon grids with badges, and stacks of notes                         */
+/* ------------------------------------------------------------------ */
+
+/** A small badge stuck on a corner: a red document unless another drawing is named. */
+const StampBadge: React.FC<{ size: number; icon: string; palette: MotionPalette; progress: number }> = ({ size, icon, palette, progress }) => {
+  if (progress <= 0) return null;
+  const pop = progress >= 1 ? 1 : 0.4 + 0.6 * smooth(progress);
+  const isDocument = /^(document|doc|paper|report|bond|contract|file)s?$/i.test(icon.trim());
+  const builtIn = isDocument ? null : findBuiltInIcon(icon);
+  const markup = builtIn ? iconMarkup(builtIn.id, iconColors(palette)) : null;
+  return (
+    <div style={{ width: size, height: size, transform: `scale(${pop})`, opacity: clamp01(progress * 2), transformOrigin: '50% 50%' }}>
+      {markup ? (
+        <svg width={size} height={size} viewBox="-14 -14 228 228" style={{ background: '#FFFFFF', borderRadius: size * 0.2, border: `2px solid ${palette.pen}` }} dangerouslySetInnerHTML={{ __html: markup }} />
+      ) : (
+        <svg width={size} height={size} viewBox="0 0 40 40">
+          <rect x="0" y="0" width="40" height="40" rx="7" fill={palette.pen} />
+          <path d="M12 8 H24 L30 14 V32 H12 Z" fill="#FFFFFF" opacity="0.95" />
+          <path d="M24 8 V14 H30" fill="none" stroke={palette.pen} strokeWidth="1.6" />
+          <path d="M15.5 21 H26.5 M15.5 25.5 H26.5" stroke={palette.pen} strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
+      )}
+    </div>
+  );
+};
+
+/** 0 → 1 as a badge goes on at `at`, back to 0 as it comes off at `until`. */
+const stampProgress = (at: number | null | undefined, until: number | null | undefined, t: number) =>
+  Math.min(progressFrom(at, t, 0.3), until === null || until === undefined ? 1 : 1 - progressFrom(until, t, 0.25));
+
+/** A round badge: a drawing or a black-and-white photo in a tinted disc, its name on a solid chip below. */
+const NodeElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette }> = ({ element, state, assets, palette }) => {
+  const t = sceneSecond(element, state);
+  const d = element.width;
+  const builtIn = isBuiltInIcon(element.assetId ?? '');
+  const markup = builtIn ? iconMarkup(element.assetId!, iconColors(palette)) : null;
+  const src = builtIn ? null : assetSource(assets, element.assetId, palette);
+  const ring = palette.tone ?? palette.accent;
+  const chip = clamp01((state.since - element.enterDuration * 0.6) / 0.35);
+  const spot = smooth(progressFrom(element.spotAt, t, 0.8));
+  const spotR = d / 2 + Math.max(8, d * 0.05);
+  const inner = d * 0.86;
+  return (
+    <WorldBox element={element} state={state} dim={dimAmount(element, t)}>
+      <div style={{ position: 'absolute', inset: 0, transform: `scale(${state.scale})`, transformOrigin: '50% 50%' }}>
+        <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', background: ring }} />
+        <div style={{ position: 'absolute', left: (d - inner) / 2, top: (d - inner) / 2, width: inner, height: inner, borderRadius: '50%', overflow: 'hidden', background: src ? '#C9CDD3' : ring }}>
+          {markup ? (
+            <svg width={inner} height={inner} viewBox="-10 -6 220 220" dangerouslySetInnerHTML={{ __html: markup }} />
+          ) : src ? (
+            <Img src={src} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 25%', filter: element.grayscale > 0 ? `grayscale(${element.grayscale})` : undefined }} />
+          ) : (
+            <svg width={inner} height={inner} viewBox="0 0 100 100">
+              <rect width="100" height="100" fill="#C9CDD3" />
+              <circle cx="50" cy="42" r="17" fill="#AEB4BD" />
+              <path d="M16 100 C20 72 34 64 50 64 C66 64 80 72 84 100Z" fill="#AEB4BD" />
+              <text x="50" y="90" textAnchor="middle" fontFamily="Inter, sans-serif" fontSize="7" fill="#6E747D">picture needed</text>
+            </svg>
+          )}
+        </div>
+        {spot > 0 ? (
+          <svg width={d} height={d} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
+            <circle
+              cx={d / 2}
+              cy={d / 2}
+              r={spotR}
+              fill="none"
+              stroke={palette.tone ?? palette.accent}
+              strokeWidth={Math.max(5, d * 0.035)}
+              strokeLinecap="round"
+              pathLength={1}
+              strokeDasharray={`${(0.58 * spot).toFixed(4)} 1`}
+              transform={`rotate(-70 ${d / 2} ${d / 2})`}
+            />
+          </svg>
+        ) : null}
+      </div>
+      {element.text ? (
+        <div
+          style={{
+            position: 'absolute',
+            left: '50%',
+            top: d + 12,
+            transform: 'translateX(-50%)',
+            background: palette.accent,
+            color: palette.onAccent,
+            fontFamily: FONTS[element.font],
+            fontSize: element.fontSize,
+            fontWeight: element.fontWeight,
+            lineHeight: 1.2,
+            padding: `${element.fontSize * 0.12}px ${element.fontSize * 0.42}px`,
+            whiteSpace: 'nowrap',
+            clipPath: `inset(0 ${((1 - smooth(chip)) * 100).toFixed(1)}% 0 0)`,
+          }}
+        >
+          {element.text}
+        </div>
+      ) : null}
+    </WorldBox>
+  );
+};
+
+/** Where a dashed link starts and ends: centre to centre, beside the line when it runs in a lane, and stopping short of each end. */
+const wireGeometry = (element: MotionElement, elements: MotionElement[]) => {
+  const a = elements.find((entry) => entry.id === element.from.elementId);
+  const b = elements.find((entry) => entry.id === element.to.elementId);
+  const centre = (entry: MotionElement | undefined, anchor: MotionElement['from']) => {
+    if (!entry) return { x: anchor.x, y: anchor.y };
+    const box = elementBox(entry);
+    return { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
+  };
+  const p = centre(a, element.from);
+  const q = centre(b, element.to);
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  const length = Math.max(1, Math.hypot(dx, dy));
+  const ux = dx / length;
+  const uy = dy / length;
+  // Left of the direction of travel: "up" for a line running left to right.
+  const nx = uy;
+  const ny = -ux;
+  const lane = element.lane ?? 0;
+  const reach = (entry: MotionElement | undefined) => {
+    if (!entry) return 0;
+    if (entry.kind === 'node') return Math.sqrt(Math.max(0, (entry.width / 2 + 10) ** 2 - lane * lane));
+    const box = elementBox(entry);
+    const halfW = (box.x1 - box.x0) / 2;
+    const halfH = (box.y1 - box.y0) / 2;
+    const inset = entry.kind === 'image' && isBuiltInIcon(entry.assetId ?? '') ? 0.8 : 1;
+    return Math.min(Math.abs(ux) > 1e-3 ? (halfW * inset) / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-3 ? (halfH * inset) / Math.abs(uy) : Infinity) + 12;
+  };
+  const ra = reach(a);
+  const rb = reach(b);
+  const start = { x: p.x + ux * ra + nx * lane, y: p.y + uy * ra + ny * lane };
+  const end = { x: q.x - ux * rb + nx * lane, y: q.y - uy * rb + ny * lane };
+  const span = Math.hypot(end.x - start.x, end.y - start.y);
+  const control = { x: (start.x + end.x) / 2 + nx * element.curve * span, y: (start.y + end.y) / 2 + ny * element.curve * span };
+  const at = (u: number) => ({
+    x: (1 - u) * (1 - u) * start.x + 2 * (1 - u) * u * control.x + u * u * end.x,
+    y: (1 - u) * (1 - u) * start.y + 2 * (1 - u) * u * control.y + u * u * end.y,
+  });
+  return { d: `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`, at, nx, ny, lane };
+};
+
+/** A coin carrying its currency sign. */
+const Coin: React.FC<{ x: number; y: number; r: number; sign: string; palette: MotionPalette; opacity?: number; scale?: number }> = ({ x, y, r, sign, palette, opacity = 1, scale = 1 }) => (
+  <g transform={`translate(${x} ${y}) scale(${scale})`} opacity={opacity}>
+    <circle r={r} fill={palette.tone ?? palette.accent} stroke="#FFFFFF" strokeWidth={Math.max(2, r * 0.16)} />
+    {sign ? (
+      <text y={r * 0.36} textAnchor="middle" fontFamily={SANS_FONT_STACK} fontWeight={700} fontSize={r * 1.05} fill={palette.deep ?? palette.ink}>
+        {sign}
+      </text>
+    ) : (
+      <circle r={r * 0.45} fill="none" stroke="#FFFFFF" strokeWidth={Math.max(1.5, r * 0.1)} opacity={0.8} />
+    )}
+  </g>
+);
+
+/** A dashed link that runs out from one thing to another; coins travel along it and a chip names what moves. */
+const WireElement: React.FC<{ element: MotionElement; state: ElementState; elements: MotionElement[]; palette: MotionPalette; width: number; height: number }> = ({
+  element,
+  state,
+  elements,
+  palette,
+  width,
+  height,
+}) => {
+  const { view, fade } = React.useContext(CameraContext);
+  const t = sceneSecond(element, state);
+  const geometry = wireGeometry(element, elements);
+  const draw = clamp01(state.draw);
+  const sw = element.strokeWidth;
+  const color = element.strokeColor ?? palette.ink;
+  const maskId = `wire-mask-${element.id}`;
+  const transform = `translate(${width / 2} ${height / 2}) scale(${view.zoom}) translate(${-view.x} ${-view.y})`;
+  const coinR = Math.max(16, sw * 4.8);
+  const travel = 1.3;
+  const coins: React.ReactNode[] = [];
+  (element.sends ?? []).forEach((send, sendIndex) => {
+    const gap = send.steady ? 0.8 : 0.34;
+    const total = send.steady ? Math.max(0, Math.ceil(((element.exitAt ?? t + travel) - send.at) / gap)) : send.count;
+    const first = Math.max(0, Math.floor((t - send.at - travel) / gap));
+    for (let index = first; index < total; index += 1) {
+      const u = (t - send.at - index * gap) / travel;
+      if (u < 0) break;
+      if (u > 1) continue;
+      const along = smooth(u) * 0.92 + u * 0.08;
+      const point = geometry.at(send.back ? 1 - along : along);
+      const edge = Math.min(1, u / 0.12, (1 - u) / 0.12);
+      coins.push(<Coin key={`${sendIndex}-${index}`} x={point.x} y={point.y} r={coinR} sign={element.token ?? ''} palette={palette} opacity={edge} scale={0.6 + 0.4 * edge} />);
+    }
+  });
+  // The newest name for what moves, on a chip beside the middle of the line.
+  const labels = (element.items ?? []).filter((item) => item.revealAt === null || item.revealAt <= t);
+  const label = labels[labels.length - 1];
+  const chipIn = label ? smooth(progressFrom(label.revealAt ?? element.enterAt, t, 0.35)) : 0;
+  const middle = geometry.at(0.5);
+  const side = geometry.lane < 0 ? -1 : 1;
+  const chipOffset = element.fontSize * 0.95 + 8;
+  const chipX = middle.x + geometry.nx * chipOffset * side;
+  const chipY = middle.y + geometry.ny * chipOffset * side;
+  return (
+    <svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', opacity: state.opacity * fade }}>
+      <defs>
+        <mask id={maskId} maskUnits="userSpaceOnUse" x={-10000} y={-10000} width={30000} height={30000}>
+          <path d={geometry.d} fill="none" stroke="#FFFFFF" strokeWidth={sw + 6} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - draw} />
+        </mask>
+      </defs>
+      <g transform={transform}>
+        <path d={geometry.d} fill="none" stroke={color} strokeWidth={sw} strokeDasharray={`${sw * 2.4} ${sw * 2.2}`} mask={`url(#${maskId})`} />
+        {coins}
+        {label && chipIn > 0 ? (
+          <foreignObject x={chipX - 400} y={chipY - element.fontSize} width={800} height={element.fontSize * 2} style={{ overflow: 'visible' }}>
+            <div style={{ width: 800, height: element.fontSize * 2, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div
+                style={{
+                  background: palette.accent,
+                  color: palette.onAccent,
+                  fontFamily: FONTS[element.font],
+                  fontSize: element.fontSize,
+                  fontWeight: element.fontWeight,
+                  lineHeight: 1.2,
+                  padding: `${element.fontSize * 0.1}px ${element.fontSize * 0.4}px`,
+                  whiteSpace: 'nowrap',
+                  clipPath: `inset(0 ${((1 - chipIn) * 100).toFixed(1)}% 0 0)`,
+                }}
+              >
+                {label.text}
+              </div>
+            </div>
+          </foreignObject>
+        ) : null}
+      </g>
+    </svg>
+  );
+};
+
+/** A tray that coins drop into; it widens, then grows a row at a time, as they arrive. */
+const TrayElement: React.FC<{ element: MotionElement; state: ElementState; palette: MotionPalette }> = ({ element, state, palette }) => {
+  const t = sceneSecond(element, state);
+  const coin = element.fontSize;
+  const { gap, pad } = trayGeometry(coin);
+  const items = element.items ?? [];
+  const arrived = items.map((item) => smooth(progressFrom(item.revealAt, t, 0.3)));
+  const shown = arrived.reduce((sum, value) => sum + value, 0);
+  const columns = Math.max(3, Math.min(TRAY_COLUMNS, shown));
+  const rows = Math.max(1, Math.ceil(Math.max(0, shown - 0.0001) / TRAY_COLUMNS - 0.0001) || 1);
+  const rowGrow = Math.max(1, Math.min(rows, 1 + Math.max(0, shown - TRAY_COLUMNS) / 1.2));
+  const trayW = pad * 2 + columns * coin + (columns - 1) * gap;
+  const trayH = pad * 2 + rowGrow * coin + (rowGrow - 1) * gap;
+  const left = (element.width - trayW) / 2;
+  return (
+    <WorldBox element={element} state={state} dim={dimAmount(element, t)}>
+      <div style={{ position: 'absolute', inset: 0, transform: `scale(${state.scale})`, transformOrigin: '50% 0%' }}>
+        <div style={{ position: 'absolute', left, top: 0, width: trayW, height: trayH, background: palette.pale ?? palette.card, border: `3px solid ${palette.tone ?? palette.accent}`, borderRadius: 6, boxSizing: 'border-box' }} />
+        <svg width={element.width} height={element.height + coin} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
+          {items.map((_, index) => {
+            const p = arrived[index];
+            if (p <= 0) return null;
+            const column = index % TRAY_COLUMNS;
+            const row = Math.floor(index / TRAY_COLUMNS);
+            const x = left + pad + column * (coin + gap) + coin / 2;
+            const y = pad + row * (coin + gap) + coin / 2 - (1 - p) * coin * 1.4;
+            return <Coin key={index} x={x} y={y} r={coin / 2} sign={element.token ?? ''} palette={palette} opacity={clamp01(p * 2)} />;
+          })}
+        </svg>
+        {element.text ? (
+          <div style={{ position: 'absolute', left: 0, right: 0, top: trayH + 12, textAlign: 'center', fontFamily: SANS_FONT_STACK, fontSize: Math.max(22, coin * 0.55), fontWeight: 600, color: palette.ink }}>{element.text}</div>
+        ) : null}
+      </div>
+    </WorldBox>
+  );
+};
+
+/** The same drawing many times over, popping in row by row; each tile can take a badge. */
+const GridElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette }> = ({ element, state, assets, palette }) => {
+  const t = sceneSecond(element, state);
+  const count = Math.max(1, element.count ?? 1);
+  const columns = gridColumns(count);
+  const tileW = element.width / columns;
+  const tileH = tileW * 0.92;
+  const src = assetSource(assets, element.assetId, palette);
+  const step = (element.enterDuration * 0.75) / count;
+  const badge = Math.round(tileW * 0.3);
+  return (
+    <WorldBox element={element} state={{ ...state, scale: 1 }} dim={dimAmount(element, t)}>
+      {Array.from({ length: count }, (_, index) => {
+        const column = index % columns;
+        const row = Math.floor(index / columns);
+        const p = progressFrom(element.enterAt + index * step, t, 0.35);
+        if (p <= 0) return null;
+        const pop = p >= 1 ? 1 : 0.5 + 0.5 * smooth(p);
+        const stamp = stampProgress(element.stampAt === null || element.stampAt === undefined ? null : element.stampAt + index * 0.05, element.stampUntil === null || element.stampUntil === undefined ? null : element.stampUntil + (count - 1 - index) * 0.04, t);
+        return (
+          <div key={index} style={{ position: 'absolute', left: column * tileW, top: row * tileH, width: tileW, height: tileH, transform: `scale(${pop})`, opacity: clamp01(p * 2) }}>
+            {src ? <Img src={src} style={{ position: 'absolute', left: '4%', top: '2%', width: '92%', height: '96%', objectFit: 'contain' }} /> : <div style={{ position: 'absolute', inset: '8%', border: `2px dashed ${palette.muted}` }} />}
+            {element.stampAt !== null && element.stampAt !== undefined ? (
+              <div style={{ position: 'absolute', left: tileW * 0.04, top: tileH * 0.06 }}>
+                <StampBadge size={badge} icon={element.stampIcon ?? 'document'} palette={palette} progress={stamp} />
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </WorldBox>
+  );
+};
+
+/** Bundles of notes stacked layer by layer, with lifted layers left as pale ghosts. */
+const StackElement: React.FC<{ element: MotionElement; state: ElementState; elements: MotionElement[]; palette: MotionPalette }> = ({ element, state, elements, palette }) => {
+  const t = sceneSecond(element, state);
+  const count = Math.max(1, element.count ?? 1);
+  const layer = element.height / (count + 0.4);
+  const perRow = Math.max(2, Math.round(element.width / 150));
+  const bundleW = element.width / perRow;
+  const source = element.fromId ? elements.find((entry) => entry.id === element.fromId) : null;
+  const slide = source ? 1 - smooth(clamp01(state.since / Math.max(0.2, element.enterDuration))) : 0;
+  const offsetX = source ? (source.x - element.x) * slide : 0;
+  const offsetY = source ? (source.y - element.y) * slide : 0;
+  const taken = element.taken ?? 0;
+  const ghost = smooth(progressFrom(element.takenAt, t, 0.45));
+  const deep = palette.deep ?? palette.ink;
+  const tone = palette.tone ?? palette.accent;
+  const pale = palette.pale ?? palette.card;
+  return (
+    <WorldBox element={element} state={{ ...state, scale: 1, dy: 0 }} dim={dimAmount(element, t)}>
+      <svg width={element.width} height={element.height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', transform: `translate(${offsetX}px, ${offsetY}px)` }}>
+        {Array.from({ length: count }, (_, row) => {
+          // Built from the bottom up, unless it slid over whole from another stack.
+          const p = source ? 1 : progressFrom(element.enterAt + (row / count) * element.enterDuration * 0.85, t, 0.28);
+          if (p <= 0) return null;
+          const lifted = row >= count - taken ? ghost : 0;
+          const y = element.height - (row + 1) * layer - (1 - smooth(p)) * layer * 1.6;
+          const shift = (((row * 37) % 7) - 3) * (layer * 0.08);
+          return (
+            <g key={row} opacity={clamp01(p * 2) * (1 - lifted * 0.72)}>
+              {Array.from({ length: perRow }, (_, column) => {
+                const x = column * bundleW + shift + 2;
+                const w = bundleW - 6;
+                const h = layer - 3;
+                return (
+                  <g key={column} transform={`translate(${x} ${y})`}>
+                    <rect width={w} height={h} rx={2} fill={lifted > 0.5 ? palette.card : pale} stroke={lifted > 0.5 ? palette.muted : deep} strokeWidth={1.4} strokeDasharray={lifted > 0.5 ? '4 3' : undefined} />
+                    <rect x={w - Math.max(4, w * 0.04)} width={Math.max(4, w * 0.04)} height={h} fill={lifted > 0.5 ? 'none' : tone} />
+                    <line x1={w * 0.06} y1={h * 0.34} x2={w * 0.9} y2={h * 0.34} stroke={tone} strokeWidth={1} opacity={lifted > 0.5 ? 0.3 : 0.8} />
+                    <line x1={w * 0.06} y1={h * 0.66} x2={w * 0.9} y2={h * 0.66} stroke={tone} strokeWidth={1} opacity={lifted > 0.5 ? 0.3 : 0.8} />
+                    <rect x={w * 0.44} width={w * 0.1} height={h} fill={lifted > 0.5 ? 'none' : tone} opacity={0.9} />
+                  </g>
+                );
+              })}
+            </g>
+          );
+        })}
+      </svg>
+    </WorldBox>
+  );
+};
+
+/** A badge stuck on the corner of a single thing (grids put their own on every tile). */
+const StampOverlay: React.FC<{ element: MotionElement; t: number; palette: MotionPalette }> = ({ element, t, palette }) => {
+  const progress = stampProgress(element.stampAt, element.stampUntil, t);
+  const { view, width: frameWidth, height: frameHeight, fade } = React.useContext(CameraContext);
+  if (progress <= 0 || element.kind === 'grid') return null;
+  const box = elementBox(element);
+  const builtIn = element.kind === 'image' && isBuiltInIcon(element.assetId ?? '');
+  const x0 = box.x0 + (builtIn ? (box.x1 - box.x0) * 0.06 : 0);
+  const y0 = box.y0 + (builtIn ? (box.y1 - box.y0) * 0.09 : 0);
+  const size = Math.round(Math.max(48, Math.min(110, (box.x1 - box.x0) * 0.3)));
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: frameWidth / 2 + (x0 - size * 0.45 - view.x) * view.zoom,
+        top: frameHeight / 2 + (y0 - size * 0.3 - view.y) * view.zoom,
+        transformOrigin: '0 0',
+        transform: `scale(${view.zoom})`,
+        opacity: fade,
+      }}
+    >
+      <StampBadge size={size} icon={element.stampIcon ?? 'document'} palette={palette} progress={progress} />
+    </div>
+  );
+};
+
 /** A red pen X over any element that is crossed out (portrait cards draw their own over the photo). */
 const CrossOverlay: React.FC<{ element: MotionElement; t: number; palette: MotionPalette }> = ({ element, t, palette }) => {
   const progress = progressFrom(element.crossAt, t, 0.55);
@@ -1573,6 +1960,16 @@ const SceneLayer: React.FC<{ project: MotionProject; t: number; clipSeconds: num
             return <PersonElement key={element.id} element={element} state={state} assets={project.assets} palette={palette} />;
           case 'chain':
             return <ChainElement key={element.id} element={element} state={state} palette={palette} />;
+          case 'node':
+            return <NodeElement key={element.id} element={element} state={state} assets={project.assets} palette={palette} />;
+          case 'wire':
+            return <WireElement key={element.id} element={element} state={state} elements={elements} palette={palette} width={width} height={height} />;
+          case 'tray':
+            return <TrayElement key={element.id} element={element} state={state} palette={palette} />;
+          case 'grid':
+            return <GridElement key={element.id} element={element} state={state} assets={project.assets} palette={palette} />;
+          case 'stack':
+            return <StackElement key={element.id} element={element} state={state} elements={elements} palette={palette} />;
           default:
             return null;
         }
@@ -1580,6 +1977,11 @@ const SceneLayer: React.FC<{ project: MotionProject; t: number; clipSeconds: num
       {elements.map((element) =>
         element.crossAt !== null && element.crossAt !== undefined && !elementStateAt(element, t, clipSeconds).hidden ? (
           <CrossOverlay key={`${element.id}-cross`} element={element} t={t} palette={palette} />
+        ) : null,
+      )}
+      {elements.map((element) =>
+        element.stampAt !== null && element.stampAt !== undefined && !elementStateAt(element, t, clipSeconds).hidden ? (
+          <StampOverlay key={`${element.id}-stamp`} element={element} t={t} palette={palette} />
         ) : null,
       )}
     </CameraContext.Provider>

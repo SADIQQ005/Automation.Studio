@@ -14,7 +14,7 @@ import type {
 } from '../types';
 import { anchorAt, anchorTo, newMotionElement } from './defaults';
 import { elementBox, lastMotionSecond } from './animate';
-import { findBuiltInIcon, isBuiltInIcon } from './icons';
+import { BUILT_IN_ICONS, findBuiltInIcon, isBuiltInIcon } from './icons';
 import { findFlag } from '../infographic/flags';
 import { findCountry } from '../map/data';
 import { parseCounterTarget } from '../text/counter';
@@ -53,6 +53,55 @@ const STORY_STYLE_PALETTES: Record<string, MotionPalette> = {
 const STYLE_ALIASES: Record<string, string> = { explainer: 'clean', 'clean-explainer': 'clean', realistic: 'clean' };
 
 /** The page a style sets: clean uses warm grey paper with a faint grid at the edges and a soft light in the middle. */
+/** The currency sign in a label ("¥25 billion" → ¥), printed on the coins that carry it. */
+export function currencySign(text: string): string {
+  const sign = /[$€£¥₦₹₽₩₺₪฿]/.exec(text);
+  if (sign) return sign[0];
+  const word = /\b(dollars?|usd|euros?|eur|pounds?|gbp|yen|yuan|rmb|renminbi|naira|rupees?|baht|roubles?|rubles?|won)\b/i.exec(text);
+  if (!word) return '';
+  const key = word[1].toLowerCase();
+  if (/^(dollar|usd)/.test(key)) return '$';
+  if (/^(euro|eur)/.test(key)) return '€';
+  if (/^(pound|gbp)/.test(key)) return '£';
+  if (/^(yen|yuan|rmb|renminbi)/.test(key)) return '¥';
+  if (key === 'naira') return '₦';
+  if (/^rupee/.test(key)) return '₹';
+  if (key === 'baht') return '฿';
+  if (key === 'won') return '₩';
+  return '₽';
+}
+
+/** A built-in drawing for a badge, from its words: "Commercial Bank" → bank. Whole words only, last word first. */
+export function iconForWords(text: string): string | null {
+  const whole = findBuiltInIcon(text);
+  if (whole && text.trim().split(/\s+/).length === 1) return whole.id;
+  const norm = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const words = text.split(/\s+/).map(norm).filter((word) => word.length > 2).reverse();
+  const phrase = norm(text);
+  const exact = BUILT_IN_ICONS.find((icon) => norm(icon.name) === phrase || norm(icon.label) === phrase || icon.aliases.some((alias) => norm(alias) === phrase));
+  if (exact) return exact.id;
+  for (const word of words) {
+    const hit = BUILT_IN_ICONS.find((icon) => norm(icon.name) === word || icon.aliases.some((alias) => norm(alias) === word));
+    if (hit) return hit.id;
+  }
+  return null;
+}
+
+/** Label size on a round badge, for its diameter. */
+export const nodeFontSize = (size: number) => Math.round(Math.max(20, Math.min(32, size * 0.135)));
+/** Height of the name chip under a round badge, and the gap above it. */
+export const nodeChipHeight = (element: Pick<MotionElement, 'text' | 'fontSize'>) => (element.text ? Math.round(element.fontSize * 1.45 + 12) : 0);
+
+/** Coins per row in a tray, and the tray's padding, as parts of a coin. */
+export const TRAY_COLUMNS = 5;
+export const trayGeometry = (coin: number) => ({ gap: Math.round(coin * 0.3), pad: Math.round(coin * 0.42) });
+
+/** Columns for a grid of tiles: a little taller than wide, like a block of buildings. */
+export const gridColumns = (count: number) => Math.max(1, Math.min(count, Math.round(Math.sqrt(Math.max(1, count) * 0.8))));
+
+/** Height of one layer of bundles in a money stack, for its width. */
+export const stackLayer = (width: number) => Math.max(14, Math.round(width * 0.075));
+
 const STORY_STYLE_BACKGROUNDS: Record<string, Partial<BackgroundSettings>> = {
   clean: { color: '#EAE6DD', glow: 48, vignette: 22, grid: 16, ruled: 0, texture: 3 },
 };
@@ -267,7 +316,9 @@ const POSITIONS: Record<string, [number, number]> = {
 type Placement =
   | { kind: 'auto' }
   | { kind: 'at'; x: number; y: number }
-  | { kind: 'relative'; to: string; side: 'below' | 'above' | 'left' | 'right' };
+  | { kind: 'relative'; to: string; side: 'below' | 'above' | 'left' | 'right' }
+  /** Standing behind another element (by id), bottoms level. */
+  | { kind: 'behind'; to: string };
 
 interface Draft {
   element: MotionElement;
@@ -352,6 +403,59 @@ export function buildMotionStory(
   const fixups: (() => void)[] = [];
   let lastImage: string | null = null;
   const id = (kind: string) => `${MOTION_STORY_PREFIX}${kind}-${(serial += 1)}`;
+  /** The badges round each hub, for "send pboc -> all". */
+  const spokesOf = new Map<string, string[]>();
+  /** Stacks that stand behind another element: drawn just before it. */
+  const behindOf: [string, string][] = [];
+  /** Notes that stay through every scene (the corner aside). */
+  const persistent = new Set<string>();
+
+  /** A short stem joining something placed just above or below another thing to it. */
+  const addStem = (element: MotionElement, placement: Placement, at: number, until: number | null) => {
+    if (placement.kind !== 'relative' || (placement.side !== 'above' && placement.side !== 'below')) return;
+    const target = byName(placement.to);
+    if (!target) return;
+    const above = placement.side === 'above';
+    // Reach the drawing itself, not the empty margin round a built-in icon; and start under a badge's name.
+    const inset = isBuiltInIcon(target.element.assetId ?? '') && target.element.kind === 'image' ? target.element.height * 0.09 : 0;
+    const chip = !above && target.element.kind === 'node' ? nodeChipHeight(target.element) : 0;
+    const stem = newMotionElement('line', {
+      id: id('stem'),
+      name: `${element.name} stem`,
+      // Anchors keep a small gap from what they touch; a stem cancels it so it joins the two.
+      from: { ...anchorTo(element.id, above ? 'bottom' : 'top'), y: above ? -18 : 18 },
+      to: { ...anchorTo(target.element.id, above ? 'top' : 'bottom'), y: (above ? 1 : -1) * (18 + inset) + chip },
+      arrowStyle: 'thin',
+      strokeWidth: 3,
+      strokeColor: (element.kind === 'tray' ? palette?.ink : palette?.accent) ?? null,
+      head: false,
+      dotStart: false,
+      dotEnd: false,
+      curve: 0,
+    });
+    stem.enterAt = at;
+    stem.enter = 'draw';
+    stem.enterDuration = 0.3;
+    stem.exitAt = until;
+    drafts.push({ element: stem, placement: { kind: 'at', x: 0, y: 0 }, scene, follows: null, sized: true });
+  };
+
+  /** A tray is as big as the coins it will end up holding. */
+  const sizeTray = (element: MotionElement) => {
+    const coin = element.fontSize;
+    const { gap, pad } = trayGeometry(coin);
+    const count = (element.items ?? []).length;
+    const columns = Math.max(3, Math.min(TRAY_COLUMNS, count));
+    const rows = Math.max(1, Math.ceil(count / TRAY_COLUMNS));
+    element.width = pad * 2 + columns * coin + (columns - 1) * gap;
+    element.height = pad * 2 + rows * coin + (rows - 1) * gap;
+  };
+  const addCoins = (element: MotionElement, count: number, at: number) => {
+    const extra = Array.from({ length: count }, (_, index) => ({ text: '', placeholder: '', revealAt: at + index * 0.12, checkAt: null, strikeAt: null }));
+    element.items = [...(element.items ?? []), ...extra];
+    // Laid out at the size it ends at; the tray is drawn from its top edge and grows down to it.
+    sizeTray(element);
+  };
 
   const byName = (name: string): Draft | null => {
     const key = normalizeName(name);
@@ -406,6 +510,10 @@ export function buildMotionStory(
     let pictureName: string | null = null;
     let carried: string | null = null;
     let stagger: number | null = null;
+    let token: string | null = null;
+    let coins: number | null = null;
+    let behind: string | null = null;
+    let stampIcon: string | null = null;
     const flags = new Set<string>();
     for (const option of optionParts) {
       const key = option.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -427,6 +535,10 @@ export function buildMotionStory(
       const pictureMatch = /^(?:image|photo|picture)\s+["“]?(.+?)["”]?$/i.exec(option.trim());
       const carryMatch = /^carry(?:ing)?\s+["“]?(.+?)["”]?$/i.exec(option.trim());
       const staggerMatch = /^(?:stagger|every)\s+(\d+(?:\.\d+)?)s?$/.exec(key);
+      const tokenMatch = /^(?:token|coin|sign)\s+(\S{1,4})$/i.exec(option.trim());
+      const coinsMatch = /^(?:coins|tokens|send)\s+(\d+)$/.exec(key);
+      const behindMatch = /^behind\s+(.+)$/.exec(key);
+      const badgeMatch = /^badge\s+(.+)$/.exec(key);
       if (POSITIONS[key]) placement = { kind: 'at', x: POSITIONS[key][0] * W, y: POSITIONS[key][1] * H };
       // "over 0.4" is a length, not "above an element called 0.4".
       else if (over) enterSeconds = Number(over[1]);
@@ -451,9 +563,13 @@ export function buildMotionStory(
       else if (pictureMatch) pictureName = pictureMatch[1].trim();
       else if (carryMatch) carried = carryMatch[1].trim();
       else if (staggerMatch) stagger = Number(staggerMatch[1]);
+      else if (tokenMatch) token = tokenMatch[1];
+      else if (coinsMatch) coins = Number(coinsMatch[1]);
+      else if (behindMatch) behind = behindMatch[1].trim();
+      else if (badgeMatch) stampIcon = badgeMatch[1].trim();
       else if (ENTER_WORDS[key]) enter = ENTER_WORDS[key];
       else if (LOOP_WORDS[key] !== undefined) loop = LOOP_WORDS[key];
-      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'huge', 'giant', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route', 'ring', 'bar', 'beacon', 'round', 'pole', 'no value', 'still', 'rail', 'no name'].includes(key)) flags.add(key);
+      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'huge', 'giant', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route', 'ring', 'bar', 'beacon', 'round', 'pole', 'no value', 'still', 'rail', 'no name', 'steady', 'no label'].includes(key)) flags.add(key);
       else problems.push(`${where}: did not understand "${option}".`);
     }
 
@@ -614,34 +730,7 @@ export function buildMotionStory(
           align: 'center',
         });
         push(timing(element, 'pop'));
-        if (placement.kind === 'relative' && (placement.side === 'above' || placement.side === 'below')) {
-          const target = byName(placement.to);
-          if (target) {
-            const stem = newMotionElement('line', {
-              id: id('stem'),
-              name: `${element.name} stem`,
-              // Anchors keep a small gap from what they touch; a stem cancels it so it joins box and drawing.
-              from: { ...anchorTo(element.id, placement.side === 'above' ? 'bottom' : 'top'), y: placement.side === 'above' ? -18 : 18 },
-              to: {
-                ...anchorTo(target.element.id, placement.side === 'above' ? 'top' : 'bottom'),
-                // Reach the drawing itself, not the empty margin around a built-in icon.
-                y: (placement.side === 'above' ? 1 : -1) * (18 + (isBuiltInIcon(target.element.assetId ?? '') ? target.element.height * 0.09 : 0)),
-              },
-              arrowStyle: 'thin',
-              strokeWidth: 3,
-              strokeColor: palette?.accent ?? null,
-              head: false,
-              dotStart: false,
-              dotEnd: false,
-              curve: 0,
-            });
-            stem.enterAt = at;
-            stem.enter = 'draw';
-            stem.enterDuration = 0.3;
-            stem.exitAt = until;
-            drafts.push({ element: stem, placement: { kind: 'at', x: 0, y: 0 }, scene, follows: null, sized: true });
-          }
-        }
+        addStem(element, placement, at, until);
         break;
       }
       case 'typed':
@@ -871,6 +960,12 @@ export function buildMotionStory(
       case 'add':
       case 'then': {
         // One more statement on a chain: "add chain "Cannot figure out its finances"".
+        const coinMatch = /^(.+?)\s+(\d+)$/.exec(rest.trim());
+        const tray = coinMatch ? byName(coinMatch[1]) : null;
+        if (coinMatch && tray?.element.kind === 'tray') {
+          addCoins(tray.element, Number(coinMatch[2]), at);
+          break;
+        }
         const match = /^(.+?)\s+["“](.+?)["”]$/.exec(rest);
         const target = match ? byName(match[1]) : null;
         if (!target || target.element.kind !== 'chain' || !match) {
@@ -910,6 +1005,367 @@ export function buildMotionStory(
         push(timing(element, 'draw'));
         if (enterSeconds === null) element.enterDuration = 0.8;
         drafts[drafts.length - 1].placement = { kind: 'at', x: 0, y: 0 };
+        break;
+      }
+      case 'node':
+      case 'badge':
+      case 'seal': {
+        // A round badge: a drawing or a photo in a tinted disc, with its name on a solid chip below.
+        const [label = ''] = quoted(rest);
+        const words = label || rest.replace(/["“”]/g, '').trim();
+        let assetId: string | null = null;
+        let photo = false;
+        const wanted = pictureName ?? iconName;
+        if (wanted) {
+          const asset = findAsset(assets, wanted);
+          const builtIn = asset ? null : findBuiltInIcon(wanted);
+          assetId = asset?.id ?? builtIn?.id ?? null;
+          photo = Boolean(asset) && !iconName;
+          if (!assetId) {
+            missingPictures.push(wanted);
+            problems.push(`${where}: needs a picture of ${wanted}. Upload one named "${wanted}"; a grey placeholder shows until then.`);
+          }
+        } else {
+          const asset = findAsset(assets, words);
+          const builtIn = asset ? null : iconForWords(words);
+          assetId = asset?.id ?? builtIn ?? null;
+          photo = Boolean(asset);
+          if (!assetId) {
+            missingPictures.push(words);
+            problems.push(`${where}: no drawing fits "${words}", so it needs a picture. Upload one named "${words}", or add | icon bank (a grey placeholder shows until then).`);
+          }
+        }
+        const size = sizeWidth ?? (flags.has('small') ? 150 : flags.has('big') ? 280 : 220);
+        const element = newMotionElement('node', {
+          id: id('node'),
+          name: alias ?? words,
+          text: flags.has('no label') ? '' : label,
+          assetId,
+          grayscale: photo ? 1 : 0,
+          width: size,
+          height: size,
+          fontSize: nodeFontSize(size),
+        });
+        push(timing(element, 'pop'));
+        lastImage = element.id;
+        break;
+      }
+      case 'spokes':
+      case 'network':
+      case 'hub': {
+        // Smaller badges round a hub, each joined to it by a dashed line that runs out first.
+        const match = /^(.+?)\s+(\d+)\s*(.*)$/.exec(rest) ?? /^(.+?)\s+(["“].*)$/.exec(rest);
+        const hubName = match ? match[1].replace(/["“”]/g, '').trim() : rest.trim();
+        const hub = byName(hubName);
+        const labels = quoted(match ? match[match.length - 1] : '');
+        const count = labels.length || (match && /^\d+$/.test(match[2]) ? Number(match[2]) : 0);
+        if (!hub || count < 1) {
+          problems.push(`${where}: write it as spokes pboc 6 | icon bank (or give names: spokes pboc "Bank A" "Bank B").`);
+          break;
+        }
+        const icon = iconName ? (findAsset(assets, iconName)?.id ?? findBuiltInIcon(iconName)?.id ?? null) : hub.element.assetId;
+        if (iconName && !icon) problems.push(`${where}: no uploaded picture or built-in icon is called "${iconName}".`);
+        const size = sizeWidth ?? Math.round(Math.max(110, Math.min(150, hub.element.width * 0.6)));
+        const step = stagger ?? Math.min(0.22, 1.4 / count);
+        const ids: string[] = [];
+        for (let index = 0; index < count; index += 1) {
+          const start = at + index * step;
+          const node = newMotionElement('node', {
+            id: id('node'),
+            name: labels[index] ?? `${hub.element.name} ${index + 1}`,
+            text: labels[index] ?? '',
+            assetId: icon,
+            width: size,
+            height: size,
+            fontSize: nodeFontSize(size),
+            enter: 'pop',
+            enterAt: start + 0.5,
+            enterDuration: 0.45,
+            exitAt: until,
+          });
+          const wire = newMotionElement('wire', {
+            id: id('wire'),
+            name: `${hub.element.name} to ${node.name}`,
+            from: anchorTo(hub.element.id),
+            to: anchorTo(node.id),
+            curve: index % 2 ? 0.16 : -0.16,
+            strokeColor: palette?.ink ?? null,
+            enter: 'draw',
+            enterAt: start,
+            enterDuration: 0.6,
+            exitAt: until,
+          });
+          // Placed round the hub once the hub has its spot.
+          drafts.push({ element: wire, placement: { kind: 'at', x: 0, y: 0 }, scene, follows: null, sized: true });
+          drafts.push({ element: node, placement: { kind: 'at', x: 0, y: 0 }, scene, follows: null, sized: true });
+          ids.push(node.id);
+        }
+        spokesOf.set(hub.element.id, ids);
+        fixups.unshift(() => {
+          const box = elementBox(hub.element);
+          const cx = (box.x0 + box.x1) / 2;
+          const cy = (box.y0 + box.y1) / 2;
+          const r = hub.element.width / 2;
+          const rx = r + size * 0.55 + 230;
+          const ry = r + size * 0.55 + 110;
+          ids.forEach((nodeId, index) => {
+            const node = drafts.find((draft) => draft.element.id === nodeId)!.element;
+            // Round the hub, leaving the space straight below it clear for its name and whatever hangs under it.
+            const degrees = count <= 2 ? (index === 0 ? 180 : 0) : 135 + (270 / count) * (index + 0.5);
+            const angle = degrees * (Math.PI / 180);
+            node.x = Math.round(Math.max(size, Math.min(W - size, cx + Math.cos(angle) * rx)));
+            node.y = Math.round(Math.max(size * 0.7, Math.min(H - size, cy + Math.sin(angle) * ry)));
+          });
+        });
+        break;
+      }
+      case 'send':
+      case 'pay':
+      case 'transfer':
+      case 'exchange':
+      case 'swap': {
+        // Coins along a dashed line: send bank -> pboc "¥25 billion", or both ways with <->.
+        const both = /<->|↔/.test(rest) || command === 'exchange' || command === 'swap';
+        const labelStart = rest.search(/["“]/);
+        const ends = (labelStart >= 0 ? rest.slice(0, labelStart) : rest).split(/\s*(?:<->|↔|->|→|=>)\s*|\s+(?:to|and|with)\s+/i).map((part) => part.trim()).filter(Boolean);
+        const labels = quoted(labelStart >= 0 ? rest.slice(labelStart) : '');
+        const isAll = (word: string) => /^(all|spokes|every\w*|each)$/i.test(word.trim());
+        const spokeNames = (hubName: string) => {
+          const hub = byName(hubName);
+          return hub ? (spokesOf.get(hub.element.id) ?? []).map((nodeId) => drafts.find((draft) => draft.element.id === nodeId)!.element.name) : [];
+        };
+        // "send all -> pboc": every badge round the hub sends to it.
+        const pairs: [string, string][] =
+          ends.length !== 2
+            ? []
+            : isAll(ends[0])
+              ? spokeNames(ends[1]).map((name) => [name, ends[1]])
+              : (isAll(ends[1]) ? spokeNames(ends[0]) : ends[1].split(/\s*,\s*/)).map((name) => [ends[0], name]);
+        const from = pairs.length ? byName(pairs[0][0]) : null;
+        if (!from || ends.length !== 2) {
+          problems.push(`${where}: write it as send bank -> pboc "¥25 billion", or exchange bank <-> pboc "¥25 billion" "$1 billion".`);
+          break;
+        }
+        const count = coins ?? (pairs.length > 1 ? 1 : 3);
+        pairs.forEach(([fromName, toName], index) => {
+          const from = byName(fromName);
+          const to = byName(toName);
+          if (!from || !to) {
+            problems.push(`${where}: nothing called "${!from ? fromName : toName}" has been shown yet.`);
+            return;
+          }
+          const sendAt = at + index * 0.25;
+          const lanes: [Draft, Draft, string | undefined][] = both
+            ? [
+                [from, to, labels[0]],
+                [to, from, labels[1]],
+              ]
+            : [[from, to, labels[0]]];
+          for (const [a, b, label] of lanes) {
+            // Reuse a line already drawn between the two (either way round) in this scene.
+            const existing = drafts.find(
+              (draft) =>
+                draft.scene === scene &&
+                draft.element.kind === 'wire' &&
+                (draft.element.exitAt === null || draft.element.exitAt > at) &&
+                ((draft.element.from.elementId === a.element.id && draft.element.to.elementId === b.element.id) || (draft.element.from.elementId === b.element.id && draft.element.to.elementId === a.element.id)) &&
+                (!both || (draft.element.from.elementId === a.element.id && (draft.element.lane ?? 0) !== 0)),
+            );
+            const wire =
+              existing?.element ??
+              newMotionElement('wire', {
+                id: id('wire'),
+                name: alias ?? `${a.element.name} to ${b.element.name}`,
+                from: anchorTo(a.element.id),
+                to: anchorTo(b.element.id),
+                lane: both ? 26 : 0,
+                curve: 0,
+                strokeColor: palette?.tone ?? null,
+                items: [],
+                sends: [],
+              });
+            const back = wire.from.elementId !== a.element.id;
+            const sign = token ?? currencySign(label ?? '') ?? '';
+            if (!existing) {
+              wire.token = sign;
+              timing(wire, 'draw');
+              wire.enterDuration = enterSeconds ?? 0.7;
+              drafts.push({ element: wire, placement: { kind: 'at', x: 0, y: 0 }, scene, follows: null, sized: true });
+            } else if (!wire.token && sign) wire.token = sign;
+            if (label) wire.items = [...(wire.items ?? []), { text: label, placeholder: '', revealAt: sendAt + (existing ? 0 : 0.5), checkAt: null, strikeAt: null }];
+            wire.sends = [...(wire.sends ?? []), { at: sendAt + (existing ? 0 : 0.6), count, back, steady: flags.has('steady') }];
+          }
+        });
+        break;
+      }
+      case 'tray':
+      case 'reserves':
+      case 'pot': {
+        // A solid tray that coins drop into; add more later with "deposit reserves 5".
+        const [label = ''] = quoted(rest);
+        const count = coins ?? (/\b(\d+)\b/.exec(rest.replace(/["“][^"”]*["”]/g, ''))?.[1] ? Number(/\b(\d+)\b/.exec(rest.replace(/["“][^"”]*["”]/g, ''))![1]) : 0);
+        const coin = Math.round((sizeWidth ?? 46) as number);
+        const element = newMotionElement('tray', {
+          id: id('tray'),
+          name: alias ?? (label || 'tray'),
+          text: label,
+          token: token ?? currencySign(label),
+          items: Array.from({ length: count }, (_, index) => ({ text: '', placeholder: '', revealAt: at + 0.35 + index * 0.12, checkAt: null, strikeAt: null })),
+          fontSize: coin,
+        });
+        sizeTray(element);
+        push(timing(element, 'pop'));
+        addStem(element, placement, at, until);
+        break;
+      }
+      case 'deposit':
+      case 'drop': {
+        const match = /^(.+?)\s+(\d+)$/.exec(rest.trim());
+        const target = match ? byName(match[1]) : null;
+        if (!match || !target || target.element.kind !== 'tray') {
+          problems.push(`${where}: write it as deposit reserves 5 (after a tray called reserves).`);
+          break;
+        }
+        addCoins(target.element, Number(match[2]), at);
+        break;
+      }
+      case 'grid':
+      case 'many':
+      case 'rows': {
+        // The same drawing many times over, popping in row by row: grid 19 bank.
+        const match = /^(\d+)\s+(.+)$/.exec(rest.trim());
+        if (!match) {
+          problems.push(`${where}: write it as grid 19 bank | as banks.`);
+          break;
+        }
+        const count = Math.min(200, Number(match[1]));
+        const name = match[2].replace(/["“”]/g, '').trim();
+        const asset = findAsset(assets, name);
+        const builtIn = asset ? null : findBuiltInIcon(name);
+        if (!asset && !builtIn) problems.push(`${where}: no uploaded picture or built-in icon is called "${name}".`);
+        const columns = gridColumns(count);
+        const rows = Math.ceil(count / columns);
+        const tile = sizeWidth ? sizeWidth / columns : Math.max(70, Math.min(140, (H * 0.68) / rows / 0.92, (W * 0.42) / columns));
+        const element = newMotionElement('grid', {
+          id: id('grid'),
+          name: alias ?? name,
+          assetId: asset?.id ?? builtIn?.id ?? null,
+          count,
+          width: Math.round(tile * columns),
+          height: Math.round(tile * 0.92 * rows),
+        });
+        push(timing(element, 'pop'));
+        if (enterSeconds === null) element.enterDuration = Math.min(2.4, Math.max(0.8, count * 0.07));
+        break;
+      }
+      case 'stamp':
+      case 'attach':
+      case 'tagged': {
+        // A small badge (a document unless another is named) on the corner of each tile, or of one thing.
+        const target = byName(rest.replace(/["“”]/g, '').trim());
+        if (!target) {
+          problems.push(`${where}: nothing called "${rest.trim()}" has been shown yet.`);
+          break;
+        }
+        target.element.stampAt = at;
+        target.element.stampUntil = until;
+        target.element.stampIcon = stampIcon ?? iconName ?? 'document';
+        break;
+      }
+      case 'stack':
+      case 'pile':
+      case 'cash': {
+        // Bundles of notes stacked layer by layer; "| behind eu" builds it up behind a building.
+        const count = Math.max(1, Math.min(40, Number(/\d+/.exec(rest)?.[0] ?? 6)));
+        const target = behind ? byName(behind) : null;
+        if (behind && !target) problems.push(`${where}: nothing called "${behind}" to stand behind.`);
+        let width = sizeWidth ?? 360;
+        let height = stackLayer(width) * (count + 0.4);
+        if (target) {
+          // Behind a building the pile is a little wider than it and rises well above its roof.
+          const box = elementBox(target.element);
+          const icon = isBuiltInIcon(target.element.assetId ?? '') && target.element.kind === 'image';
+          if (!sizeWidth) width = Math.round((box.x1 - box.x0) * (icon ? 0.98 : 1.06));
+          height = (box.y1 - box.y0) * (icon ? 0.82 : 1) * 1.3;
+        }
+        const element = newMotionElement('stack', {
+          id: id('stack'),
+          name: alias ?? 'stack',
+          count,
+          width,
+          height: Math.round(height),
+        });
+        push(timing(element, 'rise'));
+        if (target) {
+          drafts[drafts.length - 1].placement = { kind: 'behind', to: target.element.id };
+          behindOf.push([element.id, target.element.id]);
+        }
+        break;
+      }
+      case 'take':
+      case 'split':
+      case 'lift': {
+        // Lifts the top layers off a stack and slides them to their own spot: take fund 3 | right of fund.
+        const match = /^(.+?)\s+(\d+)$/.exec(rest.trim());
+        const source = match ? byName(match[1]) : null;
+        if (!match || !source || source.element.kind !== 'stack') {
+          problems.push(`${where}: write it as take fund 3 | right of fund (after a stack called fund).`);
+          break;
+        }
+        const taken = Math.min(Number(match[2]), source.element.count ?? 1);
+        source.element.taken = taken;
+        source.element.takenAt = at;
+        const width = sizeWidth ?? Math.round(source.element.width * 0.55);
+        // Layers keep the thickness they had in the stack they came from.
+        const layer = source.element.height / ((source.element.count ?? 1) + 0.4);
+        const element = newMotionElement('stack', {
+          id: id('stack'),
+          name: alias ?? `${source.element.name} part`,
+          count: taken,
+          width,
+          height: Math.round(layer * (taken + 0.4)),
+          fromId: source.element.id,
+        });
+        if (placement.kind === 'auto') placement = { kind: 'relative', to: source.element.id, side: 'right' };
+        push(timing(element, 'none'));
+        if (enterSeconds === null) element.enterDuration = 1.1;
+        break;
+      }
+      case 'spotlight':
+      case 'sweep':
+      case 'single': {
+        // A ring that sweeps round a badge to single it out.
+        const target = byName(rest);
+        if (!target || target.element.kind !== 'node') {
+          problems.push(`${where}: spotlight works on a round badge (node); nothing like that is called "${rest.trim()}".`);
+          break;
+        }
+        target.element.spotAt = at;
+        break;
+      }
+      case 'corner':
+      case 'aside':
+      case 'disclaimer': {
+        // A quiet note in the bottom-left corner that stays through every scene.
+        const [text = ''] = quoted(rest);
+        const element = newMotionElement('text', {
+          id: id('corner'),
+          name: alias ?? 'corner',
+          text: text || rest,
+          textStyle: 'plain',
+          font: 'sans',
+          fontSize: 26,
+          fontWeight: 500,
+          color: palette?.ink ?? null,
+          align: 'left',
+          width: 700,
+        });
+        timing(element, 'fade');
+        element.exitAt = until;
+        element.x = Math.round(64 * (W / 1920) + 350);
+        element.y = Math.round(H - 52 * (H / 1080));
+        drafts.push({ element, placement: { kind: 'at', x: element.x, y: element.y }, scene: -1, follows: null, sized: true });
+        persistent.add(element.id);
         break;
       }
       case 'stat':
@@ -978,6 +1434,30 @@ export function buildMotionStory(
         const flag = findFlag(countryQuery) ?? findFlag(rest);
         if (!flag) {
           problems.push(`${where}: "${countryQuery || rest}" is not in the built-in flag set. Try US, UK, China, Germany, India, Brazil, South Africa…`);
+          break;
+        }
+        // "flag France on treasury": a small flag on a pole planted on top of something.
+        const planted = /^(.+?)\s+on\s+(.+)$/i.exec(unquoted);
+        if (planted) {
+          const country = findFlag(planted[1]);
+          const target = byName(planted[2]);
+          if (!country || !target) {
+            problems.push(`${where}: write it as flag France on treasury (a country, then something already shown).`);
+            break;
+          }
+          const width = sizeWidth ?? 84;
+          const element = newMotionElement('flag', { id: id('flag'), name: alias ?? `${country.name} flag`, flagCode: country.iso2, flagShape: 'rect', flagPole: true, text: '', width, height: Math.round(width * 0.87) });
+          push(timing(element, 'rise'));
+          drafts[drafts.length - 1].placement = { kind: 'at', x: 0, y: 0 };
+          fixups.push(() => {
+            const box = elementBox(target.element);
+            const inset = isBuiltInIcon(target.element.assetId ?? '') && target.element.kind === 'image' ? (box.y1 - box.y0) * 0.09 : 0;
+            const flagHeight = width * (2 / 3);
+            const pole = Math.max(3, width * 0.018);
+            // The pole's foot rests on the top edge, at the middle.
+            element.x = Math.round((box.x0 + box.x1) / 2 + (width + pole * 2) / 2 - pole / 2);
+            element.y = Math.round(box.y0 + inset - flagHeight * 0.49);
+          });
           break;
         }
         const caption = unquoted ? quotedParts.join(' ') : quotedParts.slice(1).join(' ');
@@ -1275,6 +1755,7 @@ export function buildMotionStory(
       case 'clear':
       case 'next': {
         for (const draft of drafts) {
+          if (persistent.has(draft.element.id)) continue;
           if (draft.element.exitAt === null || draft.element.exitAt > at) {
             if (draft.element.enterAt < at) draft.element.exitAt = at;
           }
@@ -1306,7 +1787,15 @@ export function buildMotionStory(
     return clean;
   });
 
-  const elements = drafts.map((draft) => draft.element);
+  let elements = drafts.map((draft) => draft.element);
+  // A stack built up behind a building is drawn just before it.
+  for (const [stackId, targetId] of behindOf) {
+    const stack = elements.find((element) => element.id === stackId);
+    if (!stack) continue;
+    elements = elements.filter((element) => element.id !== stackId);
+    const index = elements.findIndex((element) => element.id === targetId);
+    elements.splice(Math.max(0, index), 0, stack);
+  }
   return { elements, camera: resolvedCamera, problems, palette, background, missingPictures, lastSecond: Math.max(lastMotionSecond(elements), ...resolvedCamera.map((key) => key.at)) };
 }
 
@@ -1388,10 +1877,40 @@ function layout(drafts: Draft[], W: number, H: number) {
       }
     }
 
+    // Round badges without a spot stand in a row across the middle, like portrait cards.
+    const badges = group.filter((draft) => draft.element.kind === 'node' && draft.placement.kind === 'auto');
+    if (badges.length) {
+      const gap = 150 * (W / 1920);
+      const total = badges.reduce((sum, draft) => sum + draft.element.width, 0) + gap * (badges.length - 1);
+      const fit = Math.min(1, (W * 0.86) / total);
+      let x = (W - total * fit) / 2;
+      for (const draft of badges) {
+        const element = draft.element;
+        if (fit < 1) {
+          element.width = Math.round(element.width * fit);
+          element.height = element.width;
+          element.fontSize = nodeFontSize(element.width);
+        }
+        element.x = Math.round(x + element.width / 2);
+        element.y = Math.round(H * 0.44);
+        x += element.width + gap * fit;
+      }
+    }
+
     for (const draft of group) {
       const element = draft.element;
+      if (draft.placement.kind === 'behind') {
+        const target = drafts.find((entry) => entry.element.id === (draft.placement as { to: string }).to)?.element;
+        if (target) {
+          const box = elementBox(target);
+          const inset = isBuiltInIcon(target.assetId ?? '') && target.kind === 'image' ? (box.y1 - box.y0) * 0.1 : 0;
+          element.x = Math.round((box.x0 + box.x1) / 2);
+          element.y = Math.round(box.y1 - inset - element.height / 2);
+        }
+        continue;
+      }
       if (draft.placement.kind === 'at') {
-        if (element.kind !== 'arrow' && element.kind !== 'flow' && element.kind !== 'line') {
+        if (element.kind !== 'arrow' && element.kind !== 'flow' && element.kind !== 'line' && element.kind !== 'wire') {
           element.x = Math.round(draft.placement.x);
           element.y = Math.round(draft.placement.y);
         }
@@ -1404,7 +1923,13 @@ function layout(drafts: Draft[], W: number, H: number) {
         continue;
       }
       if (element.kind === 'image' || element.kind === 'stat' || element.kind === 'meter' || element.kind === 'flag' || element.kind === 'pulse' || element.kind === 'person') continue;
-      if (element.kind === 'country' || element.kind === 'chain' || element.kind === 'branches') {
+      if (element.kind === 'node') continue;
+      if (element.kind === 'tray') {
+        element.x = Math.round(W / 2);
+        element.y = Math.round(H * 0.72);
+        continue;
+      }
+      if (element.kind === 'country' || element.kind === 'chain' || element.kind === 'branches' || element.kind === 'grid' || element.kind === 'stack') {
         element.x = Math.round(W / 2);
         element.y = Math.round(H / 2);
         continue;
@@ -1476,7 +2001,7 @@ function lookUp(drafts: Draft[], name: string): Draft | null {
   );
 }
 
-const isConnector = (element: MotionElement) => element.kind === 'arrow' || element.kind === 'flow' || element.kind === 'line';
+const isConnector = (element: MotionElement) => element.kind === 'arrow' || element.kind === 'flow' || element.kind === 'line' || element.kind === 'wire';
 
 function placeBeside(element: MotionElement, target: MotionElement, side: 'below' | 'above' | 'left' | 'right') {
   const box = elementBox(target);
@@ -1509,7 +2034,7 @@ function placeBeside(element: MotionElement, target: MotionElement, side: 'below
     case 'below':
     default:
       element.x = (box.x0 + box.x1) / 2;
-      element.y = box.y1 + gap + halfH;
+      element.y = box.y1 + gap + halfH + (target.kind === 'node' ? nodeChipHeight(target) + (element.kind === 'tray' ? 40 : 0) : 0);
       // A chip wider than the figure above it starts where the figure starts, rather than reaching back over its neighbour.
       if (target.kind === 'text' && element.kind === 'text' && halfW > (box.x1 - box.x0) / 2) element.x = box.x0 + halfW;
       break;

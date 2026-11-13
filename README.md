@@ -143,10 +143,22 @@ fine lines, a red pen for marks and green ticks. Everything follows the beats:
 | `typed "Joined the WTO in 2001" \| below jiang` | Typewritten words, typed as they are said. |
 | `chain "A country that cannot feed itself" "cannot save" \| stagger 1.6` / `add chain "…"` | Statements down the middle joined by thin red lines, each typed in turn. |
 | `arrow card -> caption` | In this look a fine curved arrow in the main colour. |
+| `node "Commercial bank"` (or `\| icon bank`, `\| image Soros`) | A round badge: the drawing that fits its name (or a black-and-white photo) in a tinted disc, its name on a chip below. Badges line up across the middle. |
+| `spokes pboc 6 \| icon bank` (or `spokes pboc "Bank A" "Bank B"`) | Smaller badges round a hub, each joined by a dashed line that runs out first; the space under the hub stays clear. |
+| `send bank -> pboc "¥7 billion"` / `exchange bank <-> pboc "¥7 billion" "$1 billion"` | Coins carrying the currency sign travel along a dashed line, with the amount on a chip; `<->` runs a line each way. `send all -> pboc` and `send pboc -> all` use every spoke; `\| coins 5`, `\| token $`, `\| steady`. |
+| `tray \| below pboc \| token $ \| as reserves` then `deposit reserves 5` | A tray joined under a badge that coins drop into; it widens, then grows a row, as they arrive. |
+| `grid 19 bank \| as banks` | The same drawing many times over, popping in row by row. |
+| `stamp banks` / `0:37-0:41 stamp banks` / `stamp ecb \| badge document` | A small red document badge on every tile (or on one thing); with a time range they come off again in reverse. |
+| `stack 9 \| behind eu \| as fund` | Bundles of notes built up layer by layer, behind a building and above its roof (or on their own). |
+| `take fund 4 \| at 52% 60% \| as loan` | Lifts the top layers off a stack and slides them to their spot; the gap stays as pale ghosts. |
+| `flag France on treasury` | A small flag on a pole planted on the roof. |
+| `spotlight manager` | A ring sweeps round a badge to single it out. |
+| `corner "Simplified explanation"` | A quiet note in the bottom-left corner that stays through every scene. |
 
 **Pictures are asked for in the beat.** `person "Hu Jintao" …` looks for an upload called Hu Jintao
 (or name another with `| image …`). Until it is uploaded the card shows a grey "picture needed"
-placeholder, and Build lists every missing picture by name. The same goes for `image "IMF building"`.
+placeholder, and Build lists every missing picture by name. The same goes for `image "IMF building"`, and for
+a badge whose name no built-in drawing fits (`node "George Soros"` asks for a picture called George Soros).
 
 ## Clean a screenshot
 

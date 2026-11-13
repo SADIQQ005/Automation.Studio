@@ -1151,7 +1151,7 @@ const motionExitSchema = z.enum(['none', 'fade', 'sink', 'to-left', 'to-right', 
 export const motionElementSchema = z.object({
   id: z.string().min(1),
   name: z.string().default(''),
-  kind: z.enum(['image', 'text', 'stat', 'meter', 'flag', 'pulse', 'arrow', 'flow', 'line', 'shape', 'country', 'branches', 'person', 'chain']),
+  kind: z.enum(['image', 'text', 'stat', 'meter', 'flag', 'pulse', 'arrow', 'flow', 'line', 'shape', 'country', 'branches', 'person', 'chain', 'node', 'wire', 'tray', 'grid', 'stack']),
   enabled: z.boolean().default(true),
   x: z.number().default(motionBase.x),
   y: z.number().default(motionBase.y),
@@ -1238,6 +1238,19 @@ export const motionElementSchema = z.object({
   crossAt: z.number().min(0).nullable().optional(),
   dimAt: z.number().min(0).nullable().optional(),
   carry: z.string().optional(),
+  count: z.number().int().min(0).max(400).optional(),
+  token: z.string().max(4).optional(),
+  sends: z
+    .array(z.object({ at: z.number().min(0), count: z.number().int().min(1).max(60).default(3), back: z.boolean().default(false), steady: z.boolean().default(false) }))
+    .optional(),
+  lane: z.number().optional(),
+  stampAt: z.number().min(0).nullable().optional(),
+  stampUntil: z.number().min(0).nullable().optional(),
+  stampIcon: z.string().optional(),
+  spotAt: z.number().min(0).nullable().optional(),
+  taken: z.number().int().min(0).optional(),
+  takenAt: z.number().min(0).nullable().optional(),
+  fromId: z.string().nullable().optional(),
 });
 
 const motionDefaults = defaultMotionContent();

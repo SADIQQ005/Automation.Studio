@@ -173,6 +173,11 @@ const KIND_DEFAULTS: Record<MotionElementKind, Partial<MotionElement>> = {
   country: { width: 560, height: 520, enter: 'pop', enterDuration: 0.7, countryId: 'FRA', text: 'FRANCE', font: 'condensed', fontSize: 64, fontWeight: 700, uppercase: true },
   branches: { width: 760, height: 420, enter: 'draw', enterDuration: 0.9, font: 'condensed', fontSize: 44, fontWeight: 700, uppercase: true, align: 'left', strokeWidth: 4, items: [] },
   person: { width: 300, height: 560, enter: 'rise', enterDuration: 0.6, text: 'First Last', subtext: '', font: 'sans', fontSize: 34, fontWeight: 700 },
+  node: { width: 220, height: 220, enter: 'pop', enterDuration: 0.5, text: '', font: 'sans', fontSize: 30, fontWeight: 600 },
+  wire: { width: 10, height: 10, enter: 'draw', enterDuration: 0.7, text: '', font: 'sans', fontSize: 26, fontWeight: 700, strokeWidth: 3.5, curve: 0 },
+  tray: { width: 420, height: 160, enter: 'pop', enterDuration: 0.5, text: '', font: 'sans', fontSize: 26, fontWeight: 600, items: [] },
+  grid: { width: 520, height: 650, enter: 'pop', enterDuration: 1.2, count: 12 },
+  stack: { width: 380, height: 260, enter: 'rise', enterDuration: 1.2, count: 8 },
   chain: { width: 1000, height: 420, enter: 'type', enterDuration: 0.9, font: 'mono', fontSize: 46, fontWeight: 600, align: 'center', strokeWidth: 3, items: [] },
 };
 

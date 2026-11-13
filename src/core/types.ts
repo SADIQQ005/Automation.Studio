@@ -1614,7 +1614,12 @@ export type MotionElementKind =
   | 'country'
   | 'branches'
   | 'person'
-  | 'chain';
+  | 'chain'
+  | 'node'
+  | 'wire'
+  | 'tray'
+  | 'grid'
+  | 'stack';
 
 /**
  * How text is dressed: plain words, a bold heading, an orange tag, a label
@@ -1839,6 +1844,34 @@ export interface MotionElement {
   dimAt?: number | null;
   /** A rail connector carries a small document with this title along it. */
   carry?: string;
+  /** Grid: how many tiles; stack: how many layers of bundles. */
+  count?: number;
+  /** Wire and tray: the symbol printed on each coin ($, €, ¥…); empty draws a plain coin. */
+  token?: string;
+  /** Wire: coins sent along it (back runs from the far end to the near end). */
+  sends?: MotionSend[];
+  /** Wire: pixels it sits to one side of the straight line, so two can run side by side. */
+  lane?: number;
+  /** A small badge (a document, by default) stuck on the corner, or on every tile of a grid. */
+  stampAt?: number | null;
+  stampUntil?: number | null;
+  stampIcon?: string;
+  /** Node: a ring that sweeps round it to single it out. */
+  spotAt?: number | null;
+  /** Stack: layers lifted off the top (drawn as pale ghosts) and when. */
+  taken?: number;
+  takenAt?: number | null;
+  /** Stack: slides in from this element's place (the stack it was taken from). */
+  fromId?: string | null;
+}
+
+/** Coins sent along a wire. */
+export interface MotionSend {
+  at: number;
+  count: number;
+  back: boolean;
+  /** Keep sending for as long as the wire is on screen. */
+  steady: boolean;
 }
 
 export interface MotionCameraKey {

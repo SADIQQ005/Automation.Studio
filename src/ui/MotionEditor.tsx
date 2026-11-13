@@ -89,6 +89,11 @@ const KIND_LABEL: Record<MotionElementKind, string> = {
   branches: 'Branch tree',
   person: 'Portrait card',
   chain: 'Statement chain',
+  node: 'Round badge',
+  wire: 'Dashed link',
+  tray: 'Coin tray',
+  grid: 'Icon grid',
+  stack: 'Money stack',
 };
 
 const ENTER_OPTIONS: { value: MotionEnter; label: string }[] = [
@@ -313,6 +318,13 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <span className="font-mono">fill conditions 1 "…"</span>, <span className="font-mono">check conditions</span>, <span className="font-mono">strike conditions 2</span>,{' '}
             <span className="font-mono">person "Name" "Start – End"</span> (asks for a picture called Name), <span className="font-mono">cross NAME</span>, <span className="font-mono">dim NAME</span>,{' '}
             <span className="font-mono">typed "…"</span>, <span className="font-mono">chain "…" "…"</span> and <span className="font-mono">add chain "…"</span>.
+          </div>
+          <div>
+            <b>Networks and money</b> — <span className="font-mono">node "Commercial bank"</span> (round badge), <span className="font-mono">spokes pboc 6 | icon bank</span>,{' '}
+            <span className="font-mono">send bank -&gt; pboc "¥7 billion"</span>, <span className="font-mono">exchange bank &lt;-&gt; pboc "¥7 billion" "$1 billion"</span>, <span className="font-mono">send all -&gt; pboc</span>,{' '}
+            <span className="font-mono">tray | below pboc | token $ | as reserves</span> + <span className="font-mono">deposit reserves 5</span>, <span className="font-mono">grid 19 bank | as banks</span>,{' '}
+            <span className="font-mono">stamp banks</span>, <span className="font-mono">stack 9 | behind eu | as fund</span>, <span className="font-mono">take fund 4 | right of fund</span>,{' '}
+            <span className="font-mono">flag France on treasury</span>, <span className="font-mono">spotlight NAME</span>, <span className="font-mono">corner "Simplified explanation"</span>.
           </div>
           <div>
             <b>Page</b> — <span className="font-mono">section 3</span> (red §3 at the top left), <span className="font-mono">kicker "Chapter three · …"</span>,{' '}
