@@ -1,5 +1,7 @@
 import type {
   AssetRef,
+  BackgroundSettings,
+  MotionItem,
   CanvasSettings,
   MotionAnchor,
   MotionCameraKey,
@@ -14,6 +16,7 @@ import { anchorAt, anchorTo, newMotionElement } from './defaults';
 import { elementBox, lastMotionSecond } from './animate';
 import { findBuiltInIcon, isBuiltInIcon } from './icons';
 import { findFlag } from '../infographic/flags';
+import { findCountry } from '../map/data';
 import { parseCounterTarget } from '../text/counter';
 
 /** Everything the story builds carries this prefix, so a rebuild replaces only its own work. */
@@ -29,6 +32,75 @@ const STORY_STYLE_PALETTES: Record<string, MotionPalette> = {
   'pictogram-comparison': { accent: '#963A5B', ink: '#26252B', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F6F4F1', highlight: '#5D9296', pen: '#963A5B' },
   'orbital-route': { accent: '#D90D36', ink: '#343536', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F4F4EF', highlight: '#E89AAA', pen: '#D90D36' },
   'paired-stat-bubbles': { accent: '#E3133B', ink: '#292927', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F1F1EB', highlight: '#CFD1CB', pen: '#E3133B' },
+  // Clean explainer: flat tonal blues on warm grey paper, a red pen for marks, green ticks.
+  clean: {
+    accent: '#34457F',
+    ink: '#1F2331',
+    muted: '#8E949F',
+    onAccent: '#FFFFFF',
+    card: '#F7F4EE',
+    highlight: '#E58A7E',
+    pen: '#C7473A',
+    look: 'clean',
+    deep: '#22305E',
+    tone: '#5A78BE',
+    pale: '#C4D2EE',
+    good: '#4E8C5E',
+  },
+};
+
+/** Style names that also mean "clean". */
+const STYLE_ALIASES: Record<string, string> = { explainer: 'clean', 'clean-explainer': 'clean', realistic: 'clean' };
+
+/** The page a style sets: clean uses warm grey paper with a faint grid at the edges and a soft light in the middle. */
+const STORY_STYLE_BACKGROUNDS: Record<string, Partial<BackgroundSettings>> = {
+  clean: { color: '#EAE6DD', glow: 48, vignette: 22, grid: 16, ruled: 0, texture: 3 },
+};
+
+/**
+ * Wraps words into lines of at most `max` characters, evened out so no word is left alone on
+ * its line ("A country that / cannot feed itself", not "A country that cannot feed / itself").
+ */
+function wrapWords(text: string, max: number): string {
+  const greedy = (words: string[], limit: number) => {
+    const lines: string[] = [];
+    let line = '';
+    for (const word of words) {
+      if (line && (line + ' ' + word).length > limit) {
+        lines.push(line);
+        line = word;
+      } else line = line ? `${line} ${word}` : word;
+    }
+    lines.push(line);
+    return lines;
+  };
+  return text
+    .split('\n')
+    .map((paragraph) => {
+      const words = paragraph.split(/\s+/).filter(Boolean);
+      const lines = greedy(words, max);
+      if (lines.length < 2) return lines.join('\n');
+      // The narrowest width that still needs no more lines.
+      let best = lines;
+      for (let limit = max - 1; limit >= Math.max(...words.map((word) => word.length)); limit -= 1) {
+        const tried = greedy(words, limit);
+        if (tried.length > lines.length) break;
+        best = tried;
+      }
+      return best.join('\n');
+    })
+    .join('\n');
+}
+
+/** Portrait card height for its width: photo, name band and the date tab. */
+const personHeight = (width: number, hasDates: boolean) => Math.round(width * 1.25 + width * 0.36 + (hasDates ? width * 0.27 : 0));
+
+/** Branch tree layout (matches the drawing): words start this far in, rows this far apart. */
+const BRANCH_TEXT_X = 300;
+const branchSize = (items: MotionItem[], fontSize: number) => {
+  const longest = Math.max(8, ...items.map((item) => Math.max(...[item.text, item.placeholder].map((text) => Math.max(...text.split('\n').map((line) => line.length))))));
+  const lines = Math.max(1, ...items.map((item) => item.text.split('\n').length));
+  return { width: Math.round(BRANCH_TEXT_X + Math.min(760, longest * fontSize * 0.5) + fontSize * 1.4), height: Math.round(items.length * fontSize * (lines > 1 ? 2.6 : 1.9)) };
 };
 
 export const normalizeName = (value: string) =>
@@ -122,6 +194,8 @@ const TEXT_SIZES: Record<MotionTextStyle, number> = {
   kicker: 28,
   section: 76,
   footnote: 22,
+  box: 40,
+  mono: 46,
 };
 
 const TEXT_WEIGHTS: Record<MotionTextStyle, number> = {
@@ -140,9 +214,11 @@ const TEXT_WEIGHTS: Record<MotionTextStyle, number> = {
   kicker: 600,
   section: 700,
   footnote: 400,
+  box: 700,
+  mono: 600,
 };
 
-const TEXT_WIDTHS: Partial<Record<MotionTextStyle, number>> = { caption: 460, heading: 1500, kicker: 1300, note: 210, section: 200, footnote: 900, ledger: 1200 };
+const TEXT_WIDTHS: Partial<Record<MotionTextStyle, number>> = { box: 520, mono: 900, caption: 460, heading: 1500, kicker: 1300, note: 210, section: 200, footnote: 900, ledger: 1200 };
 
 const TEXT_ALIGN: Partial<Record<MotionTextStyle, MotionElement['align']>> = {
   caption: 'left',
@@ -208,6 +284,10 @@ export interface MotionStoryResult {
   problems: string[];
   /** Palette selected by a `style NAME` beat, or null when the story has none. */
   palette: MotionPalette | null;
+  /** Page settings a style beat sets (paper colour, grid, light), or null. */
+  background: Partial<BackgroundSettings> | null;
+  /** Pictures the beats ask for that have not been uploaded yet, by name. */
+  missingPictures: string[];
   /** Seconds the last thing finishes, for sizing the clip. */
   lastSecond: number;
 }
@@ -263,6 +343,8 @@ export function buildMotionStory(
   const drafts: Draft[] = [];
   const camera: MotionCameraKey[] = [];
   let palette: MotionPalette | null = null;
+  let background: Partial<BackgroundSettings> | null = null;
+  const missingPictures: string[] = [];
   let scene = 0;
   let serial = 0;
   let callouts = 0;
@@ -321,6 +403,9 @@ export function buildMotionStory(
     let segmentCount: number | null = null;
     let pulseSpeed: number | null = null;
     let pulseStrength: number | null = null;
+    let pictureName: string | null = null;
+    let carried: string | null = null;
+    let stagger: number | null = null;
     const flags = new Set<string>();
     for (const option of optionParts) {
       const key = option.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -339,6 +424,9 @@ export function buildMotionStory(
       const segmentsMatch = /^segments\s+(\d+)$/.exec(key);
       const speedMatch = /^speed\s+(\d+(?:\.\d+)?)$/.exec(key);
       const strengthMatch = /^strength\s+(\d+(?:\.\d+)?)$/.exec(key);
+      const pictureMatch = /^(?:image|photo|picture)\s+["“]?(.+?)["”]?$/i.exec(option.trim());
+      const carryMatch = /^carry(?:ing)?\s+["“]?(.+?)["”]?$/i.exec(option.trim());
+      const staggerMatch = /^(?:stagger|every)\s+(\d+(?:\.\d+)?)s?$/.exec(key);
       if (POSITIONS[key]) placement = { kind: 'at', x: POSITIONS[key][0] * W, y: POSITIONS[key][1] * H };
       // "over 0.4" is a length, not "above an element called 0.4".
       else if (over) enterSeconds = Number(over[1]);
@@ -360,9 +448,12 @@ export function buildMotionStory(
       else if (segmentsMatch) segmentCount = Number(segmentsMatch[1]);
       else if (speedMatch) pulseSpeed = Number(speedMatch[1]);
       else if (strengthMatch) pulseStrength = Number(strengthMatch[1]);
+      else if (pictureMatch) pictureName = pictureMatch[1].trim();
+      else if (carryMatch) carried = carryMatch[1].trim();
+      else if (staggerMatch) stagger = Number(staggerMatch[1]);
       else if (ENTER_WORDS[key]) enter = ENTER_WORDS[key];
       else if (LOOP_WORDS[key] !== undefined) loop = LOOP_WORDS[key];
-      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'huge', 'giant', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route', 'ring', 'bar', 'beacon', 'round', 'pole', 'no value', 'still'].includes(key)) flags.add(key);
+      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'huge', 'giant', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route', 'ring', 'bar', 'beacon', 'round', 'pole', 'no value', 'still', 'rail', 'no name'].includes(key)) flags.add(key);
       else problems.push(`${where}: did not understand "${option}".`);
     }
 
@@ -392,9 +483,13 @@ export function buildMotionStory(
 
     switch (command) {
       case 'style': {
-        const styleName = rest.toLowerCase().replace(/^['"]|['"]$/g, '').trim();
+        const typed = rest.toLowerCase().replace(/^['"]|['"]$/g, '').trim();
+        const styleName = STYLE_ALIASES[typed] ?? typed;
         const stylePalette = STORY_STYLE_PALETTES[styleName];
-        if (stylePalette) palette = stylePalette;
+        if (stylePalette) {
+          palette = stylePalette;
+          background = STORY_STYLE_BACKGROUNDS[styleName] ?? null;
+        }
         else problems.push(`${where}: unknown style "${rest}". Try ${Object.keys(STORY_STYLE_PALETTES).join(', ')}.`);
         break;
       }
@@ -452,6 +547,10 @@ export function buildMotionStory(
         // "box" asks for the older boxed looks: a filled tag, or a condensed accent number.
         if (flags.has('box') && command === 'tag') style = 'tag';
         if (flags.has('box') && command === 'number') style = 'number';
+        // The clean look: tags are solid chips, figures are plain dark numbers.
+        const clean = palette?.look === 'clean';
+        if (clean && command === 'tag') style = 'tag';
+        if (clean && (command === 'number' || command === 'figure')) style = 'number';
         const big = flags.has('big');
         const small = flags.has('small');
         // huge and giant: poster-sized words that fill the frame.
@@ -478,7 +577,339 @@ export function buildMotionStory(
           align: scaleBy >= 2.2 ? 'center' : TEXT_ALIGN[style] ?? 'center',
           countUp: flags.has('count') || ((style === 'number' || style === 'ledger') && /\d/.test(first)),
         });
-        push(timing(element, TEXT_ENTER[style] ?? 'rise'), lastImage);
+        if (clean && style === 'number') {
+          element.color = palette?.ink ?? null;
+          element.font = 'sans';
+          element.fontWeight = 600;
+          element.fontSize = Math.round(58 * scaleBy);
+          element.countUp = flags.has('count');
+          element.letterSpacing = 0;
+        }
+        if (clean && style === 'tag') {
+          element.font = 'sans';
+          element.fontWeight = 600;
+          element.uppercase = false;
+          element.letterSpacing = 0;
+          element.fontSize = Math.round(38 * scaleBy);
+        }
+        push(timing(element, clean && style === 'tag' ? 'wipe' : TEXT_ENTER[style] ?? 'rise'), lastImage);
+        break;
+      }
+      case 'box':
+      case 'sign': {
+        // A solid label box, joined to what it names by a short stem when it sits above or below it.
+        const [first = ''] = quoted(rest);
+        const scaleBy = flags.has('big') ? 1.3 : flags.has('small') ? 0.8 : 1;
+        const element = newMotionElement('text', {
+          id: id('box'),
+          name: alias ?? first.slice(0, 40),
+          text: wrapWords(first.toUpperCase(), 18),
+          textStyle: 'box',
+          font: 'condensed',
+          fontSize: Math.round(TEXT_SIZES.box * scaleBy),
+          fontWeight: 700,
+          uppercase: true,
+          letterSpacing: 0.5,
+          width: sizeWidth ?? Math.round(TEXT_WIDTHS.box! * scaleBy),
+          align: 'center',
+        });
+        push(timing(element, 'pop'));
+        if (placement.kind === 'relative' && (placement.side === 'above' || placement.side === 'below')) {
+          const target = byName(placement.to);
+          if (target) {
+            const stem = newMotionElement('line', {
+              id: id('stem'),
+              name: `${element.name} stem`,
+              // Anchors keep a small gap from what they touch; a stem cancels it so it joins box and drawing.
+              from: { ...anchorTo(element.id, placement.side === 'above' ? 'bottom' : 'top'), y: placement.side === 'above' ? -18 : 18 },
+              to: {
+                ...anchorTo(target.element.id, placement.side === 'above' ? 'top' : 'bottom'),
+                // Reach the drawing itself, not the empty margin around a built-in icon.
+                y: (placement.side === 'above' ? 1 : -1) * (18 + (isBuiltInIcon(target.element.assetId ?? '') ? target.element.height * 0.09 : 0)),
+              },
+              arrowStyle: 'thin',
+              strokeWidth: 3,
+              strokeColor: palette?.accent ?? null,
+              head: false,
+              dotStart: false,
+              dotEnd: false,
+              curve: 0,
+            });
+            stem.enterAt = at;
+            stem.enter = 'draw';
+            stem.enterDuration = 0.3;
+            stem.exitAt = until;
+            drafts.push({ element: stem, placement: { kind: 'at', x: 0, y: 0 }, scene, follows: null, sized: true });
+          }
+        }
+        break;
+      }
+      case 'typed':
+      case 'type':
+      case 'typewriter':
+      case 'mono': {
+        // Typewritten words, typed out as they are said.
+        const [first = ''] = quoted(rest);
+        const fontSize = Math.round(TEXT_SIZES.mono * (flags.has('big') ? 1.3 : flags.has('small') ? 0.8 : 1));
+        const perLine = Math.max(10, Math.floor((sizeWidth ?? 640) / (fontSize * 0.6)));
+        const text = wrapWords(first, perLine);
+        const element = newMotionElement('text', {
+          id: id('typed'),
+          name: alias ?? first.slice(0, 40),
+          text,
+          textStyle: 'mono',
+          font: 'mono',
+          fontSize,
+          fontWeight: 600,
+          width: sizeWidth ?? Math.round(Math.max(...text.split('\n').map((line) => line.length)) * fontSize * 0.62 + fontSize),
+          align: 'center',
+        });
+        const typeSeconds = Math.max(0.6, Math.min(2.4, first.length * 0.04));
+        timing(element, 'type');
+        if (enterSeconds === null) element.enterDuration = typeSeconds;
+        push(element, lastImage);
+        break;
+      }
+      case 'chip': {
+        // A short solid chip under a figure: "69% of GDP".
+        const [first = ''] = quoted(rest);
+        const element = newMotionElement('text', {
+          id: id('chip'),
+          name: alias ?? first.slice(0, 40),
+          text: first,
+          textStyle: 'tag',
+          font: 'sans',
+          fontSize: Math.round(36 * (flags.has('big') ? 1.3 : flags.has('small') ? 0.8 : 1)),
+          fontWeight: 600,
+          fill: palette?.accent ?? null,
+          width: sizeWidth ?? 600,
+          align: 'center',
+        });
+        push(timing(element, 'wipe'), lastImage);
+        break;
+      }
+      case 'country':
+      case 'outline': {
+        // A country's shape in the scene's main colour, with its name inside.
+        const [label] = quoted(rest);
+        const query = rest.replace(/"[^"]*"|“[^”]*”/g, '').trim();
+        const country = findCountry(query);
+        if (!country) {
+          problems.push(`${where}: no country called "${query}" in the map data.`);
+          break;
+        }
+        const width = sizeWidth ?? 560;
+        const element = newMotionElement('country', {
+          id: id('country'),
+          name: alias ?? country.name,
+          countryId: country.id,
+          text: flags.has('no name') ? '' : (label ?? country.name).toUpperCase(),
+          width,
+          height: sizeHeight ?? width,
+          fontSize: Math.round(width * 0.105),
+          loop: 'none',
+        });
+        push(timing(element, 'pop'));
+        lastImage = element.id;
+        break;
+      }
+      case 'branches':
+      case 'branch':
+      case 'tree':
+      case 'conditions':
+      case 'options': {
+        // One line from the side that splits into a branch per entry.
+        const texts = quoted(rest);
+        if (texts.length === 0) {
+          problems.push(`${where}: give the branches in quotes, e.g. branches "Condition 1" "Condition 2".`);
+          break;
+        }
+        const fontSize = Math.round(44 * (flags.has('big') ? 1.25 : flags.has('small') ? 0.8 : 1));
+        const items: MotionItem[] = texts.map((text) => ({ text: wrapWords(text, 30), placeholder: '', revealAt: null, checkAt: null, strikeAt: null }));
+        const size = branchSize(items, fontSize);
+        const element = newMotionElement('branches', {
+          id: id('branches'),
+          name: alias ?? (command === 'conditions' || command === 'options' ? command : 'branches'),
+          items,
+          fontSize,
+          width: sizeWidth ?? size.width,
+          height: size.height,
+          strokeColor: palette?.accent ?? null,
+        });
+        if (placement.kind === 'relative' && placement.side === 'right') {
+          const target = byName(placement.to);
+          if (target) element.from = anchorTo(target.element.id, 'right');
+        }
+        push(timing(element, 'draw'));
+        break;
+      }
+      case 'fill':
+      case 'reveal':
+      case 'answer': {
+        // Fill in one entry of a branch tree: "fill conditions 2 "Absence of severe imbalances"".
+        const match = /^(.+?)\s+(\d+)\s+["“](.+?)["”]$/.exec(rest);
+        if (!match) {
+          problems.push(`${where}: write it as fill conditions 2 "The real words".`);
+          break;
+        }
+        const target = byName(match[1]);
+        const item = target?.element.items?.[Number(match[2]) - 1];
+        if (!target || !item) {
+          problems.push(`${where}: "${match[1]}" has no entry ${match[2]}.`);
+          break;
+        }
+        item.placeholder = item.placeholder || item.text;
+        item.text = wrapWords(match[3], 30);
+        item.revealAt = at;
+        // Entries filled later start as faded placeholders, so the tree is drawn with them all.
+        const size = branchSize(target.element.items ?? [], target.element.fontSize);
+        if (!target.sized) target.element.width = Math.max(target.element.width, size.width);
+        target.element.height = Math.max(target.element.height, size.height);
+        break;
+      }
+      case 'check':
+      case 'tick':
+      case 'strike':
+      case 'strikethrough': {
+        // Tick or strike entries of a branch tree: "check conditions", "strike conditions 4".
+        const match = /^(.+?)(?:\s+(\d+))?$/.exec(rest.trim());
+        const target = match ? byName(match[1]) : null;
+        const items = target?.element.items;
+        if (!target || !items?.length) {
+          problems.push(`${where}: nothing with entries is called "${rest.trim()}".`);
+          break;
+        }
+        const strike = command.startsWith('strike');
+        const chosen = match?.[2] ? [Number(match[2]) - 1] : items.map((_, index) => index);
+        chosen.forEach((index, order) => {
+          const item = items[index];
+          if (!item) {
+            problems.push(`${where}: "${match?.[1]}" has no entry ${index + 1}.`);
+            return;
+          }
+          if (strike) item.strikeAt = at + order * 0.25;
+          else item.checkAt = at + order * (stagger ?? 0.3);
+        });
+        break;
+      }
+      case 'person':
+      case 'portrait':
+      case 'people': {
+        // A portrait card: photo, name and the dates in office. The photo is asked for by name.
+        const [name = '', dates = ''] = quoted(rest);
+        const wanted = pictureName ?? name;
+        const asset = findAsset(assets, wanted);
+        if (!asset) {
+          missingPictures.push(wanted);
+          problems.push(`${where}: needs a picture of ${wanted}. Upload one named "${wanted}"; a grey placeholder shows until then.`);
+        }
+        const width = sizeWidth ?? 300;
+        const element = newMotionElement('person', {
+          id: id('person'),
+          name: alias ?? name,
+          text: name,
+          subtext: dates,
+          assetId: asset?.id ?? null,
+          width,
+          height: personHeight(width, Boolean(dates)),
+        });
+        push(timing(element, 'rise'));
+        lastImage = element.id;
+        break;
+      }
+      case 'cross':
+      case 'crossout':
+      case 'x': {
+        // A red pen X across something (a portrait, a building, a figure).
+        const target = byName(rest);
+        if (!target) {
+          problems.push(`${where}: nothing called "${rest.trim()}" has been shown yet.`);
+          break;
+        }
+        target.element.crossAt = at;
+        break;
+      }
+      case 'dim':
+      case 'grey':
+      case 'gray':
+      case 'fade': {
+        // The story has moved on: fade it back to grey but keep it on screen.
+        const names = rest.split(/\s*,\s*|\s+and\s+/).filter(Boolean);
+        for (const name of names) {
+          const target = byName(name);
+          if (!target) problems.push(`${where}: nothing called "${name.trim()}" has been shown yet.`);
+          else target.element.dimAt = at;
+        }
+        break;
+      }
+      case 'chain':
+      case 'steps':
+      case 'because': {
+        // Statements down the middle, joined by thin red lines, each typed out in turn.
+        const texts = quoted(rest);
+        if (texts.length === 0) {
+          problems.push(`${where}: give the statements in quotes, e.g. chain "Cannot form a majority" "Cannot pass a budget".`);
+          break;
+        }
+        const fontSize = Math.round(TEXT_SIZES.mono * (flags.has('big') ? 1.2 : flags.has('small') ? 0.8 : 1));
+        const perLine = Math.max(12, Math.floor((sizeWidth ?? 760) / (fontSize * 0.6)));
+        const step = stagger ?? 1.6;
+        const items: MotionItem[] = texts.map((text, index) => ({ text: wrapWords(text, perLine), placeholder: '', revealAt: at + index * step, checkAt: null, strikeAt: null }));
+        const lines = items.reduce((sum, item) => sum + item.text.split('\n').length, 0);
+        const element = newMotionElement('chain', {
+          id: id('chain'),
+          name: alias ?? 'chain',
+          items,
+          fontSize,
+          width: sizeWidth ?? Math.round(perLine * fontSize * 0.62 + fontSize),
+          height: Math.round(lines * fontSize * 1.18 + (items.length - 1) * fontSize * 1.9 + fontSize),
+          strokeColor: palette?.pen ?? null,
+        });
+        push(timing(element, 'type'));
+        break;
+      }
+      case 'add':
+      case 'then': {
+        // One more statement on a chain: "add chain "Cannot figure out its finances"".
+        const match = /^(.+?)\s+["“](.+?)["”]$/.exec(rest);
+        const target = match ? byName(match[1]) : null;
+        if (!target || target.element.kind !== 'chain' || !match) {
+          problems.push(`${where}: write it as add chain "The next statement".`);
+          break;
+        }
+        const perLine = Math.max(12, Math.floor(target.element.width / (target.element.fontSize * 0.62)));
+        const item: MotionItem = { text: wrapWords(match[2], perLine), placeholder: '', revealAt: at, checkAt: null, strikeAt: null };
+        target.element.items = [...(target.element.items ?? []), item];
+        const all = target.element.items;
+        const lines = all.reduce((sum, entry) => sum + entry.text.split('\n').length, 0);
+        target.element.height = Math.round(lines * target.element.fontSize * 1.18 + (all.length - 1) * target.element.fontSize * 1.9 + target.element.fontSize);
+        break;
+      }
+      case 'link':
+      case 'rail': {
+        // A solid rail between two things; "carry" sends a document along it.
+        const ends = rest.split(/\s*(?:->|→|=>)\s*|\s+to\s+/i);
+        if (ends.length !== 2) {
+          problems.push(`${where}: write it as link bank -> france | carry "Government bond".`);
+          break;
+        }
+        const from = anchorFor(ends[0], where);
+        const to = anchorFor(ends[1], where);
+        if (!from || !to) break;
+        const element = newMotionElement('arrow', {
+          id: id('link'),
+          name: alias ?? `${ends[0].trim()} to ${ends[1].trim()}`,
+          from,
+          to,
+          arrowStyle: 'rail',
+          strokeWidth: 5,
+          curve: 0,
+          head: false,
+          carry: carried ?? undefined,
+        });
+        push(timing(element, 'draw'));
+        if (enterSeconds === null) element.enterDuration = 0.8;
+        drafts[drafts.length - 1].placement = { kind: 'at', x: 0, y: 0 };
         break;
       }
       case 'stat':
@@ -676,6 +1107,8 @@ export function buildMotionStory(
                   : flags.has('thin') || isLine
                     ? 'thin'
                     : 'editorial';
+        // The clean look: a fine curved arrow in the main colour unless another stroke is asked for.
+        const cleanArrow = palette?.look === 'clean' && arrowStyle === 'editorial';
         const element = newMotionElement(isLine ? 'line' : 'arrow', {
           id: id(isLine ? 'line' : 'arrow'),
           name: alias ?? `${ends[0].trim()} to ${ends[1].trim()}`,
@@ -689,6 +1122,12 @@ export function buildMotionStory(
           dotEnd: isLine && flags.has('dots'),
         });
         if (arrowStyle === 'route') element.loopAmount = pulseSpeed ?? 1;
+        if (cleanArrow) {
+          element.arrowStyle = 'thin';
+          element.strokeWidth = 3.5;
+          element.strokeColor = palette?.accent ?? null;
+          if (!curveFlag && !flags.has('straight')) element.curve = 0.45;
+        }
         push(timing(element, 'draw'));
         drafts[drafts.length - 1].placement = { kind: 'at', x: 0, y: 0 };
         break;
@@ -846,7 +1285,7 @@ export function buildMotionStory(
         break;
       }
       default:
-        problems.push(`${where}: "${command}" is not something the story knows. Try style, image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, meter, gauge, flag, pulse, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear.`);
+        problems.push(`${where}: "${command}" is not something the story knows. Try style, image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, meter, gauge, flag, pulse, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear; and for the clean look box, typed, chip, country, branches, fill, check, strike, person, cross, dim, chain, add or link.`);
     }
   });
 
@@ -868,7 +1307,7 @@ export function buildMotionStory(
   });
 
   const elements = drafts.map((draft) => draft.element);
-  return { elements, camera: resolvedCamera, problems, palette, lastSecond: Math.max(lastMotionSecond(elements), ...resolvedCamera.map((key) => key.at)) };
+  return { elements, camera: resolvedCamera, problems, palette, background, missingPictures, lastSecond: Math.max(lastMotionSecond(elements), ...resolvedCamera.map((key) => key.at)) };
 }
 
 /** Places everything that was not given a position, scene by scene. */
@@ -929,6 +1368,26 @@ function layout(drafts: Draft[], W: number, H: number) {
       element.y = Math.round(H * 0.66);
     });
 
+    // Portrait cards without a spot stand in a row across the middle, in the order they are shown.
+    const people = group.filter((draft) => draft.element.kind === 'person' && draft.placement.kind === 'auto');
+    if (people.length) {
+      const gap = 36 * (W / 1920);
+      const maxWidth = Math.max(...people.map((draft) => draft.element.width));
+      const fit = Math.min(1, (W * 0.9 - gap * (people.length - 1)) / (maxWidth * people.length));
+      const total = people.reduce((sum, draft) => sum + draft.element.width * fit, 0) + gap * (people.length - 1);
+      let x = (W - total) / 2;
+      for (const draft of people) {
+        const element = draft.element;
+        if (fit < 1) {
+          element.height = Math.round(element.height * fit);
+          element.width = Math.round(element.width * fit);
+        }
+        element.x = Math.round(x + element.width / 2);
+        element.y = Math.round(H * 0.48);
+        x += element.width + gap;
+      }
+    }
+
     for (const draft of group) {
       const element = draft.element;
       if (draft.placement.kind === 'at') {
@@ -944,7 +1403,12 @@ function layout(drafts: Draft[], W: number, H: number) {
         if (target) placeBeside(element, target.element, placement.side);
         continue;
       }
-      if (element.kind === 'image' || element.kind === 'stat' || element.kind === 'meter' || element.kind === 'flag' || element.kind === 'pulse') continue;
+      if (element.kind === 'image' || element.kind === 'stat' || element.kind === 'meter' || element.kind === 'flag' || element.kind === 'pulse' || element.kind === 'person') continue;
+      if (element.kind === 'country' || element.kind === 'chain' || element.kind === 'branches') {
+        element.x = Math.round(W / 2);
+        element.y = Math.round(H / 2);
+        continue;
+      }
       if (element.kind === 'text') {
         const anchor = draft.follows ? drafts.find((entry) => entry.element.id === draft.follows)?.element : null;
         const sx = W / 1920;
@@ -1016,6 +1480,15 @@ const isConnector = (element: MotionElement) => element.kind === 'arrow' || elem
 
 function placeBeside(element: MotionElement, target: MotionElement, side: 'below' | 'above' | 'left' | 'right') {
   const box = elementBox(target);
+  // Built-in drawings leave a margin inside their square; measure from the drawing itself.
+  if (target.kind === 'image' && isBuiltInIcon(target.assetId ?? '')) {
+    const insetX = (box.x1 - box.x0) * 0.06;
+    const insetY = (box.y1 - box.y0) * 0.09;
+    box.x0 += insetX;
+    box.x1 -= insetX;
+    box.y0 += insetY;
+    box.y1 -= insetY;
+  }
   const own = elementBox({ ...element, x: 0, y: 0 });
   const halfW = (own.x1 - own.x0) / 2;
   const halfH = (own.y1 - own.y0) / 2;
@@ -1030,13 +1503,15 @@ function placeBeside(element: MotionElement, target: MotionElement, side: 'below
       element.y = (box.y0 + box.y1) / 2;
       break;
     case 'right':
-      element.x = box.x1 + gap + halfW;
+      element.x = box.x1 + gap * (target.kind === 'country' ? 2 : 1) + halfW;
       element.y = (box.y0 + box.y1) / 2;
       break;
     case 'below':
     default:
       element.x = (box.x0 + box.x1) / 2;
       element.y = box.y1 + gap + halfH;
+      // A chip wider than the figure above it starts where the figure starts, rather than reaching back over its neighbour.
+      if (target.kind === 'text' && element.kind === 'text' && halfW > (box.x1 - box.x0) / 2) element.x = box.x0 + halfW;
       break;
   }
   element.x = Math.round(element.x);

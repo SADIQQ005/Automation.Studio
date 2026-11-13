@@ -465,6 +465,7 @@ export const backgroundSettingsSchema = z.object({
   movingTextureSpeed: z.number().min(0).max(100).default(30),
   glow: z.number().min(0).max(100).optional(),
   ruled: z.number().min(0).max(100).optional(),
+  grid: z.number().min(0).max(100).optional(),
   margin: z.boolean().optional(),
 });
 
@@ -1150,7 +1151,7 @@ const motionExitSchema = z.enum(['none', 'fade', 'sink', 'to-left', 'to-right', 
 export const motionElementSchema = z.object({
   id: z.string().min(1),
   name: z.string().default(''),
-  kind: z.enum(['image', 'text', 'stat', 'meter', 'flag', 'pulse', 'arrow', 'flow', 'line', 'shape']),
+  kind: z.enum(['image', 'text', 'stat', 'meter', 'flag', 'pulse', 'arrow', 'flow', 'line', 'shape', 'country', 'branches', 'person', 'chain']),
   enabled: z.boolean().default(true),
   x: z.number().default(motionBase.x),
   y: z.number().default(motionBase.y),
@@ -1180,9 +1181,9 @@ export const motionElementSchema = z.object({
   subtext: z.string().default(''),
   note: z.string().default(''),
   textStyle: z
-    .enum(['plain', 'heading', 'tag', 'label', 'caption', 'number', 'highlight', 'underline', 'smallcaps', 'note', 'callout', 'ledger', 'kicker', 'section', 'footnote'])
+    .enum(['plain', 'heading', 'tag', 'label', 'caption', 'number', 'highlight', 'underline', 'smallcaps', 'note', 'callout', 'ledger', 'kicker', 'section', 'footnote', 'box', 'mono'])
     .default('plain'),
-  font: z.enum(['sans', 'serif', 'condensed']).default('sans'),
+  font: z.enum(['sans', 'serif', 'condensed', 'mono']).default('sans'),
   fontSize: z.number().min(4).max(600).default(motionBase.fontSize),
   fontWeight: z.number().int().min(100).max(900).default(motionBase.fontWeight),
   color: hexColor.nullable().default(null),
@@ -1196,7 +1197,7 @@ export const motionElementSchema = z.object({
   to: motionAnchorSchema.default(() => ({ ...motionBase.to })),
   sources: z.array(motionAnchorSchema).default([]),
   curve: z.number().min(-1).max(1).default(motionBase.curve),
-  arrowStyle: z.enum(['bold', 'thin', 'dashed', 'editorial', 'pen', 'route', 'brace']).default(motionBase.arrowStyle),
+  arrowStyle: z.enum(['bold', 'thin', 'dashed', 'editorial', 'pen', 'route', 'brace', 'rail']).default(motionBase.arrowStyle),
   strokeWidth: z.number().min(0.5).max(200).default(motionBase.strokeWidth),
   strokeColor: hexColor.nullable().default(null),
   head: z.boolean().default(true),
@@ -1222,6 +1223,21 @@ export const motionElementSchema = z.object({
   pulseSpeed: z.number().min(0.1).max(5).default(motionBase.pulseSpeed),
   pulseIntensity: z.number().min(0).max(4).default(motionBase.pulseIntensity),
   pulseTarget: z.string().nullable().default(null),
+  items: z
+    .array(
+      z.object({
+        text: z.string().default(''),
+        placeholder: z.string().default(''),
+        revealAt: z.number().min(0).nullable().default(null),
+        checkAt: z.number().min(0).nullable().default(null),
+        strikeAt: z.number().min(0).nullable().default(null),
+      }),
+    )
+    .optional(),
+  countryId: z.string().optional(),
+  crossAt: z.number().min(0).nullable().optional(),
+  dimAt: z.number().min(0).nullable().optional(),
+  carry: z.string().optional(),
 });
 
 const motionDefaults = defaultMotionContent();
@@ -1250,6 +1266,11 @@ export const motionContentSchema = z.object({
       card: hexColor.default(motionDefaults.palette.card),
       highlight: hexColor.default(motionDefaults.palette.highlight),
       pen: hexColor.default(motionDefaults.palette.pen),
+      look: z.enum(['notes', 'clean']).optional(),
+      deep: hexColor.optional(),
+      tone: hexColor.optional(),
+      pale: hexColor.optional(),
+      good: hexColor.optional(),
     })
     .default(() => ({ ...motionDefaults.palette })),
   story: z.string().default(''),

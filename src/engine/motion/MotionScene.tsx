@@ -1,4 +1,5 @@
 import React from 'react';
+import { geoMercator, geoPath } from 'd3';
 import { AbsoluteFill, Img, useCurrentFrame } from 'remotion';
 import type { AssetRef, MotionElement, MotionPalette, MotionProject } from '../../core/types';
 import { parseProject } from '../../core/schema';
@@ -16,28 +17,42 @@ import {
 } from '../../core/motion/animate';
 import { isDarkColor } from '../../core/utils';
 import { BackgroundLayer } from '../background/BackgroundLayer';
-import { SANS_FONT_STACK } from '../../core/fonts';
+import { MONO_FONT_STACK, SANS_FONT_STACK } from '../../core/fonts';
 import { CONDENSED_FONT_STACK } from '../../core/text/counter';
 import { DEFAULT_ICON_COLORS, iconDataUrl, isBuiltInIcon, type IconColors } from '../../core/motion/icons';
 import { bracePath, quadAtDistance, quadLength } from '../../core/motion/marks';
 import { findFlag, flagMarkup } from '../../core/infographic/flags';
+import { countryById, findCountry } from '../../core/map/data';
+import { mainPolygonsLonLat } from '../../core/map/story';
 import { filledSegments, formatMeterValue, gaugeDash, meterFraction } from '../../core/infographic/meters';
 
 const FONTS: Record<MotionElement['font'], string> = {
   sans: SANS_FONT_STACK,
   serif: SANS_FONT_STACK,
   condensed: CONDENSED_FONT_STACK,
+  mono: MONO_FONT_STACK,
 };
 
 /** The colours built-in icons are drawn in, taken from the scene so they always match. */
-const iconColors = (palette: MotionPalette, tint?: string | null): IconColors => ({
-  ...DEFAULT_ICON_COLORS,
-  ink: tint ?? palette.ink,
-  light: palette.card,
-  mid: tint ?? DEFAULT_ICON_COLORS.mid,
-  accent: tint ?? palette.accent,
-  alternate: tint ?? palette.highlight,
-});
+const iconColors = (palette: MotionPalette, tint?: string | null): IconColors =>
+  palette.look === 'clean'
+    ? {
+        // Flat tonal drawings: pale faces, mid-tone bodies, deep shading and fine deep lines.
+        ink: palette.deep ?? palette.accent,
+        light: palette.pale ?? palette.card,
+        mid: tint ?? palette.tone ?? palette.accent,
+        accent: tint ?? palette.accent,
+        alternate: palette.pen,
+        line: 1.6,
+      }
+    : {
+        ...DEFAULT_ICON_COLORS,
+        ink: tint ?? palette.ink,
+        light: palette.card,
+        mid: tint ?? DEFAULT_ICON_COLORS.mid,
+        accent: tint ?? palette.accent,
+        alternate: tint ?? palette.highlight,
+      };
 
 const clamp01 = (value: number) => (value < 0 ? 0 : value > 1 ? 1 : value);
 
@@ -158,6 +173,9 @@ const Frame: React.FC<{
   // would isolate it and bring back the white paper).
   const left = frameWidth / 2 + (element.x - view.x) * view.zoom;
   const top = frameHeight / 2 + (element.y - view.y) * view.zoom;
+  // Faded back to grey once the story has moved past it.
+  const dim = element.dimAt === null || element.dimAt === undefined ? 0 : dimAmount(element, element.enterAt + state.since);
+  const filters = [state.blur > 0.05 ? `blur(${state.blur.toFixed(2)}px)` : '', dim > 0.01 ? `grayscale(${(dim * 0.9).toFixed(2)})` : ''].filter(Boolean).join(' ');
   return (
   <div
     style={{
@@ -167,11 +185,11 @@ const Frame: React.FC<{
       width: width === 'auto' ? undefined : width,
       height: height === 'auto' ? undefined : height,
       transform: `translate(-50%, -50%) translate(${state.dx * view.zoom}px, ${state.dy * view.zoom}px) rotate(${element.rotation}deg) scale(${state.scale * view.zoom})`,
-      opacity: state.opacity * fade,
+      opacity: state.opacity * fade * (1 - dim * 0.55),
       // Built-in drawings have no white to hide, and a blend mode makes the
       // browser recomposite everything under the element on every frame.
       mixBlendMode: element.kind === 'image' && element.blendWhite && !isBuiltInIcon(element.assetId ?? '') ? 'multiply' : undefined,
-      filter: state.blur > 0.05 ? `blur(${state.blur.toFixed(2)}px)` : undefined,
+      filter: filters || undefined,
       clipPath: state.wipe < 1 ? `inset(-20% ${((1 - state.wipe) * 100).toFixed(2)}% -20% -20%)` : undefined,
       display: 'flex',
       alignItems: 'center',
@@ -282,6 +300,41 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
         >
           {text}
         </span>
+      </Frame>
+    );
+  }
+
+  if (element.textStyle === 'box') {
+    // A solid label box: white capitals on the scene's main colour.
+    return (
+      <Frame element={element} state={state} height="auto">
+        <div
+          style={{
+            ...base,
+            fontFamily: FONTS[element.font],
+            background: element.fill ?? palette.accent,
+            color: element.color ?? palette.onAccent,
+            padding: `${element.fontSize * 0.34}px ${element.fontSize * 0.62}px ${element.fontSize * 0.3}px`,
+            // The story breaks the lines evenly; the box keeps them as written.
+            whiteSpace: 'pre',
+            lineHeight: 1.16,
+            textAlign: 'center',
+          }}
+        >
+          {text}
+        </div>
+      </Frame>
+    );
+  }
+
+  if (element.textStyle === 'mono') {
+    // Typewritten words; the full text stays in place, invisible, so lines never jump while typing.
+    return (
+      <Frame element={element} state={state} height="auto">
+        <div style={{ ...base, fontFamily: MONO_FONT_STACK, color, maxWidth: element.width, position: 'relative', lineHeight: 1.22 }}>
+          <span style={{ opacity: 0 }}>{element.text}</span>
+          <span style={{ position: 'absolute', left: 0, right: 0, top: 0 }}>{text}</span>
+        </div>
       </Frame>
     );
   }
@@ -1013,6 +1066,47 @@ const LineElement: React.FC<{ element: MotionElement; state: ElementState; eleme
     );
   }
 
+  if (element.arrowStyle === 'rail') {
+    // A solid bar with white dashes along it; a document can ride along it to the far end.
+    const bar = Math.max(14, sw * 3.6);
+    // Nearly level ends make a level rail, as a connector between two things side by side should be.
+    if (Math.abs(tip.y - start.y) < Math.abs(tip.x - start.x) * 0.35) {
+      const level = (start.y + tip.y) / 2;
+      start = { ...start, y: level };
+      tip = { ...tip, y: level };
+      control = { x: (start.x + tip.x) / 2, y: level };
+    }
+    const shaft = `M${start.x.toFixed(1)},${start.y.toFixed(1)} Q${control.x.toFixed(1)},${control.y.toFixed(1)} ${tip.x.toFixed(1)},${tip.y.toFixed(1)}`;
+    const railColor = element.strokeColor ?? palette.accent;
+    const carryAt = element.enterDuration;
+    const ride = smooth(clamp01((state.since - carryAt) / 1.6));
+    const doc = quadAtDistance(start, control, tip, 0.12 + ride * 0.76);
+    const docW = 168;
+    const docH = 118;
+    return svg(
+      <>
+        {reveal(shaft, bar + 12)}
+        <g mask={`url(#${maskId})`}>
+          <path d={shaft} fill="none" stroke={railColor} strokeWidth={bar} strokeLinecap="butt" />
+          <path d={shaft} fill="none" stroke="#FFFFFF" strokeWidth={bar * 0.32} strokeDasharray={`${bar * 1.3} ${bar * 0.9}`} opacity={0.9} />
+        </g>
+        {element.carry && state.since > carryAt ? (
+          <g transform={`translate(${doc.x - docW / 2} ${doc.y - docH / 2})`} opacity={clamp01((state.since - carryAt) / 0.3)}>
+            <rect x={0} y={0} width={docW} height={docH} fill="#FBF6EC" stroke={palette.pen} strokeWidth={2} />
+            <rect x={5} y={5} width={docW - 10} height={docH - 10} fill="none" stroke={`${palette.pen}88`} strokeWidth={1} />
+            <text x={docW / 2} y={28} textAnchor="middle" fontFamily={CONDENSED_FONT_STACK} fontSize={Math.min(17, (docW - 22) / Math.max(1, element.carry.length * 0.7))} fontWeight={700} fill={palette.pen} letterSpacing={0.3}>
+              {element.carry.toUpperCase()}
+            </text>
+            {[44, 55, 66, 77].map((y) => (
+              <line key={y} x1={18} x2={docW - 18} y1={y} y2={y} stroke={`${palette.muted}88`} strokeWidth={1.2} />
+            ))}
+            <circle cx={docW / 2} cy={docH - 15} r={9} fill={palette.pen} />
+          </g>
+        ) : null}
+      </>,
+    );
+  }
+
   const dashed = element.arrowStyle === 'dashed';
   const editorial = element.arrowStyle === 'editorial';
   const dotRadius = editorial ? Math.max(5, sw * 1.8) : Math.max(5, sw * 3.5);
@@ -1031,6 +1125,416 @@ const LineElement: React.FC<{ element: MotionElement; state: ElementState; eleme
       {showDotStart ? <circle cx={start.x} cy={start.y} r={dotRadius} fill={color} opacity={draw > 0 ? 1 : 0} /> : null}
       {element.dotEnd ? <circle cx={tip.x} cy={tip.y} r={dotRadius} fill={color} opacity={draw > 0.97 ? 1 : 0} /> : null}
     </>,
+  );
+};
+
+
+/* ------------------------------------------------------------------ */
+/* Clean explainer pieces: country shapes, branch trees, portrait      */
+/* cards, statement chains, crosses and fades                          */
+/* ------------------------------------------------------------------ */
+
+/** Seconds into the scene for an element, from its state. */
+const sceneSecond = (element: MotionElement, state: ElementState) => element.enterAt + state.since;
+
+/** 0 → 1 over `seconds` starting at `at` (null never starts). */
+const progressFrom = (at: number | null | undefined, t: number, seconds: number) => (at === null || at === undefined ? 0 : clamp01((t - at) / Math.max(0.01, seconds)));
+
+/** Eases a 0–1 progress gently in and out. */
+const smooth = (u: number) => u * u * (3 - 2 * u);
+
+/** A group laid out in the element's own box (0..width, 0..height) that follows the camera. */
+const WorldBox: React.FC<{ element: MotionElement; state: ElementState; children: React.ReactNode; dim?: number }> = ({ element, state, children, dim = 0 }) => {
+  const { view, width: frameWidth, height: frameHeight, fade } = React.useContext(CameraContext);
+  const x0 = element.x - element.width / 2;
+  const y0 = element.y - element.height / 2;
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: frameWidth / 2 + (x0 - view.x) * view.zoom,
+        top: frameHeight / 2 + (y0 - view.y) * view.zoom,
+        width: element.width,
+        height: element.height,
+        transformOrigin: '0 0',
+        transform: `scale(${view.zoom}) translate(${state.dx}px, ${state.dy}px)`,
+        opacity: state.opacity * fade * (1 - dim * 0.55),
+        filter: dim > 0.01 ? `grayscale(${(dim * 0.9).toFixed(2)})` : undefined,
+      }}
+    >
+      {children}
+    </div>
+  );
+};
+
+/** How far an element has faded back to grey (the story has moved past it). */
+const dimAmount = (element: MotionElement, t: number) => smooth(progressFrom(element.dimAt, t, 0.6));
+
+/** A red pen X drawn over a box, one stroke after the other. */
+const PenCross: React.FC<{ width: number; height: number; color: string; progress: number }> = ({ width, height, color, progress }) => {
+  if (progress <= 0) return null;
+  const first = clamp01(progress * 2);
+  const second = clamp01(progress * 2 - 1);
+  const w = width;
+  const h = height;
+  const stroke = Math.max(5, Math.min(w, h) * 0.035);
+  // Slightly bowed strokes that overshoot the corners a little, as a pen would.
+  const a = `M ${w * 0.1} ${h * 0.08} Q ${w * 0.52} ${h * 0.46} ${w * 0.9} ${h * 0.94}`;
+  const b = `M ${w * 0.9} ${h * 0.06} Q ${w * 0.47} ${h * 0.5} ${w * 0.12} ${h * 0.92}`;
+  return (
+    <svg width={w} height={h} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
+      <path d={a} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" opacity={0.9} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - first} />
+      <path d={b} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" opacity={0.9} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - second} />
+    </svg>
+  );
+};
+
+/** A tick that draws itself. */
+const Tick: React.FC<{ size: number; color: string; progress: number }> = ({ size, color, progress }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" style={{ display: 'inline-block', verticalAlign: 'middle', marginLeft: size * 0.35, overflow: 'visible', flexShrink: 0 }}>
+    <path d="M3 13 L9.5 19 L21.5 5" fill="none" stroke={color} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - progress} />
+  </svg>
+);
+
+/** A country's outline, filled in the scene's main colour, with its name inside. */
+const CountryElement: React.FC<{ element: MotionElement; state: ElementState; palette: MotionPalette }> = ({ element, state, palette }) => {
+  const shape = React.useMemo(() => {
+    const country = countryById(element.countryId ?? '') ?? findCountry(element.countryId ?? '');
+    if (!country) return null;
+    const polygons = mainPolygonsLonLat(country.id);
+    if (!polygons.length) return null;
+    const feature = { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: polygons } } as const;
+    const projection = geoMercator().fitExtent(
+      [
+        [element.width * 0.03, element.height * 0.03],
+        [element.width * 0.97, element.height * 0.97],
+      ],
+      feature as never,
+    );
+    const path = geoPath(projection);
+    // The name sits on the largest piece (mainland France, not Corsica).
+    const largest = polygons.reduce((best, polygon) => (polygon[0].length > best[0].length ? polygon : best), polygons[0]);
+    const centre = path.centroid({ type: 'Polygon', coordinates: largest } as never);
+    return { d: path(feature as never) ?? '', centre };
+  }, [element.countryId, element.width, element.height]);
+  const t = sceneSecond(element, state);
+  const dim = dimAmount(element, t);
+  return (
+    <WorldBox element={element} state={{ ...state, opacity: state.opacity }} dim={dim}>
+      <div style={{ position: 'absolute', inset: 0, transform: `scale(${state.scale})`, transformOrigin: '50% 50%' }}>
+        {shape ? (
+          <svg width={element.width} height={element.height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
+            <path d={shape.d} fill={element.fill ?? palette.accent} />
+          </svg>
+        ) : (
+          <div style={{ position: 'absolute', inset: 0, border: `3px dashed ${palette.muted}`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: palette.muted, fontFamily: SANS_FONT_STACK, fontSize: 26 }}>
+            no map shape for “{element.countryId}”
+          </div>
+        )}
+        {shape && element.text ? (
+          <div
+            style={{
+              position: 'absolute',
+              left: shape.centre[0],
+              top: shape.centre[1],
+              transform: 'translate(-50%, -50%)',
+              fontFamily: FONTS[element.font],
+              fontSize: element.fontSize,
+              fontWeight: element.fontWeight,
+              letterSpacing: element.letterSpacing,
+              textTransform: element.uppercase ? 'uppercase' : undefined,
+              color: element.color ?? palette.pale ?? palette.card,
+              opacity: 0.92 * clamp01(state.since / Math.max(0.2, element.enterDuration) - 0.3),
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {element.text}
+          </div>
+        ) : null}
+      </div>
+    </WorldBox>
+  );
+};
+
+/** Where a branch tree's trunk forks, its branches end and its words start, in its own box. */
+export const BRANCH_FORK = 110;
+export const BRANCH_ELBOW = 170;
+export const BRANCH_TEXT = 300;
+
+/**
+ * A line from the side that splits into several branches, each with an entry: entries
+ * can start as faded placeholders and be filled in later, ticked, or struck through.
+ */
+const BranchesElement: React.FC<{ element: MotionElement; state: ElementState; elements: MotionElement[]; palette: MotionPalette }> = ({ element, state, elements, palette }) => {
+  const t = sceneSecond(element, state);
+  const items = element.items ?? [];
+  const n = Math.max(1, items.length);
+  const h = element.height;
+  const rowGap = h / n;
+  const rowY = (index: number) => rowGap * (index + 0.5);
+  const centreY = h / 2;
+  const color = element.strokeColor ?? palette.accent;
+  const sw = element.strokeWidth;
+  const draw = clamp01(state.draw);
+  const x0 = element.x - element.width / 2;
+  const y0 = element.y - element.height / 2;
+  // The trunk starts at whatever it grows from (the building's side), or at the box's left edge.
+  let trunkStart = { x: 0, y: centreY };
+  if (element.from.elementId) {
+    const point = anchorPoint(element.from, elements, { x: x0 + BRANCH_FORK, y: element.y });
+    trunkStart = { x: point.x - x0, y: centreY };
+  }
+  const trunkShare = 0.45;
+  const trunk = clamp01(draw / trunkShare);
+  const branch = clamp01((draw - trunkShare) / (1 - trunkShare));
+  const anyFilledLater = items.some((item) => item.revealAt !== null);
+  const textStart = element.enterAt + element.enterDuration * 0.75;
+  return (
+    <WorldBox element={element} state={state} dim={dimAmount(element, t)}>
+      <svg width={element.width} height={h} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
+        <path d={`M ${trunkStart.x} ${centreY} L ${BRANCH_FORK} ${centreY}`} fill="none" stroke={color} strokeWidth={sw} strokeLinecap="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - trunk} />
+        {items.map((_, index) => (
+          <path
+            key={index}
+            d={`M ${BRANCH_FORK} ${centreY} L ${BRANCH_ELBOW} ${rowY(index)} L ${BRANCH_TEXT - 22} ${rowY(index)}`}
+            fill="none"
+            stroke={color}
+            strokeWidth={sw}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            pathLength={1}
+            strokeDasharray={1}
+            strokeDashoffset={1 - branch}
+          />
+        ))}
+      </svg>
+      {items.map((item, index) => {
+        const appear = smooth(progressFrom(textStart + index * 0.22, t, 0.45));
+        const filled = item.revealAt === null ? 1 : smooth(progressFrom(item.revealAt, t, 0.5));
+        const ghost = anyFilledLater && item.placeholder ? 1 - filled : 0;
+        const strike = smooth(progressFrom(item.strikeAt, t, 0.5));
+        const tick = progressFrom(item.checkAt, t, 0.35);
+        const label: React.CSSProperties = {
+          fontFamily: FONTS[element.font],
+          fontSize: element.fontSize,
+          fontWeight: element.fontWeight,
+          letterSpacing: element.letterSpacing,
+          textTransform: element.uppercase ? 'uppercase' : undefined,
+          lineHeight: 1.02,
+        };
+        return (
+          <div
+            key={index}
+            style={{
+              position: 'absolute',
+              left: BRANCH_TEXT,
+              top: rowY(index),
+              transform: `translate(${(1 - appear) * -18}px, -50%)`,
+              opacity: appear,
+              width: element.width - BRANCH_TEXT,
+            }}
+          >
+            {ghost > 0.01 ? (
+              <div style={{ ...label, position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', color: palette.muted, opacity: 0.28 * ghost, whiteSpace: 'nowrap' }}>{item.placeholder}</div>
+            ) : null}
+            <div style={{ display: 'flex', alignItems: 'center', opacity: filled }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+                {item.text.split('\n').map((line, lineIndex, all) => {
+                  // A red highlighter swipe through the words, one line after the other.
+                  const own = clamp01(strike * all.length - lineIndex);
+                  return (
+                    <span key={lineIndex} style={{ ...label, position: 'relative', color: element.color ?? palette.accent, whiteSpace: 'nowrap' }}>
+                      {line}
+                      {own > 0 ? (
+                        <span
+                          style={{
+                            position: 'absolute',
+                            left: -element.fontSize * 0.08,
+                            top: '46%',
+                            height: element.fontSize * 0.26,
+                            width: `calc(${(own * 100).toFixed(1)}% + ${(element.fontSize * 0.16 * own).toFixed(1)}px)`,
+                            background: palette.pen,
+                            opacity: 0.85,
+                            transform: 'translateY(-50%) rotate(-0.6deg)',
+                            borderRadius: element.fontSize * 0.04,
+                          }}
+                        />
+                      ) : null}
+                    </span>
+                  );
+                })}
+              </div>
+              {item.checkAt !== null && tick > 0 ? <Tick size={element.fontSize * 0.95} color={palette.good ?? '#4E8C5E'} progress={tick} /> : null}
+            </div>
+          </div>
+        );
+      })}
+    </WorldBox>
+  );
+};
+
+/** Splits "5 September 2024 – 13 December 2024" into its two dates. */
+const dateLines = (text: string): [string, string] => {
+  const parts = text.split(/\s*[–—-]\s*/);
+  if (parts.length >= 2) return [`${parts[0]} –`, parts.slice(1).join(' – ')];
+  return ['', text];
+};
+
+/** A portrait card: photo, name band (first names light, surname bold) and a date tab. */
+const PersonElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette }> = ({ element, state, assets, palette }) => {
+  const t = sceneSecond(element, state);
+  const dim = dimAmount(element, t);
+  const cross = progressFrom(element.crossAt, t, 0.55);
+  const src = assetSource(assets, element.assetId, palette);
+  const w = element.width;
+  const photoH = Math.round(w * 1.25);
+  const band = Math.round(w * 0.36);
+  const words = element.text.trim().split(/\s+/);
+  const last = words.length > 1 ? words[words.length - 1] : words[0] ?? '';
+  const first = words.length > 1 ? words.slice(0, -1).join(' ') : '';
+  const [from, to] = dateLines(element.subtext);
+  const navy = palette.deep ?? palette.ink;
+  const radius = Math.round(w * 0.035);
+  return (
+    <WorldBox element={element} state={state} dim={dim}>
+      <div
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          width: w,
+          transform: `scale(${state.scale})`,
+          transformOrigin: '50% 50%',
+          borderRadius: radius,
+          overflow: 'hidden',
+          boxShadow: `0 ${w * 0.02}px ${w * 0.06}px rgba(30,34,48,0.22)`,
+          background: palette.card,
+        }}
+      >
+        <div style={{ position: 'relative', width: w, height: photoH, background: '#C9CDD3', overflow: 'hidden' }}>
+          {src ? (
+            <Img src={src} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 22%' }} />
+          ) : (
+            <svg width={w} height={photoH} viewBox="0 0 100 125" preserveAspectRatio="xMidYMid slice">
+              <rect width="100" height="125" fill="#C9CDD3" />
+              <circle cx="50" cy="48" r="20" fill="#AEB4BD" />
+              <path d="M10 125 C14 90 32 78 50 78 C68 78 86 90 90 125Z" fill="#AEB4BD" />
+              <text x="50" y="118" textAnchor="middle" fontFamily="Inter, sans-serif" fontSize="6" fill="#6E747D">picture needed</text>
+            </svg>
+          )}
+          <PenCross width={w} height={photoH} color={palette.pen} progress={cross} />
+        </div>
+        <div style={{ height: band, background: navy, color: '#FFFFFF', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', lineHeight: 1.08, fontFamily: SANS_FONT_STACK }}>
+          {first ? <div style={{ fontSize: w * 0.085, fontWeight: 400, opacity: 0.92 }}>{first}</div> : null}
+          <div style={{ fontSize: w * 0.105, fontWeight: 700 }}>{last}</div>
+        </div>
+        {element.subtext ? (
+          <div style={{ padding: `${w * 0.045}px ${w * 0.04}px ${w * 0.05}px`, background: '#F2F0EB', borderTop: `1px solid ${palette.muted}33`, textAlign: 'center', fontFamily: SANS_FONT_STACK, color: navy, lineHeight: 1.25 }}>
+            {from ? <div style={{ fontSize: w * 0.078, fontWeight: 500 }}>{from}</div> : null}
+            <div style={{ fontSize: w * 0.086, fontWeight: 700 }}>{to}</div>
+          </div>
+        ) : null}
+      </div>
+    </WorldBox>
+  );
+};
+
+/** Height of a portrait card for its width (photo, name band and date tab). */
+export const personCardHeight = (width: number, hasDates: boolean) => Math.round(width * 1.25 + width * 0.36 + (hasDates ? width * 0.27 : 0));
+
+/**
+ * Statements stacked down the middle and joined by thin red lines, each typed out in turn:
+ * "A country which cannot form a majority" | "Cannot pass a budget" | …
+ */
+const ChainElement: React.FC<{ element: MotionElement; state: ElementState; palette: MotionPalette }> = ({ element, state, palette }) => {
+  const t = sceneSecond(element, state);
+  const items = element.items ?? [];
+  const n = Math.max(1, items.length);
+  const gap = element.fontSize * 1.9;
+  const lineHeight = element.fontSize * 1.18;
+  const heights = items.map((item) => item.text.split('\n').length * lineHeight);
+  const total = heights.reduce((sum, value) => sum + value, 0) + gap * (n - 1);
+  let y = (element.height - total) / 2;
+  const blocks = items.map((item, index) => {
+    const top = y;
+    y += heights[index] + gap;
+    return { item, top, height: heights[index], index };
+  });
+  const typeSeconds = (text: string) => Math.max(0.5, Math.min(1.8, text.length * 0.035));
+  return (
+    <WorldBox element={element} state={state} dim={dimAmount(element, t)}>
+      {blocks.map(({ item, top, height, index }) => {
+        const at = item.revealAt ?? element.enterAt + index * 1.2;
+        const typed = clamp01((t - at) / typeSeconds(item.text));
+        const chars = Array.from(item.text);
+        const shown = chars.slice(0, Math.floor(chars.length * typed)).join('');
+        const joiner = index > 0 ? smooth(progressFrom(at - 0.35, t, 0.35)) : 0;
+        const previous = blocks[index - 1];
+        return (
+          <React.Fragment key={index}>
+            {index > 0 && previous ? (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: element.width / 2 - element.strokeWidth / 2,
+                  top: previous.top + previous.height + gap * 0.12,
+                  width: element.strokeWidth,
+                  height: gap * 0.76 * joiner,
+                  background: element.strokeColor ?? palette.pen,
+                }}
+              />
+            ) : null}
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                top,
+                width: element.width,
+                height,
+                textAlign: element.align,
+                fontFamily: FONTS[element.font],
+                fontSize: element.fontSize,
+                fontWeight: element.fontWeight,
+                lineHeight: `${lineHeight}px`,
+                color: element.color ?? palette.ink,
+                whiteSpace: 'pre',
+                opacity: typed > 0 ? 1 : 0,
+              }}
+            >
+              {/* The full text, invisible, keeps every line where it will end up while typing. */}
+              <span style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }}>{item.text}</span>
+              <span>{shown}</span>
+            </div>
+          </React.Fragment>
+        );
+      })}
+    </WorldBox>
+  );
+};
+
+/** A red pen X over any element that is crossed out (portrait cards draw their own over the photo). */
+const CrossOverlay: React.FC<{ element: MotionElement; t: number; palette: MotionPalette }> = ({ element, t, palette }) => {
+  const progress = progressFrom(element.crossAt, t, 0.55);
+  const { view, width: frameWidth, height: frameHeight, fade } = React.useContext(CameraContext);
+  if (progress <= 0 || element.kind === 'person') return null;
+  const box = elementBox(element);
+  const w = box.x1 - box.x0;
+  const h = box.y1 - box.y0;
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: frameWidth / 2 + (box.x0 - view.x) * view.zoom,
+        top: frameHeight / 2 + (box.y0 - view.y) * view.zoom,
+        width: w,
+        height: h,
+        transformOrigin: '0 0',
+        transform: `scale(${view.zoom})`,
+        opacity: fade,
+      }}
+    >
+      <PenCross width={w} height={h} color={palette.pen} progress={progress} />
+    </div>
   );
 };
 
@@ -1061,10 +1565,23 @@ const SceneLayer: React.FC<{ project: MotionProject; t: number; clipSeconds: num
           case 'flow':
           case 'line':
             return <LineElement key={element.id} element={element} state={state} elements={elements} palette={palette} width={width} height={height} />;
+          case 'country':
+            return <CountryElement key={element.id} element={element} state={state} palette={palette} />;
+          case 'branches':
+            return <BranchesElement key={element.id} element={element} state={state} elements={elements} palette={palette} />;
+          case 'person':
+            return <PersonElement key={element.id} element={element} state={state} assets={project.assets} palette={palette} />;
+          case 'chain':
+            return <ChainElement key={element.id} element={element} state={state} palette={palette} />;
           default:
             return null;
         }
       })}
+      {elements.map((element) =>
+        element.crossAt !== null && element.crossAt !== undefined && !elementStateAt(element, t, clipSeconds).hidden ? (
+          <CrossOverlay key={`${element.id}-cross`} element={element} t={t} palette={palette} />
+        ) : null,
+      )}
     </CameraContext.Provider>
   );
 };

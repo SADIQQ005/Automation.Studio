@@ -85,6 +85,10 @@ const KIND_LABEL: Record<MotionElementKind, string> = {
   flow: 'Flow ribbons',
   line: 'Line',
   shape: 'Shape',
+  country: 'Country shape',
+  branches: 'Branch tree',
+  person: 'Portrait card',
+  chain: 'Statement chain',
 };
 
 const ENTER_OPTIONS: { value: MotionEnter; label: string }[] = [
@@ -278,6 +282,7 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
     const kept = withoutStoryElements(project.content);
     updateMotion((current) => ({
       ...current,
+      ...(built.background ? { background: { ...current.background, ...built.background } } : {}),
       content: { ...current.content, ...(built.palette ? { palette: { ...current.content.palette, ...built.palette } } : {}), story: script, elements: [...kept.elements, ...built.elements], camera: [...kept.camera, ...built.camera] },
     }));
     const seconds = Math.max(built.lastSecond, lastMotionSecond(kept.elements)) + 1.5;
@@ -299,7 +304,15 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <b>Pictures</b> — <span className="font-mono">image NAME</span> (or <span className="font-mono">icon NAME</span> for a small one).
           </div>
           <div>
-            <b>Styles</b> — set the palette inside your beat story with <span className="font-mono">0:00 style share-strips</span>, <span className="font-mono">human-statistic</span>, <span className="font-mono">editorial-diagram</span>, <span className="font-mono">balance-comparison</span>, <span className="font-mono">people-count</span>, <span className="font-mono">population-through-time</span>, <span className="font-mono">pictogram-comparison</span>, <span className="font-mono">orbital-route</span>, or <span className="font-mono">paired-stat-bubbles</span>.
+            <b>Styles</b> — set the palette inside your beat story with <span className="font-mono">0:00 style share-strips</span>, <span className="font-mono">human-statistic</span>, <span className="font-mono">editorial-diagram</span>, <span className="font-mono">balance-comparison</span>, <span className="font-mono">people-count</span>, <span className="font-mono">population-through-time</span>, <span className="font-mono">pictogram-comparison</span>, <span className="font-mono">orbital-route</span>, <span className="font-mono">paired-stat-bubbles</span>, or <span className="font-mono">clean</span> (the clean explainer look, with its own paper page).
+          </div>
+          <div>
+            <b>Clean explainer</b> — <span className="font-mono">style clean</span>, then <span className="font-mono">box "Central bank" | above bank</span>,{' '}
+            <span className="font-mono">country France</span>, <span className="font-mono">figure "€3.5 trillion"</span> + <span className="font-mono">chip "69% of GDP" | below …</span>,{' '}
+            <span className="font-mono">link bank -&gt; france | carry "Government bond"</span>, <span className="font-mono">conditions "Condition 1" "Condition 2" | right of bank</span>,{' '}
+            <span className="font-mono">fill conditions 1 "…"</span>, <span className="font-mono">check conditions</span>, <span className="font-mono">strike conditions 2</span>,{' '}
+            <span className="font-mono">person "Name" "Start – End"</span> (asks for a picture called Name), <span className="font-mono">cross NAME</span>, <span className="font-mono">dim NAME</span>,{' '}
+            <span className="font-mono">typed "…"</span>, <span className="font-mono">chain "…" "…"</span> and <span className="font-mono">add chain "…"</span>.
           </div>
           <div>
             <b>Page</b> — <span className="font-mono">section 3</span> (red §3 at the top left), <span className="font-mono">kicker "Chapter three · …"</span>,{' '}

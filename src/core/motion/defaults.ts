@@ -170,6 +170,10 @@ const KIND_DEFAULTS: Record<MotionElementKind, Partial<MotionElement>> = {
   flow: { enter: 'draw', enterDuration: 1.6, width: 0, height: 0, strokeWidth: 22, waviness: 0.55, head: true, curve: 0 },
   line: { enter: 'draw', enterDuration: 0.5, width: 0, height: 0, arrowStyle: 'dashed', strokeWidth: 2, head: false, dotEnd: true, curve: 0 },
   shape: { width: 260, height: 150, enter: 'draw', enterDuration: 0.7, shape: 'pen-circle', strokeWidth: 6, softness: 0, opacity: 1 },
+  country: { width: 560, height: 520, enter: 'pop', enterDuration: 0.7, countryId: 'FRA', text: 'FRANCE', font: 'condensed', fontSize: 64, fontWeight: 700, uppercase: true },
+  branches: { width: 760, height: 420, enter: 'draw', enterDuration: 0.9, font: 'condensed', fontSize: 44, fontWeight: 700, uppercase: true, align: 'left', strokeWidth: 4, items: [] },
+  person: { width: 300, height: 560, enter: 'rise', enterDuration: 0.6, text: 'First Last', subtext: '', font: 'sans', fontSize: 34, fontWeight: 700 },
+  chain: { width: 1000, height: 420, enter: 'type', enterDuration: 0.9, font: 'mono', fontSize: 46, fontWeight: 600, align: 'center', strokeWidth: 3, items: [] },
 };
 
 export function newMotionElement(kind: MotionElementKind, overrides: Partial<MotionElement> = {}): MotionElement {

@@ -222,8 +222,11 @@ export function elementBox(element: MotionElement): Box {
   let height = element.height;
   if (element.kind === 'text') {
     const lines = Math.max(1, element.text.split('\n').length) + (element.textStyle === 'caption' && element.subtext ? element.subtext.split('\n').length * 0.8 : 0);
-    height = Math.max(element.fontSize * 1.3 * lines + (element.textStyle === 'tag' ? element.fontSize * 0.6 : 0), 10);
-    const width = Math.min(element.width, Math.max(...element.text.split('\n').map((line) => line.length)) * element.fontSize * 0.62 + element.fontSize);
+    const boxed = element.textStyle === 'box';
+    height = Math.max(element.fontSize * (boxed ? 1.16 : 1.3) * lines + (element.textStyle === 'tag' ? element.fontSize * 0.6 : boxed ? element.fontSize * 0.64 : 0), 10);
+    const width = boxed
+      ? Math.max(...element.text.split('\n').map((line) => line.length)) * element.fontSize * 0.6 + element.fontSize * 1.24
+      : Math.min(element.width, Math.max(...element.text.split('\n').map((line) => line.length)) * element.fontSize * 0.62 + element.fontSize);
     return { x0: element.x - width / 2, y0: element.y - height / 2, x1: element.x + width / 2, y1: element.y + height / 2 };
   }
   return {

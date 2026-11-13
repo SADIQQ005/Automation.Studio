@@ -123,6 +123,31 @@ they match the narration and never stretch when the clip length changes.
 4. **Scene** (right panel, Animation) — accent, ink, card and muted colours; the echo layer;
    slow push across the clip; camera moves (arrive-at time, centre, zoom); fade up and down.
 
+### The clean explainer look
+
+Start a story with `0:00 style clean` for a clean, realistic explainer look: warm grey paper with a
+faint grid at the edges and a soft light in the middle, built-in drawings as flat tonal blues with
+fine lines, a red pen for marks and green ticks. Everything follows the beats:
+
+| Beat | What it shows |
+|---|---|
+| `box "People's Bank of China" \| above pboc` | A solid label box joined to the drawing by a short stem; long names break evenly. |
+| `country China` (or `country France "FRANCE"`) | The country's shape in the main colour with its name inside (any country in the map data). |
+| `figure "$156"` then `chip "GDP per person, 1978" \| below $156` | A plain dark figure, and a solid chip that wipes in under it. |
+| `link pboc -> china \| carry "Government bond"` | A rail between two things; the document rides along it to the far end. |
+| `conditions "Condition 1" "Condition 2" … \| right of reforms` | One line from the drawing splitting into a branch per entry. |
+| `fill conditions 2 "Let farmers sell surplus crops"` | That entry shows faded until this beat, then its real words. |
+| `check conditions` / `check conditions 2` / `strike conditions 4` | Ticks (all in turn, or one), or a red highlighter through an entry. |
+| `person "Deng Xiaoping" "1978 – 1989" \| image deng` | A portrait card: photo, name (surname bold), dates. Cards line up across the middle. |
+| `cross deng` / `dim deng` | A red pen X across it; or fade it back to grey once the story moves on. |
+| `typed "Joined the WTO in 2001" \| below jiang` | Typewritten words, typed as they are said. |
+| `chain "A country that cannot feed itself" "cannot save" \| stagger 1.6` / `add chain "…"` | Statements down the middle joined by thin red lines, each typed in turn. |
+| `arrow card -> caption` | In this look a fine curved arrow in the main colour. |
+
+**Pictures are asked for in the beat.** `person "Hu Jintao" …` looks for an upload called Hu Jintao
+(or name another with `| image …`). Until it is uploaded the card shows a grey "picture needed"
+placeholder, and Build lists every missing picture by name. The same goes for `image "IMF building"`.
+
 ## Clean a screenshot
 
 **Clean Screenshot** turns a screenshot's page colour — cream, grey, blue, any colour — white.

@@ -958,7 +958,7 @@ function mainPolygons(countryIds: string[], measure: (polygon: LonLat[][]) => Bo
 }
 
 /** A country's main landmass in longitude/latitude (its far-flung islands and territories left out). */
-function mainPolygonsLonLat(id: string): LonLat[][][] {
+export function mainPolygonsLonLat(id: string): LonLat[][][] {
   return mainPolygons([id], (polygon) => {
     const ring = polygon[0];
     if (!ring?.length) return null;

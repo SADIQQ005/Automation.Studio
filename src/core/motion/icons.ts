@@ -8,6 +8,8 @@ export interface IconColors {
   mid: string;
   accent: string;
   alternate?: string;
+  /** Width of the drawing's lines; the clean look uses fine lines in place of the bold outline. */
+  line?: number;
 }
 
 /** Warm-neutral fields with restrained red and teal accents, matching the infographic pack. */
@@ -805,10 +807,10 @@ export function iconDataUrl(id: string, colors: IconColors = DEFAULT_ICON_COLORS
   const name = id.startsWith(ICON_PREFIX) ? id.slice(ICON_PREFIX.length) : id;
   const def = ICONS[name];
   if (!def) return null;
-  const key = `${name}|${colors.ink}|${colors.light}|${colors.mid}|${colors.accent}|${colors.alternate ?? colors.mid}`;
+  const key = `${name}|${colors.ink}|${colors.light}|${colors.mid}|${colors.accent}|${colors.alternate ?? colors.mid}|${colors.line ?? 3.5}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="400" height="400"><g stroke="${colors.ink}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">${def.draw(colors)}</g></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="400" height="400"><g stroke="${colors.ink}" stroke-width="${colors.line ?? 3.5}" stroke-linejoin="round" stroke-linecap="round">${def.draw(colors)}</g></svg>`;
   const url = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
   cache.set(key, url);
   return url;
@@ -823,7 +825,7 @@ export function iconMarkup(id: string, colors: IconColors = DEFAULT_ICON_COLORS)
   const name = id.startsWith(ICON_PREFIX) ? id.slice(ICON_PREFIX.length) : id;
   const def = ICONS[name];
   if (!def) return null;
-  return `<g stroke="${colors.ink}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">${def.draw(colors)}</g>`;
+  return `<g stroke="${colors.ink}" stroke-width="${colors.line ?? 3.5}" stroke-linejoin="round" stroke-linecap="round">${def.draw(colors)}</g>`;
 }
 
 export const isBuiltInIcon = (id: string | null | undefined): id is string => Boolean(id && id.startsWith(ICON_PREFIX));

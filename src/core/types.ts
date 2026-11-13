@@ -508,6 +508,8 @@ export interface BackgroundSettings {
   ruled?: number;
   /** No longer drawn (the red margin line was removed); kept so older files still open. */
   margin?: boolean;
+  /** A faint graph-paper grid, strongest at the edges of the frame, 0 (none) to 100. */
+  grid?: number;
 }
 
 /** The studio background every section starts with: the Marginal Notes page — warm paper white, faint ruled lines. */
@@ -1608,7 +1610,11 @@ export type MotionElementKind =
   | 'arrow'
   | 'flow'
   | 'line'
-  | 'shape';
+  | 'shape'
+  | 'country'
+  | 'branches'
+  | 'person'
+  | 'chain';
 
 /**
  * How text is dressed: plain words, a bold heading, an orange tag, a label
@@ -1637,9 +1643,11 @@ export type MotionTextStyle =
   | 'ledger'
   | 'kicker'
   | 'section'
-  | 'footnote';
+  | 'footnote'
+  | 'box'
+  | 'mono';
 
-export type MotionFont = 'sans' | 'serif' | 'condensed';
+export type MotionFont = 'sans' | 'serif' | 'condensed' | 'mono';
 
 export type MotionEnter =
   | 'none'
@@ -1668,7 +1676,23 @@ export type MotionAnchorSide = 'auto' | 'center' | 'top' | 'bottom' | 'left' | '
  * open hooked head. route: a dashed path with a token travelling along it.
  * brace: a curly bracket from one end to the other, for grouping.
  */
-export type MotionArrowStyle = 'bold' | 'thin' | 'dashed' | 'editorial' | 'pen' | 'route' | 'brace';
+export type MotionArrowStyle = 'bold' | 'thin' | 'dashed' | 'editorial' | 'pen' | 'route' | 'brace' | 'rail';
+
+/**
+ * One entry in a branch tree or a chain of statements. An entry filled in later
+ * shows its placeholder faded until then; ticks and strike-throughs land at their own times.
+ */
+export interface MotionItem {
+  text: string;
+  /** Faded text shown until the entry is filled in (e.g. "Condition 2"). */
+  placeholder: string;
+  /** Seconds the real text replaces the placeholder; null shows it from the start. */
+  revealAt: number | null;
+  /** Seconds a tick appears beside it. */
+  checkAt: number | null;
+  /** Seconds a red highlighter strikes it through. */
+  strikeAt: number | null;
+}
 
 /** pen-circle is a hand-drawn ring that draws itself around something. */
 export type MotionShape = 'disc' | 'ring' | 'rect' | 'rounded' | 'pen-circle';
@@ -1803,6 +1827,18 @@ export interface MotionElement {
   pulseIntensity: number;
   /** The element to pulse around; null uses this element's own box. */
   pulseTarget: string | null;
+
+  /* clean explainer pieces (all optional, so older projects open unchanged) */
+  /** Branch tree and chain entries. */
+  items?: MotionItem[];
+  /** Country shape: the country's id or name in the map data. */
+  countryId?: string;
+  /** Seconds a red pen X is drawn across the element. */
+  crossAt?: number | null;
+  /** Seconds the element fades back to grey, once the story has moved past it. */
+  dimAt?: number | null;
+  /** A rail connector carries a small document with this title along it. */
+  carry?: string;
 }
 
 export interface MotionCameraKey {
@@ -1826,6 +1862,16 @@ export interface MotionPalette {
   highlight: string;
   /** Red-pen marks: underlines, margin notes, pen arrows, circles, section marks. */
   pen: string;
+  /** "clean" draws icons as flat tonal shapes with fine lines, in the deep, tone and pale blues below. */
+  look?: 'notes' | 'clean';
+  /** Darkest tone: icon lines and shading. */
+  deep?: string;
+  /** Middle tone: icon bodies. */
+  tone?: string;
+  /** Lightest tone: icon faces and windows. */
+  pale?: string;
+  /** Ticks. */
+  good?: string;
 }
 
 export interface MotionEcho {
