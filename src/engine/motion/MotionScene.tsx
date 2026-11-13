@@ -55,6 +55,9 @@ const iconColors = (palette: MotionPalette, tint?: string | null): IconColors =>
         alternate: tint ?? palette.highlight,
       };
 
+/** A soft shadow that seats an object on the page, as a real edit would. */
+const softShadow = (size: number, strength = 1) => `0 ${(size * 0.035).toFixed(1)}px ${(size * 0.09).toFixed(1)}px rgba(22, 32, 36, ${(0.16 * strength).toFixed(3)}), 0 ${(size * 0.008).toFixed(1)}px ${(size * 0.018).toFixed(1)}px rgba(22, 32, 36, ${(0.12 * strength).toFixed(3)})`;
+
 const clamp01 = (value: number) => (value < 0 ? 0 : value > 1 ? 1 : value);
 
 /** Words wrapped in a red-pen double underline that draws itself in. */
@@ -287,18 +290,25 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
   };
 
   if (element.textStyle === 'tag') {
+    const clean = palette.look === 'clean';
     return (
       <Frame element={element} state={state} height="auto">
         <span
           style={{
             ...base,
-            display: 'inline-block',
-            background: element.fill ?? palette.accent,
-            color: element.color ?? palette.onAccent,
-            padding: `${element.fontSize * 0.22}px ${element.fontSize * 0.42}px ${element.fontSize * 0.18}px`,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: clean ? element.fontSize * 0.34 : 0,
+            background: element.fill ?? (clean ? palette.card : palette.accent),
+            color: element.color ?? (clean && !element.fill ? palette.ink : palette.onAccent),
+            padding: clean ? `${element.fontSize * 0.24}px ${element.fontSize * 0.56}px ${element.fontSize * 0.22}px ${element.fontSize * 0.4}px` : `${element.fontSize * 0.22}px ${element.fontSize * 0.42}px ${element.fontSize * 0.18}px`,
+            borderRadius: clean ? element.fontSize * 0.9 : 0,
+            boxShadow: clean ? softShadow(element.fontSize * 4) : undefined,
             maxWidth: element.width,
           }}
         >
+          {/* The clean look: a light pill with an amber dot, rather than a solid strip. */}
+          {clean ? <span style={{ width: element.fontSize * 0.36, height: element.fontSize * 0.36, borderRadius: '50%', background: palette.highlight, flexShrink: 0 }} /> : null}
           {text}
         </span>
       </Frame>
@@ -316,6 +326,10 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
             background: element.fill ?? palette.accent,
             color: element.color ?? palette.onAccent,
             padding: `${element.fontSize * 0.34}px ${element.fontSize * 0.62}px ${element.fontSize * 0.3}px`,
+            // The clean look: softened corners, an amber edge on the left and a shadow under it.
+            borderRadius: palette.look === 'clean' ? element.fontSize * 0.16 : 0,
+            borderLeft: palette.look === 'clean' ? `${Math.max(5, element.fontSize * 0.16)}px solid ${palette.highlight}` : undefined,
+            boxShadow: palette.look === 'clean' ? softShadow(element.fontSize * 5) : undefined,
             // The story breaks the lines evenly; the box keeps them as written.
             whiteSpace: 'pre',
             lineHeight: 1.16,
@@ -1087,11 +1101,34 @@ const LineElement: React.FC<{ element: MotionElement; state: ElementState; eleme
     return svg(
       <>
         {reveal(shaft, bar + 12)}
-        <g mask={`url(#${maskId})`}>
-          <path d={shaft} fill="none" stroke={railColor} strokeWidth={bar} strokeLinecap="butt" />
-          <path d={shaft} fill="none" stroke="#FFFFFF" strokeWidth={bar * 0.32} strokeDasharray={`${bar * 1.3} ${bar * 0.9}`} opacity={0.9} />
-        </g>
-        {element.carry && state.since > carryAt ? (
+        {palette.look === 'clean' ? (
+          // The clean look: a light rounded channel with a slow drift of dots along it.
+          <g mask={`url(#${maskId})`} style={{ filter: 'drop-shadow(0 4px 6px rgba(22,32,36,0.14))' }}>
+            <path d={shaft} fill="none" stroke={palette.tone ?? railColor} strokeWidth={bar} strokeLinecap="round" />
+            <path d={shaft} fill="none" stroke={palette.pale ?? '#FFFFFF'} strokeWidth={bar * 0.62} strokeLinecap="round" />
+            <path d={shaft} fill="none" stroke={palette.tone ?? railColor} strokeWidth={bar * 0.22} strokeLinecap="round" strokeDasharray={`0.01 ${bar * 0.9}`} strokeDashoffset={-state.since * bar * 1.4} />
+          </g>
+        ) : (
+          <g mask={`url(#${maskId})`}>
+            <path d={shaft} fill="none" stroke={railColor} strokeWidth={bar} strokeLinecap="butt" />
+            <path d={shaft} fill="none" stroke="#FFFFFF" strokeWidth={bar * 0.32} strokeDasharray={`${bar * 1.3} ${bar * 0.9}`} opacity={0.9} />
+          </g>
+        )}
+        {element.carry && state.since > carryAt && palette.look === 'clean' ? (
+          // A white certificate with a teal header and an amber seal, sitting on its own shadow.
+          <g transform={`translate(${doc.x - docW / 2} ${doc.y - docH / 2 - bar * 0.2})`} opacity={clamp01((state.since - carryAt) / 0.3)} style={{ filter: 'drop-shadow(0 8px 10px rgba(22,32,36,0.2))' }}>
+            <rect x={0} y={0} width={docW} height={docH} rx={6} fill={palette.card} />
+            <path d={`M0 6 Q0 0 6 0 H${docW - 6} Q${docW} 0 ${docW} 6 V30 H0 Z`} fill={palette.accent} />
+            <text x={docW / 2} y={20.5} textAnchor="middle" fontFamily={SANS_FONT_STACK} fontSize={Math.min(14, (docW - 22) / Math.max(1, element.carry.length * 0.62))} fontWeight={700} fill={palette.onAccent} letterSpacing={0.4}>
+              {element.carry.toUpperCase()}
+            </text>
+            {[46, 57, 68].map((y, index) => (
+              <line key={y} x1={16} x2={index === 2 ? docW * 0.55 : docW - 16} y1={y} y2={y} stroke={`${palette.muted}99`} strokeWidth={2} strokeLinecap="round" />
+            ))}
+            <circle cx={docW - 30} cy={docH - 26} r={13} fill={palette.highlight} />
+            <circle cx={docW - 30} cy={docH - 26} r={8} fill="none" stroke="#FFFFFF" strokeOpacity={0.7} strokeWidth={1.5} />
+          </g>
+        ) : element.carry && state.since > carryAt ? (
           <g transform={`translate(${doc.x - docW / 2} ${doc.y - docH / 2})`} opacity={clamp01((state.since - carryAt) / 0.3)}>
             <rect x={0} y={0} width={docW} height={docH} fill="#FBF6EC" stroke={palette.pen} strokeWidth={2} />
             <rect x={5} y={5} width={docW - 10} height={docH - 10} fill="none" stroke={`${palette.pen}88`} strokeWidth={1} />
@@ -1224,8 +1261,14 @@ const CountryElement: React.FC<{ element: MotionElement; state: ElementState; pa
     <WorldBox element={element} state={{ ...state, opacity: state.opacity }} dim={dim}>
       <div style={{ position: 'absolute', inset: 0, transform: `scale(${state.scale})`, transformOrigin: '50% 50%' }}>
         {shape ? (
-          <svg width={element.width} height={element.height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
-            <path d={shape.d} fill={element.fill ?? palette.accent} />
+          <svg width={element.width} height={element.height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', filter: palette.look === 'clean' ? 'drop-shadow(0 10px 14px rgba(22,32,36,0.18))' : undefined }}>
+            <defs>
+              <linearGradient id={`country-${element.id}`} x1="0" y1="0" x2="0.3" y2="1">
+                <stop offset="0" stopColor={element.fill ?? (palette.look === 'clean' ? palette.tone ?? palette.accent : palette.accent)} />
+                <stop offset="1" stopColor={element.fill ?? palette.accent} />
+              </linearGradient>
+            </defs>
+            <path d={shape.d} fill={`url(#country-${element.id})`} stroke={palette.look === 'clean' ? '#FFFFFF' : 'none'} strokeOpacity={0.5} strokeWidth={1.2} strokeLinejoin="round" />
           </svg>
         ) : (
           <div style={{ position: 'absolute', inset: 0, border: `3px dashed ${palette.muted}`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: palette.muted, fontFamily: SANS_FONT_STACK, fontSize: 26 }}>
@@ -1395,7 +1438,8 @@ const PersonElement: React.FC<{ element: MotionElement; state: ElementState; ass
   const first = words.length > 1 ? words.slice(0, -1).join(' ') : '';
   const [from, to] = dateLines(element.subtext);
   const navy = palette.deep ?? palette.ink;
-  const radius = Math.round(w * 0.035);
+  const clean = palette.look === 'clean';
+  const radius = Math.round(w * (clean ? 0.06 : 0.035));
   return (
     <WorldBox element={element} state={state} dim={dim}>
       <div
@@ -1408,7 +1452,7 @@ const PersonElement: React.FC<{ element: MotionElement; state: ElementState; ass
           transformOrigin: '50% 50%',
           borderRadius: radius,
           overflow: 'hidden',
-          boxShadow: `0 ${w * 0.02}px ${w * 0.06}px rgba(30,34,48,0.22)`,
+          boxShadow: clean ? softShadow(w * 1.3) : `0 ${w * 0.02}px ${w * 0.06}px rgba(30,34,48,0.22)`,
           background: palette.card,
         }}
       >
@@ -1425,12 +1469,25 @@ const PersonElement: React.FC<{ element: MotionElement; state: ElementState; ass
           )}
           <PenCross width={w} height={photoH} color={palette.pen} progress={cross} />
         </div>
-        <div style={{ height: band, background: navy, color: '#FFFFFF', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', lineHeight: 1.08, fontFamily: SANS_FONT_STACK }}>
+        <div
+          style={{
+            height: band,
+            background: clean ? palette.card : navy,
+            color: clean ? palette.ink : '#FFFFFF',
+            borderTop: clean ? `${Math.max(4, w * 0.014)}px solid ${palette.highlight}` : undefined,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            lineHeight: 1.08,
+            fontFamily: SANS_FONT_STACK,
+          }}
+        >
           {first ? <div style={{ fontSize: w * 0.085, fontWeight: 400, opacity: 0.92 }}>{first}</div> : null}
           <div style={{ fontSize: w * 0.105, fontWeight: 700 }}>{last}</div>
         </div>
         {element.subtext ? (
-          <div style={{ padding: `${w * 0.045}px ${w * 0.04}px ${w * 0.05}px`, background: '#F2F0EB', borderTop: `1px solid ${palette.muted}33`, textAlign: 'center', fontFamily: SANS_FONT_STACK, color: navy, lineHeight: 1.25 }}>
+          <div style={{ padding: `${w * 0.045}px ${w * 0.04}px ${w * 0.05}px`, background: clean ? palette.accent : '#F2F0EB', borderTop: clean ? undefined : `1px solid ${palette.muted}33`, textAlign: 'center', fontFamily: SANS_FONT_STACK, color: clean ? palette.onAccent : navy, lineHeight: 1.25 }}>
             {from ? <div style={{ fontSize: w * 0.078, fontWeight: 500 }}>{from}</div> : null}
             <div style={{ fontSize: w * 0.086, fontWeight: 700 }}>{to}</div>
           </div>
@@ -1473,7 +1530,14 @@ const ChainElement: React.FC<{ element: MotionElement; state: ElementState; pale
         const previous = blocks[index - 1];
         return (
           <React.Fragment key={index}>
-            {index > 0 && previous ? (
+            {index > 0 && previous && palette.look === 'clean' ? (
+              // The clean look: three amber dots step down from one statement to the next.
+              <svg width={20} height={gap} style={{ position: 'absolute', left: element.width / 2 - 10, top: previous.top + previous.height, overflow: 'visible' }}>
+                {[0.28, 0.5, 0.72].map((f, dot) => (
+                  <circle key={dot} cx={10} cy={gap * f} r={Math.max(3.5, element.fontSize * 0.085)} fill={palette.highlight} opacity={clamp01(joiner * 3 - dot)} />
+                ))}
+              </svg>
+            ) : index > 0 && previous ? (
               <div
                 style={{
                   position: 'absolute',
@@ -1497,7 +1561,7 @@ const ChainElement: React.FC<{ element: MotionElement; state: ElementState; pale
                 fontSize: element.fontSize,
                 fontWeight: element.fontWeight,
                 lineHeight: `${lineHeight}px`,
-                color: element.color ?? palette.ink,
+                color: element.color ?? (palette.look === 'clean' && element.font !== 'mono' ? palette.accent : palette.ink),
                 whiteSpace: 'pre',
                 opacity: typed > 0 ? 1 : 0,
               }}
@@ -1526,7 +1590,7 @@ const StampBadge: React.FC<{ size: number; icon: string; palette: MotionPalette;
   const builtIn = isDocument ? null : findBuiltInIcon(icon);
   const markup = builtIn ? iconMarkup(builtIn.id, iconColors(palette)) : null;
   return (
-    <div style={{ width: size, height: size, transform: `scale(${pop})`, opacity: clamp01(progress * 2), transformOrigin: '50% 50%' }}>
+    <div style={{ width: size, height: size, transform: `scale(${pop})`, opacity: clamp01(progress * 2), transformOrigin: '50% 50%', borderRadius: size * 0.2, boxShadow: softShadow(size * 2) }}>
       {markup ? (
         <svg width={size} height={size} viewBox="-14 -14 228 228" style={{ background: '#FFFFFF', borderRadius: size * 0.2, border: `2px solid ${palette.pen}` }} dangerouslySetInnerHTML={{ __html: markup }} />
       ) : (
@@ -1545,27 +1609,45 @@ const StampBadge: React.FC<{ size: number; icon: string; palette: MotionPalette;
 const stampProgress = (at: number | null | undefined, until: number | null | undefined, t: number) =>
   Math.min(progressFrom(at, t, 0.3), until === null || until === undefined ? 1 : 1 - progressFrom(until, t, 0.25));
 
-/** A round badge: a drawing or a black-and-white photo in a tinted disc, its name on a solid chip below. */
+/**
+ * A badge: a drawing or a black-and-white photo on a light tile that sits on the page with a
+ * soft shadow (rounded square, or a circle with "| round"), its name on a light pill below.
+ */
 const NodeElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette }> = ({ element, state, assets, palette }) => {
   const t = sceneSecond(element, state);
   const d = element.width;
+  const round = element.shape === 'disc';
+  const radius = round ? d / 2 : d * 0.22;
   const builtIn = isBuiltInIcon(element.assetId ?? '');
   const markup = builtIn ? iconMarkup(element.assetId!, iconColors(palette)) : null;
   const src = builtIn ? null : assetSource(assets, element.assetId, palette);
-  const ring = palette.tone ?? palette.accent;
+  const clean = palette.look === 'clean';
   const chip = clamp01((state.since - element.enterDuration * 0.6) / 0.35);
   const spot = smooth(progressFrom(element.spotAt, t, 0.8));
-  const spotR = d / 2 + Math.max(8, d * 0.05);
-  const inner = d * 0.86;
+  const ring = Math.max(8, d * 0.06);
+  const inset = d * 0.08;
+  const inner = d - inset * 2;
+  const innerRadius = round ? inner / 2 : radius * 0.72;
   return (
     <WorldBox element={element} state={state} dim={dimAmount(element, t)}>
       <div style={{ position: 'absolute', inset: 0, transform: `scale(${state.scale})`, transformOrigin: '50% 50%' }}>
-        <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', background: ring }} />
-        <div style={{ position: 'absolute', left: (d - inner) / 2, top: (d - inner) / 2, width: inner, height: inner, borderRadius: '50%', overflow: 'hidden', background: src ? '#C9CDD3' : ring }}>
+        <div style={{ position: 'absolute', inset: 0, borderRadius: radius, background: clean ? palette.card : palette.tone ?? palette.accent, boxShadow: softShadow(d) }} />
+        <div
+          style={{
+            position: 'absolute',
+            left: inset,
+            top: inset,
+            width: inner,
+            height: inner,
+            borderRadius: innerRadius,
+            overflow: 'hidden',
+            background: src ? '#C9CDD3' : clean ? `linear-gradient(160deg, ${palette.pale ?? palette.card} 0%, ${palette.tone ?? palette.accent}33 100%)` : palette.tone ?? palette.accent,
+          }}
+        >
           {markup ? (
-            <svg width={inner} height={inner} viewBox="-10 -6 220 220" dangerouslySetInnerHTML={{ __html: markup }} />
+            <svg width={inner} height={inner} viewBox="-16 -10 232 232" dangerouslySetInnerHTML={{ __html: markup }} />
           ) : src ? (
-            <Img src={src} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 25%', filter: element.grayscale > 0 ? `grayscale(${element.grayscale})` : undefined }} />
+            <Img src={src} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 25%', filter: element.grayscale > 0 ? `grayscale(${element.grayscale}) contrast(1.05)` : undefined }} />
           ) : (
             <svg width={inner} height={inner} viewBox="0 0 100 100">
               <rect width="100" height="100" fill="#C9CDD3" />
@@ -1577,17 +1659,19 @@ const NodeElement: React.FC<{ element: MotionElement; state: ElementState; asset
         </div>
         {spot > 0 ? (
           <svg width={d} height={d} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
-            <circle
-              cx={d / 2}
-              cy={d / 2}
-              r={spotR}
+            <rect
+              x={-ring}
+              y={-ring}
+              width={d + ring * 2}
+              height={d + ring * 2}
+              rx={radius + ring}
               fill="none"
-              stroke={palette.tone ?? palette.accent}
+              stroke={palette.highlight}
               strokeWidth={Math.max(5, d * 0.035)}
               strokeLinecap="round"
               pathLength={1}
-              strokeDasharray={`${(0.58 * spot).toFixed(4)} 1`}
-              transform={`rotate(-70 ${d / 2} ${d / 2})`}
+              strokeDasharray={`${(0.62 * spot).toFixed(4)} 1`}
+              strokeDashoffset={0.1}
             />
           </svg>
         ) : null}
@@ -1597,19 +1681,25 @@ const NodeElement: React.FC<{ element: MotionElement; state: ElementState; asset
           style={{
             position: 'absolute',
             left: '50%',
-            top: d + 12,
-            transform: 'translateX(-50%)',
-            background: palette.accent,
-            color: palette.onAccent,
+            top: d + 14,
+            transform: `translateX(-50%) translateY(${((1 - smooth(chip)) * 8).toFixed(1)}px)`,
+            opacity: smooth(chip),
+            display: 'flex',
+            alignItems: 'center',
+            gap: element.fontSize * 0.32,
+            background: clean ? palette.card : palette.accent,
+            color: clean ? palette.ink : palette.onAccent,
             fontFamily: FONTS[element.font],
             fontSize: element.fontSize,
             fontWeight: element.fontWeight,
             lineHeight: 1.2,
-            padding: `${element.fontSize * 0.12}px ${element.fontSize * 0.42}px`,
+            padding: `${element.fontSize * 0.16}px ${element.fontSize * 0.5}px ${element.fontSize * 0.16}px ${element.fontSize * 0.36}px`,
+            borderRadius: element.fontSize,
+            boxShadow: clean ? softShadow(element.fontSize * 4, 0.9) : undefined,
             whiteSpace: 'nowrap',
-            clipPath: `inset(0 ${((1 - smooth(chip)) * 100).toFixed(1)}% 0 0)`,
           }}
         >
+          {clean ? <span style={{ width: element.fontSize * 0.34, height: element.fontSize * 0.34, borderRadius: '50%', background: palette.highlight, flexShrink: 0 }} /> : null}
           {element.text}
         </div>
       ) : null}
@@ -1639,7 +1729,7 @@ const wireGeometry = (element: MotionElement, elements: MotionElement[]) => {
   const lane = element.lane ?? 0;
   const reach = (entry: MotionElement | undefined) => {
     if (!entry) return 0;
-    if (entry.kind === 'node') return Math.sqrt(Math.max(0, (entry.width / 2 + 10) ** 2 - lane * lane));
+    if (entry.kind === 'node' && entry.shape === 'disc') return Math.sqrt(Math.max(0, (entry.width / 2 + 10) ** 2 - lane * lane));
     const box = elementBox(entry);
     const halfW = (box.x1 - box.x0) / 2;
     const halfH = (box.y1 - box.y0) / 2;
@@ -1659,18 +1749,31 @@ const wireGeometry = (element: MotionElement, elements: MotionElement[]) => {
   return { d: `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`, at, nx, ny, lane };
 };
 
-/** A coin carrying its currency sign. */
-const Coin: React.FC<{ x: number; y: number; r: number; sign: string; palette: MotionPalette; opacity?: number; scale?: number }> = ({ x, y, r, sign, palette, opacity = 1, scale = 1 }) => (
-  <g transform={`translate(${x} ${y}) scale(${scale})`} opacity={opacity}>
-    <circle r={r} fill={palette.tone ?? palette.accent} stroke="#FFFFFF" strokeWidth={Math.max(2, r * 0.16)} />
-    {sign ? (
-      <text y={r * 0.36} textAnchor="middle" fontFamily={SANS_FONT_STACK} fontWeight={700} fontSize={r * 1.05} fill={palette.deep ?? palette.ink}>
-        {sign}
-      </text>
-    ) : (
-      <circle r={r * 0.45} fill="none" stroke="#FFFFFF" strokeWidth={Math.max(1.5, r * 0.1)} opacity={0.8} />
-    )}
-  </g>
+/** A coin carrying its currency sign: amber, lit from the top left, with a rim and a small shadow. */
+const Coin: React.FC<{ x: number; y: number; r: number; sign: string; palette: MotionPalette; opacity?: number; scale?: number }> = ({ x, y, r, sign, palette, opacity = 1, scale = 1 }) => {
+  const clean = palette.look === 'clean';
+  const face = clean ? palette.highlight : palette.tone ?? palette.accent;
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`} opacity={opacity}>
+      {clean ? <ellipse cx={r * 0.12} cy={r * 0.95} rx={r * 0.9} ry={r * 0.22} fill="rgba(22,32,36,0.18)" /> : null}
+      <circle r={r} fill={clean ? 'url(#coin-face)' : face} stroke={clean ? '#B57A1E' : '#FFFFFF'} strokeWidth={Math.max(1.5, r * (clean ? 0.08 : 0.16))} />
+      {clean ? <circle r={r * 0.76} fill="none" stroke="#FFFFFF" strokeOpacity={0.45} strokeWidth={Math.max(1, r * 0.06)} /> : null}
+      {sign ? (
+        <text y={r * 0.36} textAnchor="middle" fontFamily={SANS_FONT_STACK} fontWeight={800} fontSize={r * 1.0} fill={clean ? '#7A4E12' : palette.deep ?? palette.ink}>
+          {sign}
+        </text>
+      ) : null}
+    </g>
+  );
+};
+
+/** The gradient every amber coin is painted with (defined once per drawing that holds coins). */
+const CoinFace: React.FC<{ palette: MotionPalette }> = ({ palette }) => (
+  <radialGradient id="coin-face" cx="0.35" cy="0.3" r="0.8">
+    <stop offset="0" stopColor="#F8D37A" />
+    <stop offset="0.55" stopColor={palette.highlight} />
+    <stop offset="1" stopColor="#C4842A" />
+  </radialGradient>
 );
 
 /** A dashed link that runs out from one thing to another; coins travel along it and a chip names what moves. */
@@ -1719,27 +1822,41 @@ const WireElement: React.FC<{ element: MotionElement; state: ElementState; eleme
   return (
     <svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', opacity: state.opacity * fade }}>
       <defs>
+        <CoinFace palette={palette} />
         <mask id={maskId} maskUnits="userSpaceOnUse" x={-10000} y={-10000} width={30000} height={30000}>
           <path d={geometry.d} fill="none" stroke="#FFFFFF" strokeWidth={sw + 6} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - draw} />
         </mask>
       </defs>
       <g transform={transform}>
-        <path d={geometry.d} fill="none" stroke={color} strokeWidth={sw} strokeDasharray={`${sw * 2.4} ${sw * 2.2}`} mask={`url(#${maskId})`} />
+        {/* Clean look: a fine dotted line; other looks keep their dashes. */}
+        <path
+          d={geometry.d}
+          fill="none"
+          stroke={color}
+          strokeWidth={palette.look === 'clean' ? sw * 1.25 : sw}
+          strokeLinecap={palette.look === 'clean' ? 'round' : 'butt'}
+          strokeDasharray={palette.look === 'clean' ? `0.01 ${sw * 3.1}` : `${sw * 2.4} ${sw * 2.2}`}
+          opacity={palette.look === 'clean' ? 0.75 : 1}
+          mask={`url(#${maskId})`}
+        />
         {coins}
         {label && chipIn > 0 ? (
           <foreignObject x={chipX - 400} y={chipY - element.fontSize} width={800} height={element.fontSize * 2} style={{ overflow: 'visible' }}>
             <div style={{ width: 800, height: element.fontSize * 2, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <div
                 style={{
-                  background: palette.accent,
-                  color: palette.onAccent,
+                  background: palette.look === 'clean' ? palette.card : palette.accent,
+                  color: palette.look === 'clean' ? palette.ink : palette.onAccent,
                   fontFamily: FONTS[element.font],
                   fontSize: element.fontSize,
                   fontWeight: element.fontWeight,
                   lineHeight: 1.2,
-                  padding: `${element.fontSize * 0.1}px ${element.fontSize * 0.4}px`,
+                  padding: `${element.fontSize * 0.14}px ${element.fontSize * 0.5}px`,
+                  borderRadius: palette.look === 'clean' ? element.fontSize : 0,
+                  boxShadow: palette.look === 'clean' ? softShadow(element.fontSize * 4, 0.9) : undefined,
                   whiteSpace: 'nowrap',
-                  clipPath: `inset(0 ${((1 - chipIn) * 100).toFixed(1)}% 0 0)`,
+                  opacity: chipIn,
+                  transform: `scale(${(0.85 + 0.15 * chipIn).toFixed(3)})`,
                 }}
               >
                 {label.text}
@@ -1769,8 +1886,24 @@ const TrayElement: React.FC<{ element: MotionElement; state: ElementState; palet
   return (
     <WorldBox element={element} state={state} dim={dimAmount(element, t)}>
       <div style={{ position: 'absolute', inset: 0, transform: `scale(${state.scale})`, transformOrigin: '50% 0%' }}>
-        <div style={{ position: 'absolute', left, top: 0, width: trayW, height: trayH, background: palette.pale ?? palette.card, border: `3px solid ${palette.tone ?? palette.accent}`, borderRadius: 6, boxSizing: 'border-box' }} />
+        <div
+          style={{
+            position: 'absolute',
+            left,
+            top: 0,
+            width: trayW,
+            height: trayH,
+            background: palette.look === 'clean' ? `linear-gradient(180deg, ${palette.pale ?? palette.card} 0%, ${palette.card} 100%)` : palette.pale ?? palette.card,
+            border: palette.look === 'clean' ? `2px solid ${palette.tone ?? palette.accent}55` : `3px solid ${palette.tone ?? palette.accent}`,
+            borderRadius: palette.look === 'clean' ? coin * 0.32 : 6,
+            boxSizing: 'border-box',
+            boxShadow: palette.look === 'clean' ? `inset 0 ${coin * 0.08}px ${coin * 0.22}px rgba(22,32,36,0.14), ${softShadow(trayW * 0.6)}` : undefined,
+          }}
+        />
         <svg width={element.width} height={element.height + coin} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
+          <defs>
+            <CoinFace palette={palette} />
+          </defs>
           {items.map((_, index) => {
             const p = arrived[index];
             if (p <= 0) return null;
@@ -1842,6 +1975,7 @@ const StackElement: React.FC<{ element: MotionElement; state: ElementState; elem
   return (
     <WorldBox element={element} state={{ ...state, scale: 1, dy: 0 }} dim={dimAmount(element, t)}>
       <svg width={element.width} height={element.height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', transform: `translate(${offsetX}px, ${offsetY}px)` }}>
+        {palette.look === 'clean' ? <ellipse cx={element.width / 2} cy={element.height + layer * 0.15} rx={element.width * 0.52} ry={layer * 0.45} fill="rgba(22,32,36,0.14)" /> : null}
         {Array.from({ length: count }, (_, row) => {
           // Built from the bottom up, unless it slid over whole from another stack.
           const p = source ? 1 : progressFrom(element.enterAt + (row / count) * element.enterDuration * 0.85, t, 0.28);
@@ -1861,7 +1995,7 @@ const StackElement: React.FC<{ element: MotionElement; state: ElementState; elem
                     <rect x={w - Math.max(4, w * 0.04)} width={Math.max(4, w * 0.04)} height={h} fill={lifted > 0.5 ? 'none' : tone} />
                     <line x1={w * 0.06} y1={h * 0.34} x2={w * 0.9} y2={h * 0.34} stroke={tone} strokeWidth={1} opacity={lifted > 0.5 ? 0.3 : 0.8} />
                     <line x1={w * 0.06} y1={h * 0.66} x2={w * 0.9} y2={h * 0.66} stroke={tone} strokeWidth={1} opacity={lifted > 0.5 ? 0.3 : 0.8} />
-                    <rect x={w * 0.44} width={w * 0.1} height={h} fill={lifted > 0.5 ? 'none' : tone} opacity={0.9} />
+                    <rect x={w * 0.44} width={w * 0.1} height={h} fill={lifted > 0.5 ? 'none' : palette.look === 'clean' ? palette.highlight : tone} opacity={0.9} />
                   </g>
                 );
               })}

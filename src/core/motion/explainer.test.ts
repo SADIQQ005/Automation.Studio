@@ -24,7 +24,8 @@ describe('clean explainer style', () => {
     const built = build('0:00 style clean');
     expect(built.problems).toEqual([]);
     expect(built.palette?.look).toBe('clean');
-    expect(built.background?.grid).toBeGreaterThan(0);
+    expect(built.background?.color).toBe('#F3EFE6');
+    expect(built.background?.grid ?? 0).toBe(0);
     expect(build('0:00 style explainer').palette?.look).toBe('clean');
   });
 
@@ -94,7 +95,7 @@ describe('clean explainer style', () => {
   it('makes figures plain dark numbers and tags solid chips in the clean look', () => {
     const built = build('0:00 style clean\n0:00 figure "$156"\n0:01 chip "GDP per person, 1978" | below $156\n0:02 typed "Joined the WTO in 2001"');
     expect(built.problems).toEqual([]);
-    expect(built.elements[0]).toMatchObject({ textStyle: 'number', color: '#1F2331' });
+    expect(built.elements[0]).toMatchObject({ textStyle: 'number', color: '#1E2326' });
     expect(built.elements[1]).toMatchObject({ textStyle: 'tag', enter: 'wipe' });
     expect(built.elements[2]).toMatchObject({ textStyle: 'mono', font: 'mono', enter: 'type' });
   });

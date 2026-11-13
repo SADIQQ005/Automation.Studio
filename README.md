@@ -125,25 +125,27 @@ they match the narration and never stretch when the clip length changes.
 
 ### The clean explainer look
 
-Start a story with `0:00 style clean` for a clean, realistic explainer look: warm grey paper with a
-faint grid at the edges and a soft light in the middle, built-in drawings as flat tonal blues with
-fine lines, a red pen for marks and green ticks. Everything follows the beats:
+Start a story with `0:00 style clean` for a clean, realistic explainer look: soft ivory paper with a
+fine grain and a light in the middle, built-in drawings in deep teal tones, amber for money and
+highlights, a vermilion pen for marks and green ticks. Objects sit on the page with soft shadows
+(tiles, cards, coins, stacks), so it reads like a hand-built edit rather than flat clip art.
+Everything follows the beats:
 
 | Beat | What it shows |
 |---|---|
 | `box "People's Bank of China" \| above pboc` | A solid label box joined to the drawing by a short stem; long names break evenly. |
 | `country China` (or `country France "FRANCE"`) | The country's shape in the main colour with its name inside (any country in the map data). |
-| `figure "$156"` then `chip "GDP per person, 1978" \| below $156` | A plain dark figure, and a solid chip that wipes in under it. |
+| `figure "$156"` then `chip "GDP per person, 1978" \| below $156` | A plain dark figure, and a solid teal pill with an amber dot under it. |
 | `link pboc -> china \| carry "Government bond"` | A rail between two things; the document rides along it to the far end. |
 | `conditions "Condition 1" "Condition 2" … \| right of reforms` | One line from the drawing splitting into a branch per entry. |
 | `fill conditions 2 "Let farmers sell surplus crops"` | That entry shows faded until this beat, then its real words. |
 | `check conditions` / `check conditions 2` / `strike conditions 4` | Ticks (all in turn, or one), or a red highlighter through an entry. |
 | `person "Deng Xiaoping" "1978 – 1989" \| image deng` | A portrait card: photo, name (surname bold), dates. Cards line up across the middle. |
-| `cross deng` / `dim deng` | A red pen X across it; or fade it back to grey once the story moves on. |
+| `cross deng` / `dim deng` | A pen X across it; or fade it back to grey once the story moves on. |
 | `typed "Joined the WTO in 2001" \| below jiang` | Typewritten words, typed as they are said. |
-| `chain "A country that cannot feed itself" "cannot save" \| stagger 1.6` / `add chain "…"` | Statements down the middle joined by thin red lines, each typed in turn. |
+| `chain "A country that cannot feed itself" "cannot save" \| stagger 1.6` / `add chain "…"` | Statements down the middle joined by amber dots, each written in turn (`\| typewriter` for typed machine letters). |
 | `arrow card -> caption` | In this look a fine curved arrow in the main colour. |
-| `node "Commercial bank"` (or `\| icon bank`, `\| image Soros`) | A round badge: the drawing that fits its name (or a black-and-white photo) in a tinted disc, its name on a chip below. Badges line up across the middle. |
+| `node "Commercial bank"` (or `\| icon bank`, `\| image Soros`, `\| round`) | A badge: the drawing that fits its name (or a black-and-white photo) on a light rounded tile with a soft shadow (a circle with `\| round`), its name on a light pill below. Badges line up across the middle. |
 | `spokes pboc 6 \| icon bank` (or `spokes pboc "Bank A" "Bank B"`) | Smaller badges round a hub, each joined by a dashed line that runs out first; the space under the hub stays clear. |
 | `send bank -> pboc "¥7 billion"` / `exchange bank <-> pboc "¥7 billion" "$1 billion"` | Coins carrying the currency sign travel along a dashed line, with the amount on a chip; `<->` runs a line each way. `send all -> pboc` and `send pboc -> all` use every spoke; `\| coins 5`, `\| token $`, `\| steady`. |
 | `tray \| below pboc \| token $ \| as reserves` then `deposit reserves 5` | A tray joined under a badge that coins drop into; it widens, then grows a row, as they arrive. |

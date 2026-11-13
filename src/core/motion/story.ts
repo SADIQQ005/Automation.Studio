@@ -32,27 +32,28 @@ const STORY_STYLE_PALETTES: Record<string, MotionPalette> = {
   'pictogram-comparison': { accent: '#963A5B', ink: '#26252B', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F6F4F1', highlight: '#5D9296', pen: '#963A5B' },
   'orbital-route': { accent: '#D90D36', ink: '#343536', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F4F4EF', highlight: '#E89AAA', pen: '#D90D36' },
   'paired-stat-bubbles': { accent: '#E3133B', ink: '#292927', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F1F1EB', highlight: '#CFD1CB', pen: '#E3133B' },
-  // Clean explainer: flat tonal blues on warm grey paper, a red pen for marks, green ticks.
+  // Clean explainer: deep teal ink on soft ivory paper, amber for money and highlights,
+  // a vermilion pen for marks, green ticks; objects sit on the page with soft shadows.
   clean: {
-    accent: '#34457F',
-    ink: '#1F2331',
-    muted: '#8E949F',
+    accent: '#1D4B57',
+    ink: '#1E2326',
+    muted: '#8B918F',
     onAccent: '#FFFFFF',
-    card: '#F7F4EE',
-    highlight: '#E58A7E',
-    pen: '#C7473A',
+    card: '#FCFAF6',
+    highlight: '#E3A33B',
+    pen: '#D9572B',
     look: 'clean',
-    deep: '#22305E',
-    tone: '#5A78BE',
-    pale: '#C4D2EE',
-    good: '#4E8C5E',
+    deep: '#163B45',
+    tone: '#3D7C87',
+    pale: '#D4E7E3',
+    good: '#3E8A5C',
   },
 };
 
 /** Style names that also mean "clean". */
 const STYLE_ALIASES: Record<string, string> = { explainer: 'clean', 'clean-explainer': 'clean', realistic: 'clean' };
 
-/** The page a style sets: clean uses warm grey paper with a faint grid at the edges and a soft light in the middle. */
+/** The page a style sets: clean uses soft ivory paper with a fine grain, a soft light in the middle and darker edges. */
 /** The currency sign in a label ("¥25 billion" → ¥), printed on the coins that carry it. */
 export function currencySign(text: string): string {
   const sign = /[$€£¥₦₹₽₩₺₪฿]/.exec(text);
@@ -103,7 +104,7 @@ export const gridColumns = (count: number) => Math.max(1, Math.min(count, Math.r
 export const stackLayer = (width: number) => Math.max(14, Math.round(width * 0.075));
 
 const STORY_STYLE_BACKGROUNDS: Record<string, Partial<BackgroundSettings>> = {
-  clean: { color: '#EAE6DD', glow: 48, vignette: 22, grid: 16, ruled: 0, texture: 3 },
+  clean: { color: '#F3EFE6', glow: 55, vignette: 16, grid: 0, ruled: 0, texture: 7 },
 };
 
 /**
@@ -569,7 +570,7 @@ export function buildMotionStory(
       else if (badgeMatch) stampIcon = badgeMatch[1].trim();
       else if (ENTER_WORDS[key]) enter = ENTER_WORDS[key];
       else if (LOOP_WORDS[key] !== undefined) loop = LOOP_WORDS[key];
-      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'huge', 'giant', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route', 'ring', 'bar', 'beacon', 'round', 'pole', 'no value', 'still', 'rail', 'no name', 'steady', 'no label'].includes(key)) flags.add(key);
+      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'huge', 'giant', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route', 'ring', 'bar', 'beacon', 'round', 'pole', 'no value', 'still', 'rail', 'no name', 'steady', 'no label', 'typewriter'].includes(key)) flags.add(key);
       else problems.push(`${where}: did not understand "${option}".`);
     }
 
@@ -949,6 +950,9 @@ export function buildMotionStory(
           id: id('chain'),
           name: alias ?? 'chain',
           items,
+          // Set in the clean sans; "| typewriter" brings back the typed-out machine letters.
+          font: flags.has('typewriter') || palette?.look !== 'clean' ? 'mono' : 'sans',
+          fontWeight: flags.has('typewriter') || palette?.look !== 'clean' ? 600 : 650,
           fontSize,
           width: sizeWidth ?? Math.round(perLine * fontSize * 0.62 + fontSize),
           height: Math.round(lines * fontSize * 1.18 + (items.length - 1) * fontSize * 1.9 + fontSize),
@@ -1042,6 +1046,7 @@ export function buildMotionStory(
           text: flags.has('no label') ? '' : label,
           assetId,
           grayscale: photo ? 1 : 0,
+          shape: flags.has('round') ? 'disc' : 'rounded',
           width: size,
           height: size,
           fontSize: nodeFontSize(size),
@@ -1075,6 +1080,7 @@ export function buildMotionStory(
             name: labels[index] ?? `${hub.element.name} ${index + 1}`,
             text: labels[index] ?? '',
             assetId: icon,
+            shape: hub.element.shape,
             width: size,
             height: size,
             fontSize: nodeFontSize(size),
