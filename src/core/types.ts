@@ -1620,7 +1620,8 @@ export type MotionElementKind =
   | 'tray'
   | 'grid'
   | 'stack'
-  | 'balance';
+  | 'balance'
+  | 'parallax';
 
 /**
  * How text is dressed: plain words, a bold heading, an orange tag, a label
@@ -1884,6 +1885,42 @@ export interface MotionElement {
   panSwapAt?: number | null;
   /** Balance: seconds the swap takes. */
   panSwapSeconds?: number;
+  /** Parallax: a photo split into layers that the camera drifts through. */
+  parallax?: MotionParallax;
+}
+
+/** One picture in a parallax shot, back to front. */
+export interface MotionParallaxLayer {
+  assetId: string | null;
+  /** The picture's name, kept so a missing upload can still be named on screen. */
+  name: string;
+  /** How far it moves with the camera: about 0.3 for the far background, 1 for the subject, 1.6+ for the foreground. */
+  depth: number;
+  /** Cut-outs: where across the frame (0 left … 1 right) and how tall (part of the frame height). */
+  x: number;
+  height: number;
+  /** The first layer fills the frame; later layers are cut-outs standing on the bottom edge. */
+  fill: boolean;
+}
+
+/** A 2.5D shot: layers, a slow camera move through them, and the film finish on top. */
+export interface MotionParallax {
+  layers: MotionParallaxLayer[];
+  /** push-in, pull-out, pan-left, pan-right, rise, sink, orbit or drift. */
+  move: string;
+  /** How far the move goes (1 is the house amount). */
+  strength: number;
+  /** film, bw, sepia, warm, cold or none. */
+  grade: string;
+  /** Big words floating between the background and the subject. */
+  title: string;
+  /** A small line in the lower left. */
+  caption: string;
+  grain: boolean;
+  dust: boolean;
+  shake: boolean;
+  leak: boolean;
+  fog: boolean;
 }
 
 /** Coins sent along a wire. */

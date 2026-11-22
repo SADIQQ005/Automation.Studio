@@ -7,6 +7,7 @@ import type {
   MotionCameraKey,
   MotionContent,
   MotionElement,
+  MotionParallaxLayer,
   MotionEnter,
   MotionLoop,
   MotionPalette,
@@ -294,6 +295,26 @@ const TEXT_ENTER: Partial<Record<MotionTextStyle, MotionEnter>> = {
 const MARGIN_X = 250;
 const TEXT_LEFT = 310;
 
+/** Camera moves through a parallax shot, by the words a beat may use. */
+const PARALLAX_MOVES: Record<string, string> = {
+  'push in': 'push-in',
+  push: 'push-in',
+  'move in': 'push-in',
+  'pull out': 'pull-out',
+  'pull back': 'pull-out',
+  'pan left': 'pan-left',
+  'pan right': 'pan-right',
+  rise: 'rise',
+  'crane up': 'rise',
+  'tilt up': 'rise',
+  sink: 'sink',
+  'crane down': 'sink',
+  'tilt down': 'sink',
+  orbit: 'orbit',
+  'swing': 'orbit',
+  drift: 'drift',
+};
+
 const LOOP_WORDS: Record<string, MotionLoop> = { float: 'float', pulse: 'pulse', drift: 'drift', 'push in': 'drift', still: 'none' };
 
 const POSITIONS: Record<string, [number, number]> = {
@@ -515,10 +536,31 @@ export function buildMotionStory(
     let coins: number | null = null;
     let behind: string | null = null;
     let stampIcon: string | null = null;
+    let parallaxMove: string | null = null;
+    let depthStrength: number | null = null;
+    let grade: string | null = null;
+    let parallaxTitle: string | null = null;
+    let parallaxCaption: string | null = null;
+    const isParallax = command === 'parallax' || command === 'depth' || command === 'scene3d';
     const flags = new Set<string>();
     for (const option of optionParts) {
       const key = option.toLowerCase().replace(/\s+/g, ' ').trim();
       if (!key) continue;
+      if (isParallax) {
+        // Camera moves, grades, strength and the words that float inside the shot.
+        const move = PARALLAX_MOVES[key];
+        const gradeMatch = /^(?:grade|look|colou?r grade)\s+(film|bw|black and white|sepia|warm|cold|cool|none)$/.exec(key) ?? (/^(bw|black and white|sepia|warm|cold|cool)$/.exec(key) as RegExpExecArray | null);
+        const strengthWord = /^(?:depth|strength)\s+(\d+(?:\.\d+)?)$/.exec(key);
+        const titleMatch = /^title\s+["“](.+)["”]$/i.exec(option.trim());
+        const captionMatch = /^caption\s+["“](.+)["”]$/i.exec(option.trim());
+        if (move) parallaxMove = move;
+        else if (gradeMatch) grade = { 'black and white': 'bw', cool: 'cold' }[gradeMatch[1]] ?? gradeMatch[1];
+        else if (strengthWord) depthStrength = Math.min(3, Number(strengthWord[1]));
+        else if (titleMatch) parallaxTitle = titleMatch[1];
+        else if (captionMatch) parallaxCaption = captionMatch[1];
+        else if (['no grain', 'no dust', 'no shake', 'leak', 'light leak', 'fog', 'smoke', 'haze'].includes(key)) flags.add(key);
+        if (move || gradeMatch || strengthWord || titleMatch || captionMatch || flags.has(key)) continue;
+      }
       const rel = /^(below|under|above|over|left of|right of)\s+(.+)$/.exec(key);
       const at2 = /^at\s+(\d+(?:\.\d+)?)(%?)\s*[, ]\s*(\d+(?:\.\d+)?)(%?)$/.exec(key);
       const size = /^(size|width)\s+(\d+(?:\.\d+)?)$/.exec(key);
@@ -1454,6 +1496,61 @@ export function buildMotionStory(
         element.y = Math.round(H - 52 * (H / 1080));
         drafts.push({ element, placement: { kind: 'at', x: element.x, y: element.y }, scene: -1, follows: null, sized: true });
         persistent.add(element.id);
+        break;
+      }
+      case 'parallax':
+      case 'depth':
+      case 'scene3d': {
+        // A 2.5D shot: "parallax "Shenzhen 1980" + "Deng Xiaoping" right | push in | title "1978"".
+        // The first picture fills the frame; each one after it is a cut-out standing in front of it.
+        const segments = rest.split(/\s+\+\s+|\s*\+\s*(?=["“])/).map((part) => part.trim()).filter(Boolean);
+        if (!segments.length) {
+          problems.push(`${where}: name at least one picture, e.g. parallax "Shenzhen 1980" + "Deng Xiaoping" right.`);
+          break;
+        }
+        const cutDepths = [1, 1.65, 2.3, 2.9];
+        const layers: MotionParallaxLayer[] = segments.map((segment, index) => {
+          const [quotedName] = quoted(segment);
+          const words = segment.replace(/["“][^"”]*["”]/g, ' ').toLowerCase().split(/\s+/).filter(Boolean);
+          const name = (quotedName ?? segment.replace(/\s+(left|right|centre|center|middle|small|big|huge|near|far)\b/gi, '')).trim();
+          const asset = findAsset(assets, name);
+          if (!asset) {
+            missingPictures.push(name);
+            problems.push(
+              index === 0
+                ? `${where}: needs a picture called "${name}" for the background; a dark placeholder shows until then.`
+                : `${where}: needs a cut-out called "${name}" (a PNG with the background removed); a placeholder shows until then.`,
+            );
+          }
+          const fill = index === 0;
+          const x = words.includes('left') ? 0.3 : words.includes('right') ? 0.7 : 0.5;
+          const height = words.includes('huge') ? 1.08 : words.includes('big') ? 0.98 : words.includes('small') ? 0.58 : words.includes('far') ? 0.5 : 0.84;
+          const depth = fill ? 0.35 : words.includes('far') ? 0.7 : words.includes('near') ? 2.2 : cutDepths[Math.min(index - 1, cutDepths.length - 1)];
+          return { assetId: asset?.id ?? null, name, depth, x, height, fill };
+        });
+        const element = newMotionElement('parallax', {
+          id: id('parallax'),
+          name: alias ?? layers[layers.length - 1].name,
+          width: W,
+          height: H,
+          parallax: {
+            layers,
+            move: parallaxMove ?? (layers.length > 1 ? 'push-in' : 'drift'),
+            strength: depthStrength ?? 1,
+            grade: grade ?? 'film',
+            title: parallaxTitle ?? '',
+            caption: parallaxCaption ?? '',
+            grain: !flags.has('no grain'),
+            dust: !flags.has('no dust'),
+            shake: !flags.has('no shake') && !flags.has('still'),
+            leak: flags.has('leak') || flags.has('light leak'),
+            fog: flags.has('fog') || flags.has('smoke') || flags.has('haze'),
+          },
+        });
+        element.x = W / 2;
+        element.y = H / 2;
+        timing(element, 'fade');
+        drafts.push({ element, placement: { kind: 'at', x: W / 2, y: H / 2 }, scene, follows: null, sized: true });
         break;
       }
       case 'stat':

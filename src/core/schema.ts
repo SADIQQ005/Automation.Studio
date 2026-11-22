@@ -1151,7 +1151,7 @@ const motionExitSchema = z.enum(['none', 'fade', 'sink', 'to-left', 'to-right', 
 export const motionElementSchema = z.object({
   id: z.string().min(1),
   name: z.string().default(''),
-  kind: z.enum(['image', 'text', 'stat', 'meter', 'flag', 'pulse', 'arrow', 'flow', 'line', 'shape', 'country', 'branches', 'person', 'chain', 'node', 'wire', 'tray', 'grid', 'stack', 'balance']),
+  kind: z.enum(['image', 'text', 'stat', 'meter', 'flag', 'pulse', 'arrow', 'flow', 'line', 'shape', 'country', 'branches', 'person', 'chain', 'node', 'wire', 'tray', 'grid', 'stack', 'balance', 'parallax']),
   enabled: z.boolean().default(true),
   x: z.number().default(motionBase.x),
   y: z.number().default(motionBase.y),
@@ -1261,6 +1261,30 @@ export const motionElementSchema = z.object({
   panSwapFrom: z.string().nullable().optional(),
   panSwapAt: z.number().min(0).nullable().optional(),
   panSwapSeconds: z.number().min(0.1).max(10).optional(),
+  parallax: z
+    .object({
+      layers: z.array(
+        z.object({
+          assetId: z.string().nullable(),
+          name: z.string().default(''),
+          depth: z.number().min(0).max(5),
+          x: z.number().min(-0.5).max(1.5).default(0.5),
+          height: z.number().min(0.05).max(2).default(0.9),
+          fill: z.boolean().default(false),
+        }),
+      ),
+      move: z.string().default('push-in'),
+      strength: z.number().min(0).max(4).default(1),
+      grade: z.string().default('film'),
+      title: z.string().default(''),
+      caption: z.string().default(''),
+      grain: z.boolean().default(true),
+      dust: z.boolean().default(true),
+      shake: z.boolean().default(true),
+      leak: z.boolean().default(false),
+      fog: z.boolean().default(false),
+    })
+    .optional(),
 });
 
 const motionDefaults = defaultMotionContent();

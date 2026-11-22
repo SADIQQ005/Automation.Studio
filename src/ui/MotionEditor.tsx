@@ -95,6 +95,7 @@ const KIND_LABEL: Record<MotionElementKind, string> = {
   grid: 'Icon grid',
   stack: 'Money stack',
   balance: 'Balance scale',
+  parallax: 'Parallax shot',
 };
 
 const ENTER_OPTIONS: { value: MotionEnter; label: string }[] = [
@@ -319,6 +320,11 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <span className="font-mono">fill conditions 1 "…"</span>, <span className="font-mono">check conditions</span>, <span className="font-mono">strike conditions 2</span>,{' '}
             <span className="font-mono">person "Name" "Start – End"</span> (asks for a picture called Name), <span className="font-mono">cross NAME</span>, <span className="font-mono">dim NAME</span>,{' '}
             <span className="font-mono">typed "…"</span>, <span className="font-mono">chain "…" "…"</span> and <span className="font-mono">add chain "…"</span>.
+          </div>
+          <div>
+            <b>Parallax shots</b> — <span className="font-mono">parallax "Background" + "Cut-out" right | push in | title "…" | caption "…"</span>; moves{' '}
+            <span className="font-mono">push in, pull out, pan left/right, rise, sink, orbit, drift</span>; <span className="font-mono">grade film/bw/sepia/warm/cold</span>,{' '}
+            <span className="font-mono">depth 1.5</span>, <span className="font-mono">fog</span>, <span className="font-mono">leak</span>. Cut-outs are PNGs with the background removed.
           </div>
           <div>
             <b>Networks and money</b> — <span className="font-mono">node "Commercial bank"</span> (round badge), <span className="font-mono">spokes pboc 6 | icon bank</span>,{' '}

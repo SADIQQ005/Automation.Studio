@@ -2142,6 +2142,299 @@ const StampOverlay: React.FC<{ element: MotionElement; t: number; palette: Motio
   );
 };
 
+/* ------------------------------------------------------------------ */
+/* Parallax shots: photos split into layers, a slow camera move        */
+/* through them, words floating between, and a film finish on top      */
+/* ------------------------------------------------------------------ */
+
+/** A small, repeatable random number from a seed (so every render of a frame looks the same). */
+const seeded = (seed: number) => {
+  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/** Colour grade for the photographs, as a CSS filter. */
+const PARALLAX_GRADES: Record<string, string> = {
+  film: 'contrast(1.08) saturate(0.82) brightness(0.96)',
+  bw: 'grayscale(1) contrast(1.18) brightness(0.95)',
+  sepia: 'sepia(0.55) contrast(1.06) saturate(0.85) brightness(0.95)',
+  warm: 'sepia(0.22) saturate(1.05) contrast(1.06) brightness(0.98)',
+  cold: 'saturate(0.7) hue-rotate(-8deg) contrast(1.08) brightness(0.94)',
+  none: 'none',
+};
+
+/** Where the camera is through the shot, 0 → 1: mostly even, easing a little at each end. */
+const cameraPath = (u: number) => {
+  const eased = u * u * (3 - 2 * u);
+  return u * 0.55 + eased * 0.45;
+};
+
+/** How a camera move pushes, slides and turns each layer, scaled by that layer's depth. */
+const parallaxMotion = (move: string, p: number, strength: number) => {
+  const centred = p - 0.5;
+  switch (move) {
+    case 'pull-out':
+      return { zoom: 0.11 * (1 - p) * strength, x: 0, y: 0, turn: 0 };
+    case 'pan-left':
+      return { zoom: 0.03 * strength, x: 0.045 * centred * strength, y: 0, turn: -centred * 3 * strength };
+    case 'pan-right':
+      return { zoom: 0.03 * strength, x: -0.045 * centred * strength, y: 0, turn: centred * 3 * strength };
+    case 'rise':
+      return { zoom: 0.03 * strength, x: 0, y: 0.04 * centred * strength, turn: 0 };
+    case 'sink':
+      return { zoom: 0.03 * strength, x: 0, y: -0.04 * centred * strength, turn: 0 };
+    case 'orbit':
+      return { zoom: 0.04 * strength, x: -0.05 * centred * strength, y: 0, turn: centred * 7 * strength };
+    case 'drift':
+      return { zoom: 0.05 * p * strength, x: -0.015 * centred * strength, y: -0.006 * centred * strength, turn: centred * 1.5 * strength };
+    case 'push-in':
+    default:
+      return { zoom: 0.11 * p * strength, x: 0, y: 0, turn: 0 };
+  }
+};
+
+/** Film grain that changes every frame, as real grain does. */
+const Grain: React.FC<{ frame: number; width: number; height: number; id: string }> = ({ frame, width, height, id }) => (
+  <svg width={width} height={height} style={{ position: 'absolute', inset: 0, mixBlendMode: 'overlay', opacity: 0.32, pointerEvents: 'none' }}>
+    <filter id={`grain-${id}`} x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves={2} seed={frame % 12} stitchTiles="stitch" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+    <rect width={width} height={height} filter={`url(#grain-${id})`} />
+  </svg>
+);
+
+/** Specks of dust and soft out-of-focus motes drifting through the air at different depths. */
+const Dust: React.FC<{ t: number; width: number; height: number; push: number; seedBase: number }> = ({ t, width, height, push, seedBase }) => (
+  <>
+    {Array.from({ length: 46 }, (_, index) => {
+      const seed = seedBase + index * 7.31;
+      const near = seeded(seed + 4) > 0.82;
+      const size = near ? 10 + seeded(seed + 5) * 22 : 1.5 + seeded(seed + 6) * 3.5;
+      const speed = (near ? 14 : 6) + seeded(seed + 7) * 10;
+      const x0 = seeded(seed) * width;
+      const y0 = seeded(seed + 1) * height;
+      // Drift slowly up and across; spread outwards as the camera pushes in, nearer ones faster.
+      const spread = 1 + push * (near ? 3.2 : 1.4);
+      const x = ((((x0 + t * speed * 0.6 + Math.sin(t * 0.4 + seed) * 18 - width / 2) * spread + width / 2) % width) + width) % width;
+      const y = ((((y0 - t * speed - height / 2) * spread + height / 2) % height) + height) % height;
+      const twinkle = 0.55 + 0.45 * Math.sin(t * (0.8 + seeded(seed + 2)) + seed);
+      return (
+        <div
+          key={index}
+          style={{
+            position: 'absolute',
+            left: x - size / 2,
+            top: y - size / 2,
+            width: size,
+            height: size,
+            borderRadius: '50%',
+            background: near ? 'radial-gradient(circle, rgba(255,244,226,0.5) 0%, rgba(255,244,226,0) 70%)' : 'rgba(255,248,236,0.85)',
+            opacity: (near ? 0.5 : 0.35) * twinkle,
+            filter: near ? 'blur(2px)' : undefined,
+          }}
+        />
+      );
+    })}
+  </>
+);
+
+/** A warm light leak that breathes in from one corner. */
+const LightLeak: React.FC<{ t: number }> = ({ t }) => {
+  const swell = 0.5 + 0.5 * Math.sin(t * 0.7);
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        mixBlendMode: 'screen',
+        opacity: 0.22 + swell * 0.28,
+        background: `radial-gradient(ellipse at ${8 + swell * 10}% ${12 + swell * 8}%, rgba(255,150,60,0.95) 0%, rgba(255,90,40,0.35) 22%, rgba(0,0,0,0) 55%)`,
+        pointerEvents: 'none',
+      }}
+    />
+  );
+};
+
+/** Low haze rolling slowly across the frame. */
+const Haze: React.FC<{ t: number; width: number; height: number }> = ({ t, width, height }) => (
+  <>
+    {[0, 1, 2].map((band) => {
+      const x = ((t * (12 + band * 6) + band * width * 0.4) % (width * 1.6)) - width * 0.6;
+      return (
+        <div
+          key={band}
+          style={{
+            position: 'absolute',
+            left: x,
+            top: height * (0.55 + band * 0.12),
+            width: width * 1.1,
+            height: height * 0.5,
+            borderRadius: '50%',
+            background: 'radial-gradient(ellipse at center, rgba(235,232,226,0.32) 0%, rgba(235,232,226,0) 65%)',
+            filter: 'blur(18px)',
+            pointerEvents: 'none',
+          }}
+        />
+      );
+    })}
+  </>
+);
+
+/**
+ * A parallax shot: the first picture fills the frame and sits far back (softly out of focus when
+ * cut-outs stand in front of it); each cut-out stands on the bottom edge nearer the camera. A slow
+ * camera move shifts every layer by its own depth, the title floats between the background and the
+ * subject, and grain, dust, a vignette and a slight hand-held drift finish it like a real edit.
+ */
+const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette }> = ({ element, state, assets, palette }) => {
+  const { width, height } = React.useContext(CameraContext);
+  const shot = element.parallax;
+  if (!shot) return null;
+  const t = sceneSecond(element, state);
+  const span = Math.max(2, (element.exitAt ?? element.enterAt + 8) - element.enterAt);
+  const p = cameraPath(clamp01((t - element.enterAt) / span));
+  const motion = parallaxMotion(shot.move, p, shot.strength);
+  const frame = Math.round(t * 30);
+  const hasCutouts = shot.layers.some((layer) => !layer.fill);
+  const single = !hasCutouts;
+  // A slight hand-held drift: two slow waves, a pixel or three.
+  const shakeX = shot.shake ? Math.sin(t * 1.3) * 2.2 + Math.sin(t * 2.9 + 1) * 1.1 : 0;
+  const shakeY = shot.shake ? Math.cos(t * 1.1) * 1.8 + Math.sin(t * 3.4) * 0.9 : 0;
+  const shakeTurn = shot.shake ? Math.sin(t * 0.9) * 0.12 : 0;
+  const filter = PARALLAX_GRADES[shot.grade] ?? PARALLAX_GRADES.film;
+  const titleIn = smooth(progressFrom(element.enterAt + 0.5, t, 1.1));
+  const captionIn = smooth(progressFrom(element.enterAt + 0.9, t, 0.8));
+  const titleSize = Math.min(170, (width * 0.72) / Math.max(4, shot.title.length * 0.56));
+
+  const layerStyle = (depth: number): React.CSSProperties => {
+    const scale = 1 + motion.zoom * depth;
+    const dx = motion.x * width * depth;
+    const dy = motion.y * height * depth;
+    return { transform: `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px) scale(${scale.toFixed(4)})`, transformOrigin: '50% 55%' };
+  };
+
+  const picture = (assetId: string | null, name: string, cover: boolean) => {
+    const src = assetSource(assets, assetId, palette);
+    if (src) return <Img src={src} style={{ width: '100%', height: '100%', objectFit: cover ? 'cover' : 'contain', objectPosition: cover ? '50% 50%' : '50% 100%' }} />;
+    // Until the picture is uploaded: a dark plate (background) or a silhouette (cut-out), named.
+    return cover ? (
+      <div style={{ width: '100%', height: '100%', background: 'linear-gradient(180deg, #2C3338 0%, #4B5358 60%, #23292D 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#BFC5C9', fontFamily: SANS_FONT_STACK, fontSize: 30 }}>
+        Picture needed: {name}
+      </div>
+    ) : (
+      <svg viewBox="0 0 100 120" preserveAspectRatio="xMidYMax meet" style={{ width: '100%', height: '100%' }}>
+        <circle cx="50" cy="38" r="20" fill="#3A4146" />
+        <path d="M8 120 C12 82 30 68 50 68 C70 68 88 82 92 120Z" fill="#3A4146" />
+        <text x="50" y="112" textAnchor="middle" fontFamily="Inter, sans-serif" fontSize="5" fill="#9AA2A8">cut-out needed: {name}</text>
+      </svg>
+    );
+  };
+
+  return (
+    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', opacity: state.opacity, background: '#111417' }}>
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          perspective: 1600,
+          transform: `translate(${shakeX.toFixed(2)}px, ${shakeY.toFixed(2)}px) rotate(${shakeTurn.toFixed(3)}deg)`,
+        }}
+      >
+        <div style={{ position: 'absolute', inset: 0, transformStyle: 'preserve-3d', transform: `rotateY(${(motion.turn * (single ? 1.4 : 0.6)).toFixed(3)}deg)`, filter }}>
+          {shot.layers.map((layer, index) => {
+            const style = layerStyle(layer.depth);
+            if (layer.fill) {
+              // Over-scanned so the edges never show as it moves; softly out of focus behind cut-outs.
+              return (
+                <React.Fragment key={index}>
+                  <div style={{ position: 'absolute', left: '-8%', top: '-8%', width: '116%', height: '116%', ...style, filter: hasCutouts ? `blur(${(2.2 + p * 1.2).toFixed(2)}px) brightness(0.86)` : undefined }}>
+                    {picture(layer.assetId, layer.name, true)}
+                  </div>
+                  {/* The title floats here: in front of the background, behind the subject. */}
+                  {index === 0 && shot.title ? (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        justifyContent: 'center',
+                        paddingTop: height * (hasCutouts ? 0.25 : 0.2),
+                        ...layerStyle(0.65),
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontFamily: CONDENSED_FONT_STACK,
+                          fontWeight: 800,
+                          fontSize: titleSize,
+                          letterSpacing: titleSize * 0.04,
+                          lineHeight: 0.95,
+                          color: '#F4F1EA',
+                          textTransform: 'uppercase',
+                          textAlign: 'center',
+                          textShadow: '0 6px 30px rgba(0,0,0,0.45)',
+                          opacity: titleIn,
+                          transform: `translateY(${((1 - titleIn) * 24).toFixed(1)}px) scale(${(0.96 + 0.04 * titleIn).toFixed(3)})`,
+                          filter: `blur(${((1 - titleIn) * 6).toFixed(2)}px)`,
+                        }}
+                      >
+                        {shot.title}
+                      </div>
+                    </div>
+                  ) : null}
+                </React.Fragment>
+              );
+            }
+            const h = layer.height * height;
+            return (
+              <div key={index} style={{ position: 'absolute', inset: 0, ...style }}>
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: layer.x * width - h * 0.5,
+                    bottom: -height * 0.02,
+                    width: h,
+                    height: h,
+                    // A soft shadow and a little lift keep a cut-out from looking pasted on.
+                    filter: 'drop-shadow(0 18px 28px rgba(0,0,0,0.45)) drop-shadow(0 0 1px rgba(0,0,0,0.6))',
+                  }}
+                >
+                  {picture(layer.assetId, layer.name, false)}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {shot.fog ? <Haze t={t} width={width} height={height} /> : null}
+        {shot.dust ? <Dust t={t} width={width} height={height} push={motion.zoom} seedBase={element.id.length * 3.7} /> : null}
+      </div>
+      {shot.leak ? <LightLeak t={t} /> : null}
+      {/* Vignette, then grain over everything. */}
+      <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 48%, rgba(0,0,0,0.52) 100%)', pointerEvents: 'none' }} />
+      {shot.grain ? <Grain frame={frame} width={width} height={height} id={element.id} /> : null}
+      {shot.caption ? (
+        <div
+          style={{
+            position: 'absolute',
+            left: width * 0.06,
+            bottom: height * 0.09,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 18,
+            opacity: captionIn,
+            transform: `translateX(${((1 - captionIn) * -18).toFixed(1)}px)`,
+          }}
+        >
+          <div style={{ width: 4, height: 46, background: '#E3A33B' }} />
+          <div style={{ fontFamily: SANS_FONT_STACK, fontWeight: 600, fontSize: 34, color: '#F4F1EA', letterSpacing: 0.4, textShadow: '0 2px 12px rgba(0,0,0,0.5)' }}>{shot.caption}</div>
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
 /** A red pen X over any element that is crossed out (portrait cards draw their own over the photo). */
 const CrossOverlay: React.FC<{ element: MotionElement; t: number; palette: MotionPalette }> = ({ element, t, palette }) => {
   const progress = progressFrom(element.crossAt, t, 0.55);
@@ -2213,6 +2506,8 @@ const SceneLayer: React.FC<{ project: MotionProject; t: number; clipSeconds: num
             return <TrayElement key={element.id} element={element} state={state} palette={palette} />;
           case 'grid':
             return <GridElement key={element.id} element={element} state={state} assets={project.assets} palette={palette} />;
+          case 'parallax':
+            return <ParallaxElement key={element.id} element={element} state={state} assets={project.assets} palette={palette} />;
           case 'stack':
             return <StackElement key={element.id} element={element} state={state} elements={elements} palette={palette} />;
           default:

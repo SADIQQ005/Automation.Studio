@@ -163,6 +163,33 @@ Everything follows the beats:
 placeholder, and Build lists every missing picture by name. The same goes for `image "IMF building"`, and for
 a badge whose name no built-in drawing fits (`node "George Soros"` asks for a picture called George Soros).
 
+### Parallax shots (2.5D photos)
+
+A documentary-style shot made from photographs: the first picture fills the frame far back, each
+cut-out stands in front of it, and a slow camera move shifts every layer by its own depth. The
+title floats between the background and the subject, and grain, drifting dust, a vignette and a
+slight hand-held drift finish it.
+
+```
+0:00-0:08 parallax "Shenzhen 1980" + "Party official" right | push in | title "Shenzhen, 1980" | caption "A fishing town of 30,000 people"
+0:08-0:15 parallax "Shenzhen 1980" + "Dock worker" left small + "Party official" right near | orbit | grade warm | fog
+0:15-0:21 parallax "Shenzhen 1980" | pan right | grade bw
+```
+
+| Part | What it does |
+| --- | --- |
+| `"Background" + "Cut-out" + …` | Pictures by upload name, back to front. The first fills the frame (softly out of focus when cut-outs stand in front); later ones are cut-outs standing on the bottom edge. |
+| `left` / `right` / `small` / `big` / `huge` / `near` / `far` after a cut-out | Where it stands, how tall it is, and how close to the camera (nearer moves more). |
+| `push in`, `pull out`, `pan left`, `pan right`, `rise`, `sink`, `orbit`, `drift` | The camera move, spread across the shot's length (`0:00-0:08`, or until the next clear). Defaults: push in with cut-outs, drift for a single photo. |
+| `grade film` / `bw` / `sepia` / `warm` / `cold` / `none` | Colour grade for the photos (film by default). |
+| `depth 1.5` | How strong the move is (1 is the house amount). |
+| `title "…"` / `caption "…"` | Big words floating behind the subject; a small line in the lower left. |
+| `fog`, `leak`, `no grain`, `no dust`, `no shake` | Low rolling haze, a warm light leak; turn off the grain, dust or hand-held drift. |
+
+Cut-outs are PNGs with the background removed. On a Mac: right-click the photo in Finder →
+Quick Actions → Remove Background, or open it in Preview and use Tools → Remove Background. A
+missing picture shows a placeholder and is listed by name when you Build.
+
 ## Clean a screenshot
 
 **Clean Screenshot** turns a screenshot's page colour — cream, grey, blue, any colour — white.
