@@ -1151,7 +1151,7 @@ const motionExitSchema = z.enum(['none', 'fade', 'sink', 'to-left', 'to-right', 
 export const motionElementSchema = z.object({
   id: z.string().min(1),
   name: z.string().default(''),
-  kind: z.enum(['image', 'text', 'stat', 'meter', 'flag', 'pulse', 'arrow', 'flow', 'line', 'shape', 'country', 'branches', 'person', 'chain', 'node', 'wire', 'tray', 'grid', 'stack']),
+  kind: z.enum(['image', 'text', 'stat', 'meter', 'flag', 'pulse', 'arrow', 'flow', 'line', 'shape', 'country', 'branches', 'person', 'chain', 'node', 'wire', 'tray', 'grid', 'stack', 'balance']),
   enabled: z.boolean().default(true),
   x: z.number().default(motionBase.x),
   y: z.number().default(motionBase.y),
@@ -1251,6 +1251,16 @@ export const motionElementSchema = z.object({
   taken: z.number().int().min(0).optional(),
   takenAt: z.number().min(0).nullable().optional(),
   fromId: z.string().nullable().optional(),
+  panLeft: z.string().nullable().optional(),
+  panRight: z.string().nullable().optional(),
+  pansLoadAt: z.number().min(0).nullable().optional(),
+  tip: z.number().min(-45).max(45).optional(),
+  tipAt: z.number().min(0).nullable().optional(),
+  tipSeconds: z.number().min(0.1).max(10).optional(),
+  panSwapSide: z.enum(['left', 'right']).nullable().optional(),
+  panSwapFrom: z.string().nullable().optional(),
+  panSwapAt: z.number().min(0).nullable().optional(),
+  panSwapSeconds: z.number().min(0.1).max(10).optional(),
 });
 
 const motionDefaults = defaultMotionContent();

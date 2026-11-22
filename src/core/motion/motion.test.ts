@@ -392,4 +392,74 @@ describe('story options', () => {
     expect(built.elements[0].enterDuration).toBe(0.4);
     expect(built.elements[0].y).toBe(432);
   });
+
+  it('makes words bold on request', () => {
+    const built = buildMotionStory('0:00 text "HIGHER INTEREST RATE" | big | bold', [], canvas, defaults);
+    expect(built.problems).toEqual([]);
+    expect(built.elements[0].fontWeight).toBe(800);
+    expect(built.elements[0].align).toBe('center');
+  });
+});
+
+describe('balance scale beats', () => {
+  it('builds a centred scale, fills its pans and tips it', async () => {
+    const { findBuiltInIcon } = await import('./icons');
+    const built = buildMotionStory(
+      '0:00 balance worker bank | size 900 | center | as scale\n0:02.5 load scale\n0:06 tip scale right | over 1.4',
+      [],
+      canvas,
+      defaults,
+    );
+    expect(built.problems).toEqual([]);
+    const scale = built.elements[0];
+    expect(scale.kind).toBe('balance');
+    expect(scale.x).toBe(960);
+    expect(scale.y).toBe(540);
+    expect(scale.width).toBe(900);
+    expect(scale.height).toBe(612);
+    expect(scale.panLeft).toBe(findBuiltInIcon('worker')?.id);
+    expect(scale.panRight).toBe(findBuiltInIcon('bank')?.id);
+    expect(scale.pansLoadAt).toBe(2.5);
+    expect(scale.tip).toBe(12);
+    expect(scale.tipAt).toBe(6);
+    expect(scale.tipSeconds).toBe(1.4);
+    expect(built.lastSecond).toBeCloseTo(7.4);
+  });
+
+  it('tips the other way, or by given degrees', () => {
+    const left = buildMotionStory('0:00 balance | as scale\n0:02 tip scale left', [], canvas, defaults);
+    expect(left.problems).toEqual([]);
+    expect(left.elements[0].tip).toBe(-12);
+    const degrees = buildMotionStory('0:00 balance | as scale\n0:02 tip scale 7', [], canvas, defaults);
+    expect(degrees.problems).toEqual([]);
+    expect(degrees.elements[0].tip).toBe(7);
+  });
+
+  it('swaps a pan drawing part-way through', async () => {
+    const { findBuiltInIcon } = await import('./icons');
+    const built = buildMotionStory(
+      '0:00 balance worker bank | as scale\n0:02 swap scale left money-bag\n0:02 tip scale right | over 1.2',
+      [],
+      canvas,
+      defaults,
+    );
+    expect(built.problems).toEqual([]);
+    const scale = built.elements[0];
+    expect(scale.panLeft).toBe(findBuiltInIcon('money-bag')?.id);
+    expect(scale.panRight).toBe(findBuiltInIcon('bank')?.id);
+    expect(scale.panSwapSide).toBe('left');
+    expect(scale.panSwapFrom).toBe(findBuiltInIcon('worker')?.id);
+    expect(scale.panSwapAt).toBe(2);
+    expect(scale.panSwapSeconds).toBe(0.6);
+    expect(built.lastSecond).toBeCloseTo(3.2);
+  });
+
+  it('draws the flat illustrated character', async () => {
+    const { findBuiltInIcon, iconMarkup } = await import('./icons');
+    const icon = findBuiltInIcon('illustrated-man');
+    expect(icon?.name).toBe('illustrated-man');
+    const markup = iconMarkup(icon!.id, { ink: '#111111', light: '#EEEEEE', mid: '#CCCCCC', accent: '#FF0000' }) ?? '';
+    expect(markup).toContain('#0E9D98');
+    expect(markup).toContain('stroke-width="2.2"');
+  });
 });

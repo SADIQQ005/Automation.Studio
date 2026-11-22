@@ -141,6 +141,7 @@ Everything follows the beats:
 | `fill conditions 2 "Let farmers sell surplus crops"` | That entry shows faded until this beat, then its real words. |
 | `check conditions` / `check conditions 2` / `strike conditions 4` | Ticks (all in turn, or one), or a red highlighter through an entry. |
 | `person "Deng Xiaoping" "1978 – 1989" \| image deng` | A portrait card: photo, name (surname bold), dates. Cards line up across the middle. |
+| `balance worker bank \| size 900 \| center`, then `load scale`, then `tip scale right \| over 1.4` | A two-pan scale: the left pan takes the first drawing and the right the second; `load` fills both pans, `tip` drops one side while the other lifts, and `swap scale left money-bag` changes a pan's drawing. |
 | `cross deng` / `dim deng` | A pen X across it; or fade it back to grey once the story moves on. |
 | `typed "Joined the WTO in 2001" \| below jiang` | Typewritten words, typed as they are said. |
 | `chain "A country that cannot feed itself" "cannot save" \| stagger 1.6` / `add chain "…"` | Statements down the middle joined by amber dots, each written in turn (`\| typewriter` for typed machine letters). |

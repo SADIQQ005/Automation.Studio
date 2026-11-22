@@ -1500,6 +1500,115 @@ const PersonElement: React.FC<{ element: MotionElement; state: ElementState; ass
 /** Height of a portrait card for its width (photo, name band and date tab). */
 export const personCardHeight = (width: number, hasDates: boolean) => Math.round(width * 1.25 + width * 0.36 + (hasDates ? width * 0.27 : 0));
 
+/** A two-pan balance scale: the beam tips and the pans hang level under its ends. */
+const BalanceElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette }> = ({ element, state, assets, palette }) => {
+  const t = sceneSecond(element, state);
+  const w = element.width;
+  const h = element.height;
+  const clean = palette.look === 'clean';
+  const tipU = progressFrom(element.tipAt, t, element.tipSeconds ?? 1.4);
+  // A real beam swings a little past its rest angle, then settles back.
+  const settleEnd = 1 - Math.exp(-5.2) * Math.cos(6.2);
+  const settle = tipU <= 0 ? 0 : tipU >= 1 ? 1 : (1 - Math.exp(-5.2 * tipU) * Math.cos(6.2 * tipU)) / settleEnd;
+  const angle = (element.tip ?? 0) * settle;
+  const rad = (angle * Math.PI) / 180;
+  const load = element.pansLoadAt === null || element.pansLoadAt === undefined ? 1 : smooth(progressFrom(element.pansLoadAt, t, 0.5));
+  const swapU = element.panSwapAt === null || element.panSwapAt === undefined ? 0 : smooth(progressFrom(element.panSwapAt, t, element.panSwapSeconds ?? 0.6));
+  const cx = w / 2;
+  const pivotY = h * 0.13;
+  const baseY = h * 0.92;
+  const beamHalf = w * 0.36;
+  const hang = h * 0.36;
+  const panRx = w * 0.135;
+  const panRy = Math.max(10, h * 0.045);
+  const iconSize = Math.min(w * 0.25, h * 0.38);
+  const beamWidth = Math.max(7, w * 0.014);
+  const postWidth = Math.max(10, w * 0.022);
+  const wire = Math.max(2, w * 0.004);
+  const beam = element.strokeColor ?? (clean ? palette.deep ?? palette.ink : palette.ink);
+  const metal = clean ? palette.tone ?? palette.muted : palette.muted;
+  const pivot = clean ? palette.highlight : palette.accent;
+  const pans = [
+    { key: 'left', assetId: element.panLeft ?? null, end: { x: cx - beamHalf * Math.cos(rad), y: pivotY - beamHalf * Math.sin(rad) } },
+    { key: 'right', assetId: element.panRight ?? null, end: { x: cx + beamHalf * Math.cos(rad), y: pivotY + beamHalf * Math.sin(rad) } },
+  ].map((pan) => ({ ...pan, centre: { x: pan.end.x, y: pan.end.y + hang } }));
+
+  const glyph = (assetId: string | null, x: number, y: number, key: string, alpha: number, zoom: number) => {
+    if (!assetId) return null;
+    const builtIn = isBuiltInIcon(assetId);
+    const markup = builtIn ? iconMarkup(assetId, iconColors(palette)) : null;
+    const src = builtIn ? null : assetSource(assets, assetId, palette);
+    if (!markup && !src) return null;
+    const centreY = y - iconSize * 0.46;
+    const scale = (0.55 + 0.45 * load) * zoom;
+    return (
+      <g key={key} opacity={alpha} transform={`translate(${x} ${centreY}) scale(${scale.toFixed(3)}) translate(${-x} ${-centreY})`}>
+        {markup ? (
+          <svg x={x - iconSize / 2} y={y - iconSize * 0.92} width={iconSize} height={iconSize} viewBox="-16 -10 232 232" dangerouslySetInnerHTML={{ __html: markup }} />
+        ) : (
+          <>
+            <defs>
+              <clipPath id={`${element.id}-${key}`}>
+                <circle cx={x} cy={centreY} r={iconSize / 2} />
+              </clipPath>
+            </defs>
+            <image href={src!} x={x - iconSize / 2} y={y - iconSize} width={iconSize} height={iconSize} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${element.id}-${key})`} />
+            <circle cx={x} cy={centreY} r={iconSize / 2} fill="none" stroke={palette.card} strokeWidth={Math.max(4, iconSize * 0.05)} />
+          </>
+        )}
+      </g>
+    );
+  };
+
+  const panGlyphs = (pan: (typeof pans)[number]) => {
+    if (element.panSwapSide === pan.key && element.panSwapAt !== null && element.panSwapAt !== undefined) {
+      // The old drawing drops away first; the new one pops in just after, so the two never muddy each other.
+      const stage = (value: number) => Math.min(1, Math.max(0, value));
+      const away = stage(swapU / 0.45);
+      const arrive = stage((swapU - 0.35) / 0.65);
+      return (
+        <g key={pan.key}>
+          {glyph(element.panSwapFrom ?? null, pan.centre.x, pan.centre.y, `${pan.key}-before`, load * (1 - away), 1 - 0.22 * away)}
+          {glyph(pan.assetId, pan.centre.x, pan.centre.y, pan.key, load * arrive, 0.65 + 0.35 * arrive)}
+        </g>
+      );
+    }
+    return <g key={pan.key}>{glyph(pan.assetId, pan.centre.x, pan.centre.y, pan.key, load, 1)}</g>;
+  };
+
+  return (
+    <WorldBox element={element} state={state} dim={dimAmount(element, t)}>
+      <div style={{ position: 'absolute', inset: 0, transform: `scale(${state.scale})`, transformOrigin: '50% 50%' }}>
+        <svg
+          width={w}
+          height={h}
+          style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', filter: clean ? 'drop-shadow(0 12px 16px rgba(22,32,36,0.16))' : undefined }}
+        >
+          <rect x={cx - w * 0.21} y={baseY} width={w * 0.42} height={h * 0.03} rx={h * 0.015} fill={beam} />
+          <rect x={cx - postWidth / 2} y={pivotY} width={postWidth} height={baseY - pivotY + h * 0.01} rx={postWidth / 2} fill={beam} />
+          {pans.map((pan) => (
+            <g key={pan.key}>
+              <line x1={pan.end.x} y1={pan.end.y} x2={pan.centre.x - panRx * 0.68} y2={pan.centre.y} stroke={metal} strokeWidth={wire} />
+              <line x1={pan.end.x} y1={pan.end.y} x2={pan.centre.x + panRx * 0.68} y2={pan.centre.y} stroke={metal} strokeWidth={wire} />
+              <path
+                d={`M ${pan.centre.x - panRx} ${pan.centre.y} Q ${pan.centre.x} ${pan.centre.y + panRy * 2.2} ${pan.centre.x + panRx} ${pan.centre.y} Z`}
+                fill={palette.card}
+                stroke={metal}
+                strokeWidth={wire}
+                strokeLinejoin="round"
+              />
+            </g>
+          ))}
+          {pans.map((pan) => panGlyphs(pan))}
+          <line x1={pans[0].end.x} y1={pans[0].end.y} x2={pans[1].end.x} y2={pans[1].end.y} stroke={beam} strokeWidth={beamWidth} strokeLinecap="round" />
+          <circle cx={cx} cy={pivotY} r={Math.max(10, w * 0.024)} fill={beam} />
+          <circle cx={cx} cy={pivotY} r={Math.max(5, w * 0.011)} fill={pivot} />
+        </svg>
+      </div>
+    </WorldBox>
+  );
+};
+
 /**
  * Statements stacked down the middle and joined by thin red lines, each typed out in turn:
  * "A country which cannot form a majority" | "Cannot pass a budget" | …
@@ -2092,6 +2201,8 @@ const SceneLayer: React.FC<{ project: MotionProject; t: number; clipSeconds: num
             return <BranchesElement key={element.id} element={element} state={state} elements={elements} palette={palette} />;
           case 'person':
             return <PersonElement key={element.id} element={element} state={state} assets={project.assets} palette={palette} />;
+          case 'balance':
+            return <BalanceElement key={element.id} element={element} state={state} assets={project.assets} palette={palette} />;
           case 'chain':
             return <ChainElement key={element.id} element={element} state={state} palette={palette} />;
           case 'node':

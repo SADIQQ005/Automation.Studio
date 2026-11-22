@@ -67,6 +67,46 @@ const pictogramWoman = (fill: string) =>
 const pictogram = (x: number, y: number, scale: number, drawing: string) =>
   `<g transform="translate(${x} ${y}) scale(${scale})">${drawing}</g>`;
 
+/** A full-body character in the flat teal-and-black illustrated style of the reference sheet. */
+const illustratedMan = (k: IconColors) => {
+  const skin = '#F2C9A5';
+  const teal = '#0E9D98';
+  const shoe = '#FBFBF7';
+  return (
+    // Trousers and sneakers.
+    p('M80 144 H98 L97 186 H85 Z', k.ink) +
+    p('M102 144 H120 L116 186 H103 Z', k.ink) +
+    p('M84 184 Q84 190 90 192 L98 192 Q99 188 98 184 Z', shoe) +
+    p('M102 184 Q101 188 102 192 L110 192 Q116 190 116 184 Z', shoe) +
+    l(85, 189, 97, 189, 'stroke-width="1.8"') +
+    l(103, 189, 115, 189, 'stroke-width="1.8"') +
+    l(86, 191, 96, 191, `stroke="${teal}" stroke-width="1.8"`) +
+    l(104, 191, 114, 191, `stroke="${teal}" stroke-width="1.8"`) +
+    // Sweater body and sleeves.
+    r(94, 74, 12, 14, skin) +
+    p('M82 92 Q76 96 73 106 L66 136 Q65 143 71 145 Q77 147 79 140 L87 110 Z', teal) +
+    p('M118 92 Q124 96 127 106 L134 136 Q135 143 129 145 Q123 147 121 140 L113 110 Z', teal) +
+    p('M83 88 Q100 82 117 88 L123 102 L125 140 Q125 146 119 146 H81 Q75 146 75 140 L77 102 Z', teal) +
+    e(72, 146, 4.5, 5.5, skin) +
+    e(128, 146, 4.5, 5.5, skin) +
+    p('M76 140 Q100 145 124 140', 'none', 'stroke-width="2"') +
+    // Head, short hair and face.
+    c(82, 62, 4.5, skin) +
+    c(118, 62, 4.5, skin) +
+    e(100, 60, 18, 22, skin) +
+    p('M81 50 Q79 25 100 25 Q121 25 121 49 Q116 42 109 43 Q103 35 94 37 Q86 39 84 47 Q83 50 81 50 Z', k.ink) +
+    c(93, 61, 6, 'none', 'stroke-width="2.2"') +
+    c(107, 61, 6, 'none', 'stroke-width="2.2"') +
+    l(99, 61, 101, 61, 'stroke-width="2.2"') +
+    l(87, 59, 83, 58, 'stroke-width="2.2"') +
+    l(113, 59, 117, 58, 'stroke-width="2.2"') +
+    c(93, 61, 1.6, k.ink) +
+    c(107, 61, 1.6, k.ink) +
+    p('M100 63 q-1.5 3.5 0.5 4.5', 'none', 'stroke-width="1.6"') +
+    p('M94 71 q6 3.5 12 0', 'none', 'stroke-width="2"')
+  );
+};
+
 /* ------------------------------- icons ------------------------------- */
 
 const ICONS: Record<string, IconDef> = {
@@ -272,6 +312,15 @@ const ICONS: Record<string, IconDef> = {
     aliases: ['notes', 'bills', 'currency', 'dollars', 'euros', 'printing money'],
     draw: (k) => r(30, 80, 140, 70, k.mid, 'transform="rotate(-8 100 115)"') + r(30, 80, 140, 70, k.light) + c(100, 115, 20, k.light) + r(40, 90, 120, 50, 'none', 'stroke-width="1.5"') + `<text x="100" y="126" font-family="Georgia, serif" font-size="30" font-weight="700" text-anchor="middle" fill="${k.accent}" stroke="none">$</text>`,
   },
+  'money-stack': {
+    label: 'Money stack',
+    aliases: ['stack of money', 'cash stack', 'money pile', 'banknote stack', 'savings'],
+    draw: (k) =>
+      Array.from({ length: 6 }, (_, i) => r(35 + (i % 2) * 3, 92 + i * 16, 130, 18, i % 2 ? k.light : k.mid, 'rx="3"')).join('') +
+      r(96, 92, 8, 98, k.accent, 'rx="2"') +
+      c(100, 140, 15, k.light) +
+      `<text x="100" y="148" font-family="Georgia, serif" font-size="24" font-weight="700" text-anchor="middle" fill="${k.accent}" stroke="none">$</text>`,
+  },
   'chart-up': {
     label: 'Rising chart',
     aliases: ['growth', 'increase', 'rise', 'boom', 'gdp growth'],
@@ -306,6 +355,11 @@ const ICONS: Record<string, IconDef> = {
     label: 'Man',
     aliases: ['male', 'man icon', 'male worker'],
     draw: (k) => pictogramMan(k.accent),
+  },
+  'illustrated-man': {
+    label: 'Illustrated man',
+    aliases: ['illustration', 'character', 'borrower', 'flat man', 'editorial man', 'man illustration'],
+    draw: (k) => illustratedMan(k),
   },
   woman: {
     label: 'Woman',

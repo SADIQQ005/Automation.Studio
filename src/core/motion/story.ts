@@ -709,6 +709,7 @@ export function buildMotionStory(
           element.letterSpacing = 0;
           element.fontSize = Math.round(38 * scaleBy);
         }
+        if (flags.has('bold')) element.fontWeight = 800;
         push(timing(element, clean && style === 'tag' ? 'wipe' : TEXT_ENTER[style] ?? 'rise'), lastImage);
         break;
       }
@@ -905,6 +906,87 @@ export function buildMotionStory(
         });
         push(timing(element, 'rise'));
         lastImage = element.id;
+        break;
+      }
+      case 'balance':
+      case 'scale': {
+        // A two-pan balance: "balance worker bank" rests a drawing in each pan.
+        const names = quoted(rest)
+          .flatMap((part) => part.split(/\s+/))
+          .map((part) => part.trim())
+          .filter(Boolean);
+        const [leftName = 'worker', rightName = 'bank'] = names;
+        const lookup = (name: string) => findAsset(assets, name)?.id ?? findBuiltInIcon(name)?.id ?? null;
+        const panLeft = lookup(leftName);
+        const panRight = lookup(rightName);
+        if (!panLeft) problems.push(`${where}: no uploaded picture or built-in icon is called "${leftName}".`);
+        if (!panRight) problems.push(`${where}: no uploaded picture or built-in icon is called "${rightName}".`);
+        const width = sizeWidth ?? 900;
+        const element = newMotionElement('balance', {
+          id: id('balance'),
+          name: alias ?? 'scale',
+          panLeft,
+          panRight,
+          width,
+          height: sizeHeight ?? Math.round(width * 0.68),
+          pansLoadAt: null,
+        });
+        push(timing(element, 'rise'));
+        break;
+      }
+      case 'load': {
+        // Fill both pans, with a pop, at this beat: "load scale".
+        const target = byName(rest);
+        if (!target || target.element.kind !== 'balance') {
+          problems.push(`${where}: write it as load scale (after a balance).`);
+          break;
+        }
+        target.element.pansLoadAt = at;
+        break;
+      }
+      case 'tip':
+      case 'tilt': {
+        // Tip the beam: "tip scale right" drops the right pan, "tip scale left" the left,
+        // or give degrees ("tip scale 12"); "| over 1.4" sets how long it takes.
+        const match = /^(.+?)\s+(left|right|-?\d+(?:\.\d+)?)$/.exec(rest.trim());
+        const target = match ? byName(match[1]) : null;
+        if (!match || !target || target.element.kind !== 'balance') {
+          problems.push(`${where}: write it as tip scale right (or tip scale 12), after a balance.`);
+          break;
+        }
+        const side = match[2].toLowerCase();
+        target.element.tip = side === 'right' ? 12 : side === 'left' ? -12 : Number(side);
+        target.element.tipAt = at;
+        target.element.tipSeconds = enterSeconds ?? 1.4;
+        break;
+      }
+      case 'swap':
+      case 'replace': {
+        // Change the drawing in one pan, with a pop: "swap scale left money-bag".
+        const match = /^(.+?)\s+(left|right)\s+(.+)$/.exec(rest.trim());
+        const target = match ? byName(match[1]) : null;
+        const name = match ? match[3].trim().replace(/^["'“]|["'”]$/g, '') : '';
+        const replacement = match ? (findAsset(assets, name)?.id ?? findBuiltInIcon(name)?.id ?? null) : null;
+        if (!match || !target || target.element.kind !== 'balance') {
+          problems.push(`${where}: write it as swap scale left money-bag (or right), after a balance.`);
+          break;
+        }
+        if (!replacement) {
+          problems.push(`${where}: no uploaded picture or built-in icon is called "${name}".`);
+          break;
+        }
+        const side = match[2].toLowerCase() as 'left' | 'right';
+        const from = side === 'left' ? target.element.panLeft ?? null : target.element.panRight ?? null;
+        if (!from) {
+          problems.push(`${where}: the ${side} pan of "${target.element.name}" is empty.`);
+          break;
+        }
+        target.element.panSwapSide = side;
+        target.element.panSwapFrom = from;
+        target.element.panSwapAt = at;
+        target.element.panSwapSeconds = enterSeconds ?? 0.6;
+        if (side === 'left') target.element.panLeft = replacement;
+        else target.element.panRight = replacement;
         break;
       }
       case 'cross':
@@ -1772,7 +1854,7 @@ export function buildMotionStory(
         break;
       }
       default:
-        problems.push(`${where}: "${command}" is not something the story knows. Try style, image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, meter, gauge, flag, pulse, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear; and for the clean look box, typed, chip, country, branches, fill, check, strike, person, cross, dim, chain, add or link.`);
+        problems.push(`${where}: "${command}" is not something the story knows. Try style, image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, meter, gauge, flag, pulse, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear; and for the clean look box, typed, chip, country, branches, fill, check, strike, person, cross, dim, chain, add, link, balance, load, tip, swap or replace.`);
     }
   });
 
@@ -1935,7 +2017,7 @@ function layout(drafts: Draft[], W: number, H: number) {
         element.y = Math.round(H * 0.72);
         continue;
       }
-      if (element.kind === 'country' || element.kind === 'chain' || element.kind === 'branches' || element.kind === 'grid' || element.kind === 'stack') {
+      if (element.kind === 'country' || element.kind === 'chain' || element.kind === 'branches' || element.kind === 'grid' || element.kind === 'stack' || element.kind === 'balance') {
         element.x = Math.round(W / 2);
         element.y = Math.round(H / 2);
         continue;

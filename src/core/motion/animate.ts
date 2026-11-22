@@ -375,7 +375,15 @@ export function lastMotionSecond(elements: MotionElement[]): number {
   let last = 0;
   for (const element of elements) {
     if (!element.enabled) continue;
-    last = Math.max(last, element.enterAt + element.enterDuration, element.exitAt !== null ? element.exitAt + element.exitDuration : 0);
+    last = Math.max(
+      last,
+      element.enterAt + element.enterDuration,
+      element.exitAt !== null ? element.exitAt + element.exitDuration : 0,
+      // A balance can fill its pans, swap a drawing and tip long after it has entered.
+      element.pansLoadAt ?? 0,
+      element.tipAt !== null && element.tipAt !== undefined ? element.tipAt + (element.tipSeconds ?? 1.4) : 0,
+      element.panSwapAt !== null && element.panSwapAt !== undefined ? element.panSwapAt + (element.panSwapSeconds ?? 0.6) : 0,
+    );
   }
   return last;
 }

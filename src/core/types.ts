@@ -1619,7 +1619,8 @@ export type MotionElementKind =
   | 'wire'
   | 'tray'
   | 'grid'
-  | 'stack';
+  | 'stack'
+  | 'balance';
 
 /**
  * How text is dressed: plain words, a bold heading, an orange tag, a label
@@ -1863,6 +1864,26 @@ export interface MotionElement {
   takenAt?: number | null;
   /** Stack: slides in from this element's place (the stack it was taken from). */
   fromId?: string | null;
+  /* balance scale */
+  /** Balance: the drawing or photo resting in the left and right pans (asset ids). */
+  panLeft?: string | null;
+  panRight?: string | null;
+  /** Balance: seconds both pans fill; null fills them with the scale. */
+  pansLoadAt?: number | null;
+  /** Balance: degrees the beam tips at rest; positive drops the right pan. */
+  tip?: number;
+  /** Balance: seconds the tip begins; null never tips. */
+  tipAt?: number | null;
+  /** Balance: seconds the tip takes. */
+  tipSeconds?: number;
+  /** Balance: a pan that swaps its drawing part-way through (which side). */
+  panSwapSide?: 'left' | 'right' | null;
+  /** Balance: the drawing that was in that pan before the swap (asset id). */
+  panSwapFrom?: string | null;
+  /** Balance: seconds the swap begins; null never swaps. */
+  panSwapAt?: number | null;
+  /** Balance: seconds the swap takes. */
+  panSwapSeconds?: number;
 }
 
 /** Coins sent along a wire. */

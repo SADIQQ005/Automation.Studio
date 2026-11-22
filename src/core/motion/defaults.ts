@@ -179,6 +179,22 @@ const KIND_DEFAULTS: Record<MotionElementKind, Partial<MotionElement>> = {
   grid: { width: 520, height: 650, enter: 'pop', enterDuration: 1.2, count: 12 },
   stack: { width: 380, height: 260, enter: 'rise', enterDuration: 1.2, count: 8 },
   chain: { width: 1000, height: 420, enter: 'type', enterDuration: 0.9, font: 'mono', fontSize: 46, fontWeight: 600, align: 'center', strokeWidth: 3, items: [] },
+  balance: {
+    width: 900,
+    height: 620,
+    enter: 'rise',
+    enterDuration: 0.8,
+    panLeft: null,
+    panRight: null,
+    pansLoadAt: null,
+    tip: 0,
+    tipAt: null,
+    tipSeconds: 1.4,
+    panSwapSide: null,
+    panSwapFrom: null,
+    panSwapAt: null,
+    panSwapSeconds: 0.6,
+  },
 };
 
 export function newMotionElement(kind: MotionElementKind, overrides: Partial<MotionElement> = {}): MotionElement {

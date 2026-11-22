@@ -94,6 +94,7 @@ const KIND_LABEL: Record<MotionElementKind, string> = {
   tray: 'Coin tray',
   grid: 'Icon grid',
   stack: 'Money stack',
+  balance: 'Balance scale',
 };
 
 const ENTER_OPTIONS: { value: MotionEnter; label: string }[] = [
@@ -343,6 +344,12 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <span className="font-mono">flag DE "Germany"</span> (40 built-in countries; add <span className="font-mono">| round</span> or <span className="font-mono">| pole</span>),{' '}
             <span className="font-mono">pulse factory</span> to make a tense beat breathe, with <span className="font-mono">| beacon</span> or <span className="font-mono">| glow</span>,{' '}
             <span className="font-mono">| speed 1.4</span>, <span className="font-mono">| strength 1.8</span>.
+          </div>
+          <div>
+            <b>Balance scale</b> — <span className="font-mono">balance worker bank | size 900 | center</span> (a two-pan scale, the left pan taking the first drawing and the right the second);{' '}
+            <span className="font-mono">load scale</span> fills both pans, <span className="font-mono">tip scale right</span> drops the right pan while the left lifts (<span className="font-mono">left</span>, or degrees such as{' '}
+            <span className="font-mono">tip scale 7</span>): add <span className="font-mono">| over 1.4</span> for a slower tip, and{' '}
+            <span className="font-mono">swap scale left money-bag</span> to change a pan's drawing part-way through. The flat character drawings are built in too (<span className="font-mono">illustrated-man</span>).
           </div>
           <div>
             <b>Marks</b> — <span className="font-mono">arrow A -&gt; B</span> (dot, thin curve, small head; <span className="font-mono">| pen</span> for the red pen,{' '}
