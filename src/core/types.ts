@@ -187,7 +187,10 @@ export interface ThemeColors {
 export interface ThemeTypography {
   display: string;
   body: string;
+  /** Carries the pair's accent face. */
   mono: string;
+  /** Which of the studio's five font pairs these stacks come from. */
+  pair?: string;
 }
 
 export interface ThemeSettings {
@@ -1887,6 +1890,10 @@ export interface MotionElement {
   panSwapSeconds?: number;
   /** Parallax: a photo split into layers that the camera drifts through. */
   parallax?: MotionParallax;
+  /** One of the five font pairs, for this element only (set by a "fonts" beat). */
+  fontPair?: string;
+  /** One face for every role of this element ("| font bebas"). */
+  fontFace?: string;
 }
 
 /** One picture in a parallax shot, back to front. */

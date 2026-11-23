@@ -183,6 +183,7 @@ export const themeSchema = z.object({
     display: z.string().min(1),
     body: z.string().min(1),
     mono: z.string().min(1),
+    pair: z.string().optional(),
   }),
 });
 
@@ -1261,6 +1262,8 @@ export const motionElementSchema = z.object({
   panSwapFrom: z.string().nullable().optional(),
   panSwapAt: z.number().min(0).nullable().optional(),
   panSwapSeconds: z.number().min(0.1).max(10).optional(),
+  fontPair: z.string().optional(),
+  fontFace: z.string().optional(),
   parallax: z
     .object({
       layers: z.array(

@@ -16,6 +16,7 @@ import type {
 import { anchorAt, anchorTo, newMotionElement } from './defaults';
 import { elementBox, lastMotionSecond } from './animate';
 import { BUILT_IN_ICONS, findBuiltInIcon, isBuiltInIcon } from './icons';
+import { FONT_FACES, FONT_PAIRS, findFontFace, findFontPair } from '../fonts';
 import { findFlag } from '../infographic/flags';
 import { findCountry } from '../map/data';
 import { parseCounterTarget } from '../text/counter';
@@ -497,6 +498,9 @@ export function buildMotionStory(
     return null;
   };
 
+  /** The font pair set by the last "fonts" beat; every element made after it uses that pair. */
+  let storyFontPair: string | null = null;
+
   script.split(/\r?\n/).forEach((rawLine, lineIndex) => {
     const line = rawLine.trim();
     if (!line || line.startsWith('#')) return;
@@ -536,6 +540,7 @@ export function buildMotionStory(
     let coins: number | null = null;
     let behind: string | null = null;
     let stampIcon: string | null = null;
+    let fontChoice: string | null = null;
     let parallaxMove: string | null = null;
     let depthStrength: number | null = null;
     let grade: string | null = null;
@@ -578,6 +583,11 @@ export function buildMotionStory(
       const pictureMatch = /^(?:image|photo|picture)\s+["“]?(.+?)["”]?$/i.exec(option.trim());
       const carryMatch = /^carry(?:ing)?\s+["“]?(.+?)["”]?$/i.exec(option.trim());
       const staggerMatch = /^(?:stagger|every)\s+(\d+(?:\.\d+)?)s?$/.exec(key);
+      const fontMatch = /^(?:font|face|typeface)\s+(.+)$/.exec(key);
+      if (fontMatch) {
+        fontChoice = fontMatch[1];
+        continue;
+      }
       const tokenMatch = /^(?:token|coin|sign)\s+(\S{1,4})$/i.exec(option.trim());
       const coinsMatch = /^(?:coins|tokens|send)\s+(\d+)$/.exec(key);
       const behindMatch = /^behind\s+(.+)$/.exec(key);
@@ -640,6 +650,7 @@ export function buildMotionStory(
       return element;
     };
 
+    const draftsBefore = drafts.length;
     switch (command) {
       case 'style': {
         const typed = rest.toLowerCase().replace(/^['"]|['"]$/g, '').trim();
@@ -1950,8 +1961,41 @@ export function buildMotionStory(
         camera.push({ id: id('cam'), at: at + 0.6, x: W / 2, y: H / 2, zoom: 1 });
         break;
       }
+      case 'fonts':
+      case 'typeface':
+      case 'typefaces':
+      case 'fontpair': {
+        // "fonts impact/poppins": everything from this beat on uses that pair ("fonts project" goes back).
+        if (/^(project|default|theme|reset)$/i.test(rest.trim())) {
+          storyFontPair = null;
+          break;
+        }
+        const pair = findFontPair(rest);
+        if (!pair) {
+          problems.push(`${where}: "${rest.trim()}" is not one of the font pairs. Use ${FONT_PAIRS.map((entry) => entry.label.toLowerCase().replace(' / ', '/')).join(', ')}.`);
+          break;
+        }
+        storyFontPair = pair.id;
+        break;
+      }
       default:
-        problems.push(`${where}: "${command}" is not something the story knows. Try style, image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, meter, gauge, flag, pulse, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear; and for the clean look box, typed, chip, country, branches, fill, check, strike, person, cross, dim, chain, add, link, balance, load, tip, swap or replace.`);
+        problems.push(`${where}: "${command}" is not something the story knows. Try style, fonts, image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, meter, gauge, flag, pulse, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear; and for the clean look box, typed, chip, country, branches, fill, check, strike, person, cross, dim, chain, add, link, balance, load, tip, swap or replace.`);
+    }
+
+    // Fonts for whatever this beat made: its own "| font …", else the story's current pair.
+    const made = drafts.slice(draftsBefore);
+    if (fontChoice && made.length) {
+      // "bebas" is one face; "impact/poppins" (or "impact and poppins") is a pair.
+      const namesTwo = /[/+&]|\band\b/i.test(fontChoice);
+      const pair = namesTwo ? findFontPair(fontChoice) : null;
+      const face = pair ? null : findFontFace(fontChoice);
+      if (!face && !pair) problems.push(`${where}: "${fontChoice}" is not one of the studio's fonts. Use ${FONT_FACES.map((entry) => entry.label).join(', ')}, or a pair such as impact/poppins.`);
+      for (const draft of made) {
+        if (face) draft.element.fontFace = face.id;
+        else if (pair) draft.element.fontPair = pair.id;
+      }
+    } else if (storyFontPair) {
+      for (const draft of made) if (!draft.element.fontFace) draft.element.fontPair = storyFontPair;
     }
   });
 

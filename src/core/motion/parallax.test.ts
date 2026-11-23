@@ -62,3 +62,28 @@ describe('parallax shots', () => {
     }
   });
 });
+
+describe('fonts in beats', () => {
+  const plain = (script: string) => buildMotionStory(script, [], canvas, defaults);
+  it('switches pair from a "fonts" beat onwards', () => {
+    const built = plain('0:00 title "Before"\n0:02 fonts impact/poppins\n0:02 title "After"\n0:04 fonts project\n0:04 title "Back"');
+    expect(built.problems).toEqual([]);
+    const [before, after, back] = built.elements;
+    expect(before.fontPair).toBeUndefined();
+    expect(after.fontPair).toBe('impact-poppins');
+    expect(back.fontPair).toBeUndefined();
+  });
+
+  it('sets one face or a pair on a single element', () => {
+    const built = plain('0:00 title "One" | font bebas\n0:01 title "Two" | font helvetica/courier');
+    expect(built.problems).toEqual([]);
+    expect(built.elements[0].fontFace).toBe('bebas-neue');
+    expect(built.elements[1].fontPair).toBe('helvetica-courier');
+  });
+
+  it('names the choices when a font is unknown', () => {
+    const built = plain('0:00 fonts comic sans\n0:01 title "X" | font papyrus');
+    expect(built.problems[0]).toContain('impact/poppins');
+    expect(built.problems[1]).toContain('Bebas Neue');
+  });
+});

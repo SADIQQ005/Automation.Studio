@@ -1,3 +1,4 @@
+import { typographyVars } from '../../core/fonts';
 import React from 'react';
 import { AbsoluteFill } from 'remotion';
 import type { ChartProject } from '../../core/types';
@@ -29,6 +30,7 @@ export const ChartFrame: React.FC<{
       style={{
         backgroundColor: sceneBackground,
         fontFamily: theme.typography.body,
+        ...typographyVars(theme.typography),
         color: colors.ink,
       }}
     >

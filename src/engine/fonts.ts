@@ -1,14 +1,34 @@
 import { continueRender, delayRender } from 'remotion';
+// Faces bundled with the app (all under the SIL Open Font License).
 import '@fontsource-variable/inter';
 import '@fontsource-variable/source-serif-4';
+import '@fontsource-variable/montserrat';
+import '@fontsource/poppins/400.css';
+import '@fontsource/poppins/500.css';
+import '@fontsource/poppins/600.css';
+import '@fontsource/poppins/700.css';
+import '@fontsource/poppins/800.css';
+import '@fontsource/bebas-neue';
+// Free stand-ins for the paid faces (Tempting, Avant Garde, Cooper). When the real face is
+// installed on the Mac it comes first in its stack and these are never used.
+import '@fontsource/great-vibes';
+import '@fontsource/didact-gothic';
+import '@fontsource/caprasimo';
 
 const handle = delayRender('Waiting for bundled fonts');
 
-Promise.all([
-  document.fonts.load('400 1em "Inter Variable"'),
-  document.fonts.load('700 1em "Inter Variable"'),
-  document.fonts.load('400 1em "Source Serif 4 Variable"'),
-  document.fonts.load('700 1em "Source Serif 4 Variable"'),
-])
+const FACES = [
+  '"Inter Variable"',
+  '"Source Serif 4 Variable"',
+  '"Montserrat Variable"',
+  'Poppins',
+  '"Bebas Neue"',
+  '"Great Vibes"',
+  '"Didact Gothic"',
+  'Caprasimo',
+];
+
+// Faces on the Mac itself (Impact, Helvetica, Courier New, and any installed paid face) need no loading.
+Promise.all(FACES.flatMap((face) => [document.fonts.load(`400 1em ${face}`), document.fonts.load(`700 1em ${face}`)]))
   .then(() => continueRender(handle))
   .catch(() => continueRender(handle));

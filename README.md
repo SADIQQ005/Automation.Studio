@@ -190,6 +190,42 @@ Cut-outs are PNGs with the background removed. On a Mac: right-click the photo i
 Quick Actions → Remove Background, or open it in Preview and use Tools → Remove Background. A
 missing picture shows a placeholder and is listed by name when you Build.
 
+## Fonts
+
+The studio uses five font pairs, and nothing else. Each pair sets three roles: **display**
+(titles, headlines, big figures), **body** (labels, captions, running text) and **accent**
+(quotes, typed captions, chart notes).
+
+| Pair | Display | Body | Accent | Feel |
+| --- | --- | --- | --- | --- |
+| Inter / Tempting | Inter | Inter | Tempting | Clean and modern, an elegant script for names and quotes |
+| Avant Garde / Cooper | Cooper | Avant Garde | Cooper | Warm and retro |
+| Impact / Poppins | Impact | Poppins | Impact | Loud and urgent |
+| Helvetica / Courier New | Helvetica | Helvetica | Courier New | Archival, typed documents |
+| Bebas Neue / Montserrat | Bebas Neue | Montserrat | Bebas Neue | Cinematic all-caps titles |
+
+**Choosing the pair:** open **Themes** and pick a pair. It applies to every module (motion,
+maps, charts, timelines, text cards) and stays when you change colour theme.
+
+**In beats:**
+
+```
+0:00 fonts bebas/montserrat          # everything from here on uses this pair
+0:12 fonts impact/poppins            # switch for a tense stretch of the story
+0:30 fonts project                   # back to the project's pair
+0:05 title "1978" | font bebas       # one element in one face
+0:06 quote "…" | font inter/tempting # one element in another pair
+```
+
+**Where each face comes from:**
+- **Bundled with the app (free, SIL Open Font License):** Inter, Poppins, Montserrat, Bebas Neue.
+  After pulling this change, run `npm install` once.
+- **Part of macOS:** Helvetica, Courier New, Impact.
+- **Paid faces:** Tempting (RGB Studio), ITC Avant Garde Gothic and Cooper Black. If one is
+  installed on the Mac it is used; until then a free look-alike stands in: Great Vibes for
+  Tempting, Didact Gothic for Avant Garde and Caprasimo for Cooper. A monetised video needs a
+  commercial licence for the real paid face (Tempting's free download is for personal use only).
+
 ## Clean a screenshot
 
 **Clean Screenshot** turns a screenshot's page colour — cream, grey, blue, any colour — white.

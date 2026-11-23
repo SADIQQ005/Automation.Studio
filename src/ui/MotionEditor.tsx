@@ -322,6 +322,11 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <span className="font-mono">typed "…"</span>, <span className="font-mono">chain "…" "…"</span> and <span className="font-mono">add chain "…"</span>.
           </div>
           <div>
+            <b>Fonts</b> — <span className="font-mono">fonts bebas/montserrat</span> switches the pair from that beat on (
+            <span className="font-mono">fonts project</span> goes back); <span className="font-mono">| font bebas</span> sets one face on one element. Pairs: inter/tempting,
+            avant garde/cooper, impact/poppins, helvetica/courier, bebas/montserrat.
+          </div>
+          <div>
             <b>Parallax shots</b> — <span className="font-mono">parallax "Background" + "Cut-out" right | push in | title "…" | caption "…"</span>; moves{' '}
             <span className="font-mono">push in, pull out, pan left/right, rise, sink, orbit, drift</span>; <span className="font-mono">grade film/bw/sepia/warm/cold</span>,{' '}
             <span className="font-mono">depth 1.5</span>, <span className="font-mono">fog</span>, <span className="font-mono">leak</span>. Cut-outs are PNGs with the background removed.

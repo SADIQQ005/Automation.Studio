@@ -1,3 +1,4 @@
+import { typographyVars } from '../../core/fonts';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AbsoluteFill, continueRender, delayRender, useCurrentFrame } from 'remotion';
 import { geoDistance, geoPath } from 'd3';
@@ -66,7 +67,6 @@ import { iconDataUrl, iconMarkup } from '../../core/motion/icons';
 import { findFlag, flagDataUrl, flagMarkup } from '../../core/infographic/flags';
 import { formatMeterValue, gaugeDash, gaugePoint, meterFraction } from '../../core/infographic/meters';
 import { mapAccentsFor, shade } from '../../core/map/palettes';
-import { SANS_FONT_STACK } from '../../core/fonts';
 import type { MapHeadline } from '../../core/types';
 import { BadgeLayer } from './Badges';
 import { measureText } from './measure';
@@ -1136,7 +1136,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   ].filter((line): line is NonNullable<typeof line> => line !== null);
 
   return (
-    <AbsoluteFill style={{ backgroundColor: sceneBackground, fontFamily: bodyFont }}>
+    <AbsoluteFill style={{ backgroundColor: sceneBackground, fontFamily: bodyFont, ...typographyVars(theme.typography) }}>
       {isGlobe && reliefMode && relief ? (
         <div style={{ position: 'absolute', inset: 0, opacity: intro }}>
           <GlobeReliefLayer
@@ -2211,7 +2211,7 @@ const Callouts: React.FC<{
                   <div style={{ display: 'flex', alignItems: 'center', gap: 13 * scale }}>
                     {flagUrl ? <img src={flagUrl} alt="" style={{ width: 74 * scale, height: 49 * scale, objectFit: 'cover', borderRadius: 2 * scale, boxShadow: `0 0 0 1px ${track}` }} /> : null}
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ color: ink, fontFamily: SANS_FONT_STACK, fontSize: 24 * scale, fontWeight: 700, lineHeight: 1.08, letterSpacing: -0.3 * scale }}>
+                      <div style={{ color: ink, fontFamily: font, fontSize: 24 * scale, fontWeight: 700, lineHeight: 1.08, letterSpacing: -0.3 * scale }}>
                         {callout.text || flag?.name || callout.place.label}
                       </div>
                       {callout.subtext ? <div style={{ color: muted, fontSize: 14 * scale, lineHeight: 1.25, marginTop: 3 * scale }}>{callout.subtext}</div> : null}
@@ -2229,7 +2229,7 @@ const Callouts: React.FC<{
                           </div>
                         ) : null}
                         {callout.showValue ? (
-                          <div style={{ color: ink, fontFamily: SANS_FONT_STACK, fontSize: (callout.style === 'meter' ? 38 : 48) * scale, fontWeight: 800, lineHeight: 1.02, letterSpacing: -1.1 * scale, fontVariantNumeric: 'tabular-nums' }}>
+                          <div style={{ color: ink, fontFamily: font, fontSize: (callout.style === 'meter' ? 38 : 48) * scale, fontWeight: 800, lineHeight: 1.02, letterSpacing: -1.1 * scale, fontVariantNumeric: 'tabular-nums' }}>
                             {callout.style === 'stat' ? callout.text || valueText : valueText}
                           </div>
                         ) : null}
@@ -2321,7 +2321,7 @@ const Headlines: React.FC<{
               transformOrigin: '50% 100%',
               opacity,
               textAlign: 'left',
-              fontFamily: SANS_FONT_STACK,
+              fontFamily: 'var(--font-display)',
               textTransform: 'uppercase',
               lineHeight: 0.98,
               whiteSpace: 'nowrap',

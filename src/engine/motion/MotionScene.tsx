@@ -17,8 +17,7 @@ import {
 } from '../../core/motion/animate';
 import { isDarkColor } from '../../core/utils';
 import { BackgroundLayer } from '../background/BackgroundLayer';
-import { MONO_FONT_STACK, SANS_FONT_STACK } from '../../core/fonts';
-import { CONDENSED_FONT_STACK } from '../../core/text/counter';
+import { fontFace, fontPair, pairStacks } from '../../core/fonts';
 import { DEFAULT_ICON_COLORS, findBuiltInIcon, iconDataUrl, iconMarkup, isBuiltInIcon, type IconColors } from '../../core/motion/icons';
 import { gridColumns, TRAY_COLUMNS, trayGeometry } from '../../core/motion/story';
 import { bracePath, quadAtDistance, quadLength } from '../../core/motion/marks';
@@ -27,11 +26,15 @@ import { countryById, findCountry } from '../../core/map/data';
 import { mainPolygonsLonLat } from '../../core/map/story';
 import { filledSegments, formatMeterValue, gaugeDash, meterFraction } from '../../core/infographic/meters';
 
+/**
+ * Faces come from the project's font pair through CSS variables set at the scene root, so one
+ * element (or one stretch of the story) can switch pair or face by setting them on itself.
+ */
 const FONTS: Record<MotionElement['font'], string> = {
-  sans: SANS_FONT_STACK,
-  serif: SANS_FONT_STACK,
-  condensed: CONDENSED_FONT_STACK,
-  mono: MONO_FONT_STACK,
+  sans: 'var(--font-body)',
+  serif: 'var(--font-display)',
+  condensed: 'var(--font-display)',
+  mono: 'var(--font-accent)',
 };
 
 /** The colours built-in icons are drawn in, taken from the scene so they always match. */
@@ -261,7 +264,7 @@ const ImageElement: React.FC<{ element: MotionElement; state: ElementState; asse
             alignItems: 'center',
             justifyContent: 'center',
             color: palette.muted,
-            fontFamily: SANS_FONT_STACK,
+            fontFamily: 'var(--font-body)',
             fontSize: 28,
           }}
         >
@@ -346,7 +349,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
     // Typewritten words; the full text stays in place, invisible, so lines never jump while typing.
     return (
       <Frame element={element} state={state} height="auto">
-        <div style={{ ...base, fontFamily: MONO_FONT_STACK, color, maxWidth: element.width, position: 'relative', lineHeight: 1.22 }}>
+        <div style={{ ...base, fontFamily: 'var(--font-accent)', color, maxWidth: element.width, position: 'relative', lineHeight: 1.22 }}>
           <span style={{ opacity: 0 }}>{element.text}</span>
           <span style={{ position: 'absolute', left: 0, right: 0, top: 0 }}>{text}</span>
         </div>
@@ -404,7 +407,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: element.align === 'center' ? 'center' : element.align === 'right' ? 'flex-end' : 'flex-start', maxWidth: element.width }}>
           <span style={{ ...base, color: element.color ?? palette.accent, fontFamily: FONTS[element.font === 'sans' ? 'condensed' : element.font] }}>{text}</span>
           {element.subtext ? (
-            <span style={{ fontFamily: SANS_FONT_STACK, fontSize: element.fontSize * 0.42, fontWeight: 500, color: palette.ink, textAlign: element.align, marginTop: element.fontSize * 0.1 }}>
+            <span style={{ fontFamily: 'var(--font-body)', fontSize: element.fontSize * 0.42, fontWeight: 500, color: palette.ink, textAlign: element.align, marginTop: element.fontSize * 0.1 }}>
               {element.subtext}
             </span>
           ) : null}
@@ -428,7 +431,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
             </Mark>
           ))}
           {element.subtext ? (
-            <span style={{ fontFamily: SANS_FONT_STACK, fontStyle: 'italic', fontSize: element.fontSize * 0.68, color: palette.pen, textAlign: element.align, marginTop: element.fontSize * 0.1 }}>
+            <span style={{ fontFamily: 'var(--font-body)', fontStyle: 'italic', fontSize: element.fontSize * 0.68, color: palette.pen, textAlign: element.align, marginTop: element.fontSize * 0.1 }}>
               {element.subtext}
             </span>
           ) : null}
@@ -455,7 +458,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
             {text}
           </span>
           {element.subtext ? (
-            <span style={{ fontFamily: SANS_FONT_STACK, fontSize: element.fontSize * 0.76, color: palette.muted, textAlign: element.align, lineHeight: 1.25, whiteSpace: 'pre-wrap' }}>
+            <span style={{ fontFamily: 'var(--font-body)', fontSize: element.fontSize * 0.76, color: palette.muted, textAlign: element.align, lineHeight: 1.25, whiteSpace: 'pre-wrap' }}>
               {element.subtext}
             </span>
           ) : null}
@@ -467,10 +470,10 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
   if (element.textStyle === 'note' || element.textStyle === 'footnote' || element.textStyle === 'section') {
     const style: React.CSSProperties =
       element.textStyle === 'note'
-        ? { fontFamily: SANS_FONT_STACK, fontStyle: 'italic', fontWeight: Math.min(element.fontWeight, 500), color: element.color ?? palette.pen, lineHeight: 1.15 }
+        ? { fontFamily: 'var(--font-body)', fontStyle: 'italic', fontWeight: Math.min(element.fontWeight, 500), color: element.color ?? palette.pen, lineHeight: 1.15 }
         : element.textStyle === 'section'
-          ? { fontFamily: SANS_FONT_STACK, fontWeight: 700, color: element.color ?? palette.pen, lineHeight: 1 }
-          : { fontFamily: SANS_FONT_STACK, fontWeight: 400, color: element.color ?? palette.muted };
+          ? { fontFamily: 'var(--font-body)', fontWeight: 700, color: element.color ?? palette.pen, lineHeight: 1 }
+          : { fontFamily: 'var(--font-body)', fontWeight: 400, color: element.color ?? palette.muted };
     return (
       <Frame element={element} state={state} height="auto">
         <div style={{ ...base, ...style, maxWidth: element.width }}>{text}</div>
@@ -491,7 +494,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
               borderRadius: '50%',
               background: element.fill ?? palette.pen,
               color: palette.onAccent,
-              fontFamily: SANS_FONT_STACK,
+              fontFamily: 'var(--font-body)',
               fontWeight: 700,
               fontSize: element.fontSize * 0.72,
               display: 'flex',
@@ -515,7 +518,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
           {/* A plain figure: no rules under it. */}
           <span style={{ ...base, fontFamily: serifFont, color, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', letterSpacing: -element.fontSize * 0.02, flexShrink: 0 }}>{text}</span>
           {element.subtext ? (
-            <span style={{ fontFamily: SANS_FONT_STACK, fontStyle: 'italic', fontSize: element.fontSize * 0.31, color: palette.pen, opacity: clamp01(state.mark * 1.5), whiteSpace: 'nowrap' }}>
+            <span style={{ fontFamily: 'var(--font-body)', fontStyle: 'italic', fontSize: element.fontSize * 0.31, color: palette.pen, opacity: clamp01(state.mark * 1.5), whiteSpace: 'nowrap' }}>
               ← {element.subtext}
             </span>
           ) : null}
@@ -526,7 +529,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
 
   return (
     <Frame element={element} state={state} height="auto">
-      <div style={{ ...base, color, maxWidth: element.width, fontFamily: element.textStyle === 'heading' && element.font === 'sans' ? SANS_FONT_STACK : font }}>
+      <div style={{ ...base, color, maxWidth: element.width, fontFamily: element.textStyle === 'heading' && element.font === 'sans' ? 'var(--font-body)' : font }}>
         {lines(text).map((line, index) => (
           <div key={index}>
             {line
@@ -605,14 +608,14 @@ const StatElement: React.FC<{ element: MotionElement; state: ElementState; asset
             {number}
           </span>
           {element.subtext ? (
-            <span style={{ fontFamily: SANS_FONT_STACK, fontSize: element.fontSize * 0.42, fontWeight: 500, color: palette.ink, lineHeight: 1.2, marginTop: element.fontSize * 0.14, whiteSpace: 'pre-wrap' }}>
+            <span style={{ fontFamily: 'var(--font-body)', fontSize: element.fontSize * 0.42, fontWeight: 500, color: palette.ink, lineHeight: 1.2, marginTop: element.fontSize * 0.14, whiteSpace: 'pre-wrap' }}>
               {element.subtext}
             </span>
           ) : null}
           {element.note ? (
             <>
               <span style={{ height: 1.5, background: `${palette.muted}55`, margin: `${element.fontSize * 0.2}px 0 ${element.fontSize * 0.12}px` }} />
-              <span style={{ fontFamily: SANS_FONT_STACK, fontSize: element.fontSize * 0.26, color: palette.muted }}>{element.note}</span>
+              <span style={{ fontFamily: 'var(--font-body)', fontSize: element.fontSize * 0.26, color: palette.muted }}>{element.note}</span>
             </>
           ) : null}
         </div>
@@ -697,12 +700,12 @@ const MeterElement: React.FC<{ element: MotionElement; state: ElementState; asse
               </span>
             ) : null}
             {element.text ? (
-              <span style={{ fontFamily: SANS_FONT_STACK, fontSize: labelSize, fontWeight: 600, color: palette.ink, lineHeight: 1.1, maxWidth: size * 0.7 }}>
+              <span style={{ fontFamily: 'var(--font-body)', fontSize: labelSize, fontWeight: 600, color: palette.ink, lineHeight: 1.1, maxWidth: size * 0.7 }}>
                 {element.text}
               </span>
             ) : null}
             {element.subtext ? (
-              <span style={{ fontFamily: SANS_FONT_STACK, fontSize: noteSize, color: palette.muted, lineHeight: 1.1, maxWidth: size * 0.7 }}>{element.subtext}</span>
+              <span style={{ fontFamily: 'var(--font-body)', fontSize: noteSize, color: palette.muted, lineHeight: 1.1, maxWidth: size * 0.7 }}>{element.subtext}</span>
             ) : null}
           </div>
         </div>
@@ -719,7 +722,7 @@ const MeterElement: React.FC<{ element: MotionElement; state: ElementState; asse
             {element.text ? (
               <div
                 style={{
-                  fontFamily: SANS_FONT_STACK,
+                  fontFamily: 'var(--font-body)',
                   fontSize: labelSize,
                   fontWeight: 700,
                   letterSpacing: '0.05em',
@@ -748,7 +751,7 @@ const MeterElement: React.FC<{ element: MotionElement; state: ElementState; asse
             ) : null}
           </div>
           {element.subtext ? (
-            <div style={{ fontFamily: SANS_FONT_STACK, fontSize: noteSize, color: palette.muted, textAlign: 'right', maxWidth: element.width * 0.38, lineHeight: 1.2 }}>
+            <div style={{ fontFamily: 'var(--font-body)', fontSize: noteSize, color: palette.muted, textAlign: 'right', maxWidth: element.width * 0.38, lineHeight: 1.2 }}>
               {element.subtext}
             </div>
           ) : null}
@@ -789,7 +792,7 @@ const MeterElement: React.FC<{ element: MotionElement; state: ElementState; asse
             )}
         </div>
         {element.note ? (
-          <div style={{ fontFamily: SANS_FONT_STACK, fontSize: noteSize, color: palette.muted, lineHeight: 1.25 }}>{element.note}</div>
+          <div style={{ fontFamily: 'var(--font-body)', fontSize: noteSize, color: palette.muted, lineHeight: 1.25 }}>{element.note}</div>
         ) : null}
       </div>
     </Frame>
@@ -839,19 +842,19 @@ const FlagElement: React.FC<{ element: MotionElement; state: ElementState; palet
             {markup ? (
               <svg viewBox="0 0 60 40" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" dangerouslySetInnerHTML={{ __html: markup }} />
             ) : (
-              <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: palette.muted, fontFamily: SANS_FONT_STACK, fontSize: flagHeight * 0.22 }}>
+              <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: palette.muted, fontFamily: 'var(--font-body)', fontSize: flagHeight * 0.22 }}>
                 Flag
               </div>
             )}
           </div>
         </div>
         {element.text ? (
-          <span style={{ fontFamily: SANS_FONT_STACK, fontSize: element.fontSize, fontWeight: element.fontWeight, color: element.color ?? palette.ink, lineHeight: 1.1, textAlign: element.align }}>
+          <span style={{ fontFamily: 'var(--font-body)', fontSize: element.fontSize, fontWeight: element.fontWeight, color: element.color ?? palette.ink, lineHeight: 1.1, textAlign: element.align }}>
             {element.text}
           </span>
         ) : null}
         {element.subtext ? (
-          <span style={{ fontFamily: SANS_FONT_STACK, fontSize: element.fontSize * 0.6, fontWeight: 500, color: palette.muted, lineHeight: 1.2, textAlign: element.align }}>
+          <span style={{ fontFamily: 'var(--font-body)', fontSize: element.fontSize * 0.6, fontWeight: 500, color: palette.muted, lineHeight: 1.2, textAlign: element.align }}>
             {element.subtext}
           </span>
         ) : null}
@@ -1119,7 +1122,7 @@ const LineElement: React.FC<{ element: MotionElement; state: ElementState; eleme
           <g transform={`translate(${doc.x - docW / 2} ${doc.y - docH / 2 - bar * 0.2})`} opacity={clamp01((state.since - carryAt) / 0.3)} style={{ filter: 'drop-shadow(0 8px 10px rgba(22,32,36,0.2))' }}>
             <rect x={0} y={0} width={docW} height={docH} rx={6} fill={palette.card} />
             <path d={`M0 6 Q0 0 6 0 H${docW - 6} Q${docW} 0 ${docW} 6 V30 H0 Z`} fill={palette.accent} />
-            <text x={docW / 2} y={20.5} textAnchor="middle" fontFamily={SANS_FONT_STACK} fontSize={Math.min(14, (docW - 22) / Math.max(1, element.carry.length * 0.62))} fontWeight={700} fill={palette.onAccent} letterSpacing={0.4}>
+            <text x={docW / 2} y={20.5} textAnchor="middle" style={{ fontFamily: 'var(--font-body)' }} fontSize={Math.min(14, (docW - 22) / Math.max(1, element.carry.length * 0.62))} fontWeight={700} fill={palette.onAccent} letterSpacing={0.4}>
               {element.carry.toUpperCase()}
             </text>
             {[46, 57, 68].map((y, index) => (
@@ -1132,7 +1135,7 @@ const LineElement: React.FC<{ element: MotionElement; state: ElementState; eleme
           <g transform={`translate(${doc.x - docW / 2} ${doc.y - docH / 2})`} opacity={clamp01((state.since - carryAt) / 0.3)}>
             <rect x={0} y={0} width={docW} height={docH} fill="#FBF6EC" stroke={palette.pen} strokeWidth={2} />
             <rect x={5} y={5} width={docW - 10} height={docH - 10} fill="none" stroke={`${palette.pen}88`} strokeWidth={1} />
-            <text x={docW / 2} y={28} textAnchor="middle" fontFamily={CONDENSED_FONT_STACK} fontSize={Math.min(17, (docW - 22) / Math.max(1, element.carry.length * 0.7))} fontWeight={700} fill={palette.pen} letterSpacing={0.3}>
+            <text x={docW / 2} y={28} textAnchor="middle" style={{ fontFamily: 'var(--font-display)' }} fontSize={Math.min(17, (docW - 22) / Math.max(1, element.carry.length * 0.7))} fontWeight={700} fill={palette.pen} letterSpacing={0.3}>
               {element.carry.toUpperCase()}
             </text>
             {[44, 55, 66, 77].map((y) => (
@@ -1271,7 +1274,7 @@ const CountryElement: React.FC<{ element: MotionElement; state: ElementState; pa
             <path d={shape.d} fill={`url(#country-${element.id})`} stroke={palette.look === 'clean' ? '#FFFFFF' : 'none'} strokeOpacity={0.5} strokeWidth={1.2} strokeLinejoin="round" />
           </svg>
         ) : (
-          <div style={{ position: 'absolute', inset: 0, border: `3px dashed ${palette.muted}`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: palette.muted, fontFamily: SANS_FONT_STACK, fontSize: 26 }}>
+          <div style={{ position: 'absolute', inset: 0, border: `3px dashed ${palette.muted}`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: palette.muted, fontFamily: 'var(--font-body)', fontSize: 26 }}>
             no map shape for “{element.countryId}”
           </div>
         )}
@@ -1480,14 +1483,14 @@ const PersonElement: React.FC<{ element: MotionElement; state: ElementState; ass
             alignItems: 'center',
             justifyContent: 'center',
             lineHeight: 1.08,
-            fontFamily: SANS_FONT_STACK,
+            fontFamily: 'var(--font-body)',
           }}
         >
           {first ? <div style={{ fontSize: w * 0.085, fontWeight: 400, opacity: 0.92 }}>{first}</div> : null}
           <div style={{ fontSize: w * 0.105, fontWeight: 700 }}>{last}</div>
         </div>
         {element.subtext ? (
-          <div style={{ padding: `${w * 0.045}px ${w * 0.04}px ${w * 0.05}px`, background: clean ? palette.accent : '#F2F0EB', borderTop: clean ? undefined : `1px solid ${palette.muted}33`, textAlign: 'center', fontFamily: SANS_FONT_STACK, color: clean ? palette.onAccent : navy, lineHeight: 1.25 }}>
+          <div style={{ padding: `${w * 0.045}px ${w * 0.04}px ${w * 0.05}px`, background: clean ? palette.accent : '#F2F0EB', borderTop: clean ? undefined : `1px solid ${palette.muted}33`, textAlign: 'center', fontFamily: 'var(--font-body)', color: clean ? palette.onAccent : navy, lineHeight: 1.25 }}>
             {from ? <div style={{ fontSize: w * 0.078, fontWeight: 500 }}>{from}</div> : null}
             <div style={{ fontSize: w * 0.086, fontWeight: 700 }}>{to}</div>
           </div>
@@ -1868,7 +1871,7 @@ const Coin: React.FC<{ x: number; y: number; r: number; sign: string; palette: M
       <circle r={r} fill={clean ? 'url(#coin-face)' : face} stroke={clean ? '#B57A1E' : '#FFFFFF'} strokeWidth={Math.max(1.5, r * (clean ? 0.08 : 0.16))} />
       {clean ? <circle r={r * 0.76} fill="none" stroke="#FFFFFF" strokeOpacity={0.45} strokeWidth={Math.max(1, r * 0.06)} /> : null}
       {sign ? (
-        <text y={r * 0.36} textAnchor="middle" fontFamily={SANS_FONT_STACK} fontWeight={800} fontSize={r * 1.0} fill={clean ? '#7A4E12' : palette.deep ?? palette.ink}>
+        <text y={r * 0.36} textAnchor="middle" style={{ fontFamily: 'var(--font-body)' }} fontWeight={800} fontSize={r * 1.0} fill={clean ? '#7A4E12' : palette.deep ?? palette.ink}>
           {sign}
         </text>
       ) : null}
@@ -2024,7 +2027,7 @@ const TrayElement: React.FC<{ element: MotionElement; state: ElementState; palet
           })}
         </svg>
         {element.text ? (
-          <div style={{ position: 'absolute', left: 0, right: 0, top: trayH + 12, textAlign: 'center', fontFamily: SANS_FONT_STACK, fontSize: Math.max(22, coin * 0.55), fontWeight: 600, color: palette.ink }}>{element.text}</div>
+          <div style={{ position: 'absolute', left: 0, right: 0, top: trayH + 12, textAlign: 'center', fontFamily: 'var(--font-body)', fontSize: Math.max(22, coin * 0.55), fontWeight: 600, color: palette.ink }}>{element.text}</div>
         ) : null}
       </div>
     </WorldBox>
@@ -2319,7 +2322,7 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
     if (src) return <Img src={src} style={{ width: '100%', height: '100%', objectFit: cover ? 'cover' : 'contain', objectPosition: cover ? '50% 50%' : '50% 100%' }} />;
     // Until the picture is uploaded: a dark plate (background) or a silhouette (cut-out), named.
     return cover ? (
-      <div style={{ width: '100%', height: '100%', background: 'linear-gradient(180deg, #2C3338 0%, #4B5358 60%, #23292D 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#BFC5C9', fontFamily: SANS_FONT_STACK, fontSize: 30 }}>
+      <div style={{ width: '100%', height: '100%', background: 'linear-gradient(180deg, #2C3338 0%, #4B5358 60%, #23292D 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#BFC5C9', fontFamily: 'var(--font-body)', fontSize: 30 }}>
         Picture needed: {name}
       </div>
     ) : (
@@ -2366,7 +2369,7 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
                     >
                       <div
                         style={{
-                          fontFamily: CONDENSED_FONT_STACK,
+                          fontFamily: 'var(--font-display)',
                           fontWeight: 800,
                           fontSize: titleSize,
                           letterSpacing: titleSize * 0.04,
@@ -2428,7 +2431,7 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
           }}
         >
           <div style={{ width: 4, height: 46, background: '#E3A33B' }} />
-          <div style={{ fontFamily: SANS_FONT_STACK, fontWeight: 600, fontSize: 34, color: '#F4F1EA', letterSpacing: 0.4, textShadow: '0 2px 12px rgba(0,0,0,0.5)' }}>{shot.caption}</div>
+          <div style={{ fontFamily: 'var(--font-body)', fontWeight: 600, fontSize: 34, color: '#F4F1EA', letterSpacing: 0.4, textShadow: '0 2px 12px rgba(0,0,0,0.5)' }}>{shot.caption}</div>
         </div>
       ) : null}
     </div>
@@ -2461,6 +2464,23 @@ const CrossOverlay: React.FC<{ element: MotionElement; t: number; palette: Motio
   );
 };
 
+/** The CSS variables the scene's text reads its faces from. */
+const fontVars = (typography: { display: string; body: string; mono: string }): React.CSSProperties =>
+  ({ '--font-display': typography.display, '--font-body': typography.body, '--font-accent': typography.mono }) as React.CSSProperties;
+
+/** An element's own fonts: one face for every role ("| font bebas"), or a whole pair ("fonts impact/poppins"). */
+const elementFontVars = (element: MotionElement): React.CSSProperties | null => {
+  if (element.fontFace) {
+    const stack = fontFace(element.fontFace).stack;
+    return fontVars({ display: stack, body: stack, mono: stack });
+  }
+  if (element.fontPair) {
+    const stacks = pairStacks(fontPair(element.fontPair));
+    return fontVars({ display: stacks.display, body: stacks.body, mono: stacks.accent });
+  }
+  return null;
+};
+
 const SceneLayer: React.FC<{ project: MotionProject; t: number; clipSeconds: number; view: CameraView; fade: number }> = ({ project, t, clipSeconds, view, fade }) => {
   const { elements, palette } = project.content;
   const { width, height } = project.canvas;
@@ -2469,6 +2489,7 @@ const SceneLayer: React.FC<{ project: MotionProject; t: number; clipSeconds: num
       {elements.map((element) => {
         const state = elementStateAt(element, t, clipSeconds);
         if (state.hidden) return null;
+        const node = ((): React.ReactNode => {
         switch (element.kind) {
           case 'image':
             return <ImageElement key={element.id} element={element} state={state} assets={project.assets} palette={palette} />;
@@ -2513,6 +2534,16 @@ const SceneLayer: React.FC<{ project: MotionProject; t: number; clipSeconds: num
           default:
             return null;
         }
+        })();
+        const fonts = elementFontVars(element);
+        // display: contents keeps layout untouched while the font variables pass down.
+        return fonts ? (
+          <div key={element.id} style={{ display: 'contents', ...fonts }}>
+            {node}
+          </div>
+        ) : (
+          node
+        );
       })}
       {elements.map((element) =>
         element.crossAt !== null && element.crossAt !== undefined && !elementStateAt(element, t, clipSeconds).hidden ? (
@@ -2542,7 +2573,7 @@ export const MotionView: React.FC<{ project: MotionProject }> = ({ project }) =>
   const sceneOpacity = Math.max(0, Math.min(fadeIn, fadeOut));
 
   return (
-    <AbsoluteFill style={{ backgroundColor: sceneBackground, overflow: 'hidden' }}>
+    <AbsoluteFill style={{ backgroundColor: sceneBackground, overflow: 'hidden', ...fontVars(project.theme.typography), fontSynthesis: 'none' }}>
       <BackgroundLayer settings={background} width={canvas.width} height={canvas.height} parts={['paper', 'texture', 'particles']} tone={tone} />
       {content.echo.enabled && content.echo.opacity > 0 ? (
         <AbsoluteFill
