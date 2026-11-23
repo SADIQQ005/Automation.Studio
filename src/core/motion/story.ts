@@ -34,21 +34,24 @@ const STORY_STYLE_PALETTES: Record<string, MotionPalette> = {
   'pictogram-comparison': { accent: '#963A5B', ink: '#26252B', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F6F4F1', highlight: '#5D9296', pen: '#963A5B' },
   'orbital-route': { accent: '#D90D36', ink: '#343536', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F4F4EF', highlight: '#E89AAA', pen: '#D90D36' },
   'paired-stat-bubbles': { accent: '#E3133B', ink: '#292927', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F1F1EB', highlight: '#CFD1CB', pen: '#E3133B' },
-  // Clean explainer: deep teal ink on soft ivory paper, amber for money and highlights,
-  // a vermilion pen for marks, green ticks; objects sit on the page with soft shadows.
+  // Clean explainer: deep teal ink on soft ivory paper, gold for money, a yellow highlighter
+  // for words that need attention, red for heavy words and pen marks, green ticks; objects sit
+  // on the page with soft shadows. Text itself stays ink: no orange, no boxes behind it.
   clean: {
     accent: '#1D4B57',
     ink: '#1E2326',
     muted: '#8B918F',
     onAccent: '#FFFFFF',
     card: '#FCFAF6',
-    highlight: '#E3A33B',
-    pen: '#D9572B',
+    highlight: '#EDC544',
+    pen: '#C62828',
     look: 'clean',
     deep: '#163B45',
     tone: '#3D7C87',
     pale: '#D4E7E3',
     good: '#3E8A5C',
+    marker: '#F7DC4A',
+    alarm: '#C1121F',
   },
 };
 
@@ -500,6 +503,9 @@ export function buildMotionStory(
 
   /** The font pair set by the last "fonts" beat; every element made after it uses that pair. */
   let storyFontPair: string | null = null;
+  /** Where the current panel of the board sits; "next" moves it along. */
+  const panel = { x: 0, y: 0 };
+  const panelOf = new Map<string, { x: number; y: number }>();
 
   script.split(/\r?\n/).forEach((rawLine, lineIndex) => {
     const line = rawLine.trim();
@@ -833,7 +839,7 @@ export function buildMotionStory(
           font: 'sans',
           fontSize: Math.round(36 * (flags.has('big') ? 1.3 : flags.has('small') ? 0.8 : 1)),
           fontWeight: 600,
-          fill: palette?.accent ?? null,
+          fill: null,
           width: sizeWidth ?? 600,
           align: 'center',
         });
@@ -863,6 +869,101 @@ export function buildMotionStory(
         });
         push(timing(element, 'pop'));
         lastImage = element.id;
+        break;
+      }
+      case 'portion':
+      case 'share':
+      case 'level':
+      case 'fillup': {
+        // A real object fills from the bottom up to an amount: portion china 72% "of the world's steel".
+        // If the object is already on screen it fills in place; "7 in 10 people" lights up a crowd.
+        // Only words in quotes are a caption ("quoted" falls back to the whole line otherwise).
+        const caption = /["“][^"”]+["”]/.test(rest) ? quoted(rest)[0] : undefined;
+        const head = rest.replace(/["“][^"”]*["”]/g, ' ').replace(/\s+/g, ' ').trim();
+        const amount = /^(.*?)\s*(\d+(?:\.\d+)?)\s*%\s*(.*)$/.exec(head) ?? /^(.*?)\s*(\d+)\s*(?:\/|in|of|out of)\s*(\d+)\s*(.*)$/i.exec(head);
+        if (!amount) {
+          problems.push(`${where}: write it as portion china 72% "of the world's steel", or portion people 7 in 10.`);
+          break;
+        }
+        const percent = /%/.test(head);
+        const share = percent ? Number(amount[2]) / 100 : Number(amount[2]) / Math.max(1, Number(amount[3]));
+        const objectName = (percent ? `${amount[1]} ${amount[3]}` : `${amount[1]} ${amount[4]}`).trim();
+        const label = percent ? `${amount[2]}%` : `${amount[2]} in ${amount[3]}`;
+        if (!objectName || !(share >= 0 && share <= 1)) {
+          problems.push(`${where}: name the object and keep the amount between 0 and 100%.`);
+          break;
+        }
+        const level = { level: share, levelAt: at + 0.35, levelLabel: label };
+        // Only a drawing, picture, country or crowd already on screen can fill in place (never a line of text).
+        const fillable = ['image', 'country', 'grid', 'node', 'person', 'stack'];
+        const key = normalizeName(objectName);
+        let target =
+          [...drafts]
+            .reverse()
+            .find((draft) => fillable.includes(draft.element.kind) && (draft.element.exitAt === null || draft.element.exitAt > at) && (normalizeName(draft.element.name) === key || normalizeName(draft.element.name).startsWith(key))) ?? null;
+        if (!target) {
+          const country = findCountry(objectName);
+          const asset = country ? null : findAsset(assets, objectName);
+          // Counted things are drawn one at a time: "people" → a person, "ships" → a ship.
+          const single = /^people$/i.test(objectName) ? 'person' : /^men$|^women$/i.test(objectName) ? 'person' : objectName.replace(/s$/i, '');
+          const builtIn = country || asset ? null : findBuiltInIcon(single) ?? findBuiltInIcon(objectName);
+          if (!country && !asset && !builtIn) {
+            problems.push(`${where}: nothing called "${objectName}" is on screen, and no country, picture or drawing has that name.`);
+            break;
+          }
+          if (!percent && builtIn) {
+            // Counting: a crowd (or a row of ships, coins…) where the share lights up one by one.
+            const count = Math.min(40, Number(amount[3]));
+            const columns = count <= 10 ? count : gridColumns(count);
+            // A crowd sized like a row of real figures, not a wall of them.
+            const tile = sizeWidth ? sizeWidth / columns : Math.min(96, (W * 0.42) / columns);
+            const element = newMotionElement('grid', {
+              id: id('grid'),
+              name: alias ?? objectName,
+              assetId: builtIn.id,
+              count,
+              width: Math.round(tile * columns),
+              height: Math.round(tile * 0.92 * Math.ceil(count / columns)),
+            });
+            Object.assign(element, level);
+            push(timing(element, 'pop'));
+            element.enterDuration = Math.min(1.4, count * 0.08);
+            element.levelAt = at + element.enterDuration + 0.2;
+            target = drafts[drafts.length - 1];
+          } else if (country) {
+            const width = sizeWidth ?? 520;
+            const element = newMotionElement('country', { id: id('country'), name: alias ?? country.name, countryId: country.id, text: '', width, height: width, fontSize: Math.round(width * 0.1), loop: 'none' });
+            Object.assign(element, level);
+            push(timing(element, 'pop'));
+            element.levelAt = at + 0.7;
+            target = drafts[drafts.length - 1];
+          } else {
+            const size = sizeWidth ?? 420;
+            const element = newMotionElement('image', { id: id('image'), name: alias ?? objectName, assetId: asset?.id ?? builtIn!.id, width: size, height: size, loop: 'none' });
+            Object.assign(element, level);
+            push(timing(element, 'pop'));
+            element.levelAt = at + 0.7;
+            target = drafts[drafts.length - 1];
+          }
+        } else {
+          Object.assign(target.element, level);
+        }
+        if (caption) {
+          const text = newMotionElement('text', {
+            id: id('text'),
+            name: `${target.element.name} caption`,
+            text: caption,
+            textStyle: 'caption',
+            font: 'sans',
+            fontSize: 34,
+            fontWeight: 500,
+            align: 'center',
+            width: Math.max(420, target.element.width),
+          });
+          text.height = 60;
+          drafts.push({ element: timing(text, 'fade'), placement: { kind: 'relative', to: target.element.id, side: 'below' }, scene, follows: null, sized: true });
+          text.enterAt = (target.element.levelAt ?? at) + 0.4;
+        }
         break;
       }
       case 'branches':
@@ -1514,6 +1615,7 @@ export function buildMotionStory(
         element.x = Math.round(64 * (W / 1920) + 350);
         element.y = Math.round(H - 52 * (H / 1080));
         drafts.push({ element, placement: { kind: 'at', x: element.x, y: element.y }, scene: -1, follows: null, sized: true });
+        element.pinned = true;
         persistent.add(element.id);
         break;
       }
@@ -1945,7 +2047,7 @@ export function buildMotionStory(
       }
       case 'wide':
       case 'reset':
-        camera.push({ id: id('cam'), at: at + 1.2, x: W / 2, y: H / 2, zoom: 1 });
+        camera.push({ id: id('cam'), at: at + 1.2, x: W / 2 + panel.x, y: H / 2 + panel.y, zoom: 1 });
         break;
       case 'hide':
       case 'remove': {
@@ -1956,8 +2058,25 @@ export function buildMotionStory(
         }
         break;
       }
-      case 'clear':
-      case 'next': {
+      case 'next':
+      case 'continue':
+      case 'onward':
+      case 'pan': {
+        // Same story, fresh space: the camera glides along one continuous board to the next panel,
+        // so what was on screen slides out of frame instead of cutting away.
+        const down = flags.has('down') || /\bdown\b/i.test(rest);
+        for (const draft of drafts) {
+          if (persistent.has(draft.element.id)) continue;
+          if ((draft.element.exitAt === null || draft.element.exitAt > at + 1.6) && draft.element.enterAt < at) draft.element.exitAt = at + 1.6;
+        }
+        if (down) panel.y += H;
+        else panel.x += W;
+        scene += 1;
+        lastImage = null;
+        camera.push({ id: id('cam'), at: at + 1.3, x: W / 2 + panel.x, y: H / 2 + panel.y, zoom: 1 });
+        break;
+      }
+      case 'clear': {
         for (const draft of drafts) {
           if (persistent.has(draft.element.id)) continue;
           if (draft.element.exitAt === null || draft.element.exitAt > at) {
@@ -1966,7 +2085,7 @@ export function buildMotionStory(
         }
         scene += 1;
         lastImage = null;
-        camera.push({ id: id('cam'), at: at + 0.6, x: W / 2, y: H / 2, zoom: 1 });
+        camera.push({ id: id('cam'), at: at + 0.6, x: W / 2 + panel.x, y: H / 2 + panel.y, zoom: 1 });
         break;
       }
       case 'fonts':
@@ -1992,6 +2111,7 @@ export function buildMotionStory(
 
     // Fonts for whatever this beat made: its own "| font …", else the story's current pair.
     const made = drafts.slice(draftsBefore);
+    for (const draft of made) if (panel.x || panel.y) panelOf.set(draft.element.id, { ...panel });
     if (fontChoice && made.length) {
       // "bebas" is one face; "impact/poppins" (or "impact and poppins") is a pair.
       const namesTwo = /[/+&]|\band\b/i.test(fontChoice);
@@ -2009,6 +2129,20 @@ export function buildMotionStory(
 
   layout(drafts, W, H);
   for (const fixup of fixups) fixup();
+  // Move each panel's elements to their place on the board (parallax shots and pinned notes stay on screen).
+  for (const draft of drafts) {
+    const offset = panelOf.get(draft.element.id);
+    const element = draft.element;
+    if (!offset || element.kind === 'parallax' || element.pinned) continue;
+    element.x += offset.x;
+    element.y += offset.y;
+    for (const end of [element.from, element.to]) {
+      if (end && !end.elementId) {
+        end.x += offset.x;
+        end.y += offset.y;
+      }
+    }
+  }
 
   // Focus keys: frame the element they point at.
   const resolvedCamera = camera.map((key) => {
@@ -2231,6 +2365,8 @@ function lookUp(drafts: Draft[], name: string): Draft | null {
   if (!key) return null;
   const ordered = [...drafts].reverse().sort((a, b) => Number(isConnector(a.element)) - Number(isConnector(b.element)));
   return (
+    // Placements made in code point at an element by its id.
+    drafts.find((draft) => draft.element.id === name) ??
     ordered.find((draft) => normalizeName(draft.element.name) === key) ??
     ordered.find((draft) => normalizeName(draft.element.name).startsWith(key)) ??
     ordered.find((draft) => normalizeName(draft.element.name).includes(key)) ??

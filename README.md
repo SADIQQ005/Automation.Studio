@@ -190,6 +190,36 @@ Cut-outs are PNGs with the background removed. On a Mac: right-click the photo i
 Quick Actions → Remove Background, or open it in Preview and use Tools → Remove Background. A
 missing picture shows a placeholder and is listed by name when you Build.
 
+### Text colour, filling real objects and one continuous board
+
+**Text stays ink-coloured.** There are no orange words, and no pills, strips or boxes behind text
+(tags, chips, label boxes and badge names are plain words). Two marks colour the words that matter:
+
+| In the beat | On screen | Use it for |
+| --- | --- | --- |
+| `*nearly a third*` | A yellow highlighter swipe behind the words | Words that need attention |
+| `!!could not keep up!!` | The words in red | Heavy words: shocking, dangerous, anxious |
+
+They work in every text beat, chains, typed captions, badge names, amounts on links and parallax
+titles and captions (over a photo the marked words turn yellow or red, rather than getting a swipe).
+
+**Fill a real object instead of a big figure.** `portion` fills the thing itself from the bottom up,
+with the amount riding the fill line and counting up:
+
+```
+0:10 portion china 31% "of everything the world manufactures"   # the country fills to 31%
+0:12 portion barrel 60%                                         # fills the barrel already on screen
+0:14 portion people 8 in 10                                     # a row of ten figures, eight light up
+```
+
+If the object is already on screen it fills in place; otherwise the country, uploaded picture or
+built-in drawing is brought in first. Counting (`8 in 10`) draws a row of that thing, one per count.
+
+**No cuts inside a context.** `next` glides the camera along one continuous board to fresh space,
+so what was on screen slides out of frame as the new part arrives (`next down` glides downwards).
+Keep adding to the same panel while the narration stays on the same thing; use `next` when it
+moves on, and `clear` only for a real change of context. A `corner` note stays fixed on screen.
+
 ## Fonts
 
 The studio uses five font pairs, and nothing else. Each pair sets three roles: **display**

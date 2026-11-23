@@ -1264,6 +1264,10 @@ export const motionElementSchema = z.object({
   panSwapSeconds: z.number().min(0.1).max(10).optional(),
   fontPair: z.string().optional(),
   fontFace: z.string().optional(),
+  level: z.number().min(0).max(1).optional(),
+  levelAt: z.number().min(0).nullable().optional(),
+  levelLabel: z.string().optional(),
+  pinned: z.boolean().optional(),
   parallax: z
     .object({
       layers: z.array(
@@ -1321,6 +1325,8 @@ export const motionContentSchema = z.object({
       tone: hexColor.optional(),
       pale: hexColor.optional(),
       good: hexColor.optional(),
+      marker: hexColor.optional(),
+      alarm: hexColor.optional(),
     })
     .default(() => ({ ...motionDefaults.palette })),
   story: z.string().default(''),

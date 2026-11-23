@@ -1894,6 +1894,14 @@ export interface MotionElement {
   fontPair?: string;
   /** One face for every role of this element ("| font bebas"). */
   fontFace?: string;
+  /** "portion": the object fills from the bottom up to this share (0 to 1)… */
+  level?: number;
+  /** …starting at this second… */
+  levelAt?: number | null;
+  /** …with this figure riding the fill line ("72%", "7 in 10"). */
+  levelLabel?: string;
+  /** Stays fixed on screen while the camera moves (the corner note). */
+  pinned?: boolean;
 }
 
 /** One picture in a parallax shot, back to front. */
@@ -1970,6 +1978,10 @@ export interface MotionPalette {
   pale?: string;
   /** Ticks. */
   good?: string;
+  /** Yellow highlighter behind words that need attention ("*words*" in a beat). */
+  marker?: string;
+  /** Red for heavy words: shocking, dangerous, anxious ("!!words!!" in a beat). */
+  alarm?: string;
 }
 
 export interface MotionEcho {

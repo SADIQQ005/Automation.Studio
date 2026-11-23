@@ -322,6 +322,12 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <span className="font-mono">typed "…"</span>, <span className="font-mono">chain "…" "…"</span> and <span className="font-mono">add chain "…"</span>.
           </div>
           <div>
+            <b>Colour, fills and flow</b> — mark words in any text: <span className="font-mono">*attention*</span> gets a yellow highlighter,{' '}
+            <span className="font-mono">!!danger!!</span> turns red. <span className="font-mono">portion china 31% "of world manufacturing"</span> fills a real object
+            (or <span className="font-mono">portion people 8 in 10</span>). <span className="font-mono">next</span> glides the camera on to fresh space instead of cutting;
+            keep <span className="font-mono">clear</span> for a real change of context.
+          </div>
+          <div>
             <b>Fonts</b> — <span className="font-mono">fonts bebas/montserrat</span> switches the pair from that beat on (
             <span className="font-mono">fonts project</span> goes back); <span className="font-mono">| font bebas</span> sets one face on one element. Pairs: inter/tempting,
             avant garde/cooper, impact/poppins, helvetica/courier, bebas/montserrat.

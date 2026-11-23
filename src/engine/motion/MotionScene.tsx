@@ -118,24 +118,87 @@ const Highlighted: React.FC<{ children: React.ReactNode; color: string; progress
 }) => {
   void seed;
   return (
-  <span style={{ position: 'relative', display: 'inline-block', padding: `0 ${size * 0.2}px` }}>
+  <span style={{ position: 'relative', display: 'inline-block', padding: `0 ${size * 0.08}px` }}>
+    {/* A real highlighter stroke: a little uneven, a touch tilted, and see-through so the ink shows. */}
     <svg
       viewBox="0 0 100 100"
       preserveAspectRatio="none"
       style={{
         position: 'absolute',
-        left: 0,
-        top: '8%',
-        width: '100%',
-        height: '90%',
+        left: -size * 0.04,
+        right: -size * 0.04,
+        top: '22%',
+        width: `calc(100% + ${size * 0.08}px)`,
+        height: '72%',
         overflow: 'visible',
+        mixBlendMode: 'multiply',
+        transform: 'rotate(-0.8deg)',
         clipPath: `inset(-10% ${((1 - clamp01(progress)) * 100).toFixed(2)}% -10% -2%)`,
       }}
     >
-      <rect x="0" y="8" width="100" height="84" rx="2" fill={color} />
+      <path d="M1 14 Q30 6 60 10 T99 8 L100 90 Q70 96 40 92 T0 94 Z" fill={color} opacity={0.88} />
     </svg>
     <span style={{ position: 'relative' }}>{children}</span>
   </span>
+  );
+};
+
+
+/** Text colours a beat can ask for: a yellow highlighter for attention, red for heavy words. */
+const markerColor = (palette: MotionPalette) => palette.marker ?? '#F7DC4A';
+const alarmColor = (palette: MotionPalette) => palette.alarm ?? '#C1121F';
+
+type RichPart = { text: string; mark: 'none' | 'attention' | 'heavy' };
+
+/** "The *price* of rice fell !!overnight!!" → plain, highlighted and red parts. */
+export const richParts = (text: string): RichPart[] =>
+  text
+    .split(/(!![^!]+!!|\*[^*]+\*)/)
+    .filter(Boolean)
+    .map((part) =>
+      part.startsWith('!!') && part.endsWith('!!') && part.length > 4
+        ? { text: part.slice(2, -2), mark: 'heavy' as const }
+        : part.startsWith('*') && part.endsWith('*') && part.length > 2
+          ? { text: part.slice(1, -1), mark: 'attention' as const }
+          : { text: part.replace(/\*|!!/g, ''), mark: 'none' as const },
+    );
+
+/** The text a beat wrote, without its colour marks. */
+export const plainText = (text: string) => richParts(text).map((part) => part.text).join('');
+
+/**
+ * Text with its colour marks drawn: highlighted words get a yellow highlighter swipe behind them
+ * (drawn on as the text lands), heavy words turn red. `limit` shows only the first characters
+ * (for typed captions).
+ */
+const RichText: React.FC<{ text: string; palette: MotionPalette; progress?: number; limit?: number; seed?: string; size: number; onDark?: boolean }> = ({
+  text,
+  palette,
+  progress = 1,
+  limit,
+  seed = '',
+  size,
+  onDark = false,
+}) => {
+  let left = limit ?? Number.POSITIVE_INFINITY;
+  return (
+    <>
+      {richParts(text).map((part, index) => {
+        if (left <= 0) return null;
+        const shown = part.text.slice(0, Math.max(0, left));
+        left -= part.text.length;
+        if (part.mark === 'heavy') return <span key={index} style={{ color: onDark ? '#FF4D4D' : alarmColor(palette) }}>{shown}</span>;
+        // Over a dark photo a highlighter would turn muddy, so the words themselves turn yellow.
+        if (part.mark === 'attention' && onDark) return <span key={index} style={{ color: markerColor(palette) }}>{shown}</span>;
+        if (part.mark === 'attention')
+          return (
+            <Highlighted key={index} color={markerColor(palette)} progress={progress} seed={`${seed}-${index}`} size={size}>
+              {shown}
+            </Highlighted>
+          );
+        return <React.Fragment key={index}>{shown}</React.Fragment>;
+      })}
+    </>
   );
 };
 
@@ -228,6 +291,32 @@ const Disc: React.FC<{ element: MotionElement; palette: MotionPalette }> = ({ el
   );
 };
 
+/** How full an object is at this moment (0 to its level), rising smoothly over about 1.6 s. */
+const levelNow = (element: MotionElement, t: number) =>
+  element.level === undefined || element.level === null ? null : element.level * smooth(progressFrom(element.levelAt ?? element.enterAt, t, 1.6));
+
+/** Built-in drawings leave a margin in their square; the fill runs over the drawing itself. */
+const drawingSpan = (element: MotionElement) => (isBuiltInIcon(element.assetId ?? '') ? { top: 0.1, bottom: 0.9 } : { top: 0, bottom: 1 });
+
+/**
+ * The figure riding the fill line: a short tick at the line and the amount beside it, counting up
+ * as the object fills ("72%"), in the display face, ink-coloured, no box.
+ */
+const LevelLabel: React.FC<{ element: MotionElement; level: number; top: number; left: number; palette: MotionPalette }> = ({ element, level, top, left, palette }) => {
+  const full = element.level ?? 0;
+  const done = full > 0 ? level / full : 1;
+  const raw = element.levelLabel ?? '';
+  const number = /^(\d+(?:\.\d+)?)%$/.exec(raw);
+  const shown = number ? `${Math.round(Number(number[1]) * done)}%` : raw;
+  const size = Math.max(30, Math.min(64, element.width * 0.12));
+  return (
+    <div style={{ position: 'absolute', left, top, transform: 'translateY(-50%)', display: 'flex', alignItems: 'center', gap: size * 0.3, opacity: clamp01(done * 4), pointerEvents: 'none' }}>
+      <div style={{ width: size * 0.9, height: 2, background: palette.ink, opacity: 0.55 }} />
+      <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: size, color: palette.ink, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{shown}</span>
+    </div>
+  );
+};
+
 const ImageElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette }> = ({
   element,
   state,
@@ -235,6 +324,41 @@ const ImageElement: React.FC<{ element: MotionElement; state: ElementState; asse
   palette,
 }) => {
   const src = assetSource(assets, element.assetId, palette, element.color);
+  const level = levelNow(element, sceneSecond(element, state));
+  if (src && level !== null) {
+    // Filling a real object: the empty part is a pale grey ghost of it, the full part its own colours.
+    const span = drawingSpan(element);
+    const line = span.bottom - (span.bottom - span.top) * level;
+    const picture = (style: React.CSSProperties) => (
+      <Img src={src} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: element.fit, borderRadius: element.cornerRadius, ...style }} />
+    );
+    return (
+      <Frame element={element} state={state}>
+        {picture({ filter: 'grayscale(1) brightness(1.18) contrast(0.7)', opacity: 0.45 })}
+        {picture({ clipPath: `inset(${(line * 100).toFixed(2)}% 0 0 0)` })}
+        {/* A tinted wash inside the object's own outline, below the fill line, so it reads like it is filling up. */}
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: palette.tone ?? palette.accent,
+            opacity: 0.38,
+            mixBlendMode: 'multiply',
+            WebkitMaskImage: `url("${src}")`,
+            maskImage: `url("${src}")`,
+            WebkitMaskSize: 'contain',
+            maskSize: 'contain',
+            WebkitMaskRepeat: 'no-repeat',
+            maskRepeat: 'no-repeat',
+            WebkitMaskPosition: 'center',
+            maskPosition: 'center',
+            clipPath: `inset(${(line * 100).toFixed(2)}% 0 0 0)`,
+          }}
+        />
+        {element.levelLabel ? <LevelLabel element={element} level={level} top={line * element.height} left={element.width * (isBuiltInIcon(element.assetId ?? '') ? 0.86 : 1.02)} palette={palette} /> : null}
+      </Frame>
+    );
+  }
   return (
     <Frame element={element} state={state}>
       <Disc element={element} palette={palette} />
@@ -281,6 +405,11 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
   const text = displayText(element.text, state, element.countUp);
   const font = FONTS[element.font];
   const color = element.color ?? palette.ink;
+  // Highlighter swipes draw on once the words have landed.
+  const swipe = clamp01((state.since - element.enterDuration * 0.7) / 0.55);
+  const rich = (value: string, extra: { limit?: number; seed?: string } = {}) => (
+    <RichText text={value} palette={palette} progress={swipe} size={element.fontSize} seed={extra.seed ?? element.id} limit={extra.limit} />
+  );
   const base: React.CSSProperties = {
     fontFamily: font,
     fontSize: element.fontSize,
@@ -291,55 +420,30 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
     lineHeight: 1.18,
     whiteSpace: 'pre-wrap',
   };
+  const blockAlign = element.align === 'center' ? 'center' : element.align === 'right' ? 'flex-end' : 'flex-start';
+  const subtext = element.subtext ? (
+    <span style={{ fontFamily: 'var(--font-body)', fontSize: element.fontSize * 0.5, fontWeight: 500, color: palette.muted, textAlign: element.align, marginTop: element.fontSize * 0.12, lineHeight: 1.25, whiteSpace: 'pre-wrap' }}>
+      {rich(element.subtext, { seed: `${element.id}-sub` })}
+    </span>
+  ) : null;
 
-  if (element.textStyle === 'tag') {
-    const clean = palette.look === 'clean';
-    return (
-      <Frame element={element} state={state} height="auto">
-        <span
-          style={{
-            ...base,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: clean ? element.fontSize * 0.34 : 0,
-            background: element.fill ?? (clean ? palette.card : palette.accent),
-            color: element.color ?? (clean && !element.fill ? palette.ink : palette.onAccent),
-            padding: clean ? `${element.fontSize * 0.24}px ${element.fontSize * 0.56}px ${element.fontSize * 0.22}px ${element.fontSize * 0.4}px` : `${element.fontSize * 0.22}px ${element.fontSize * 0.42}px ${element.fontSize * 0.18}px`,
-            borderRadius: clean ? element.fontSize * 0.9 : 0,
-            boxShadow: clean ? softShadow(element.fontSize * 4) : undefined,
-            maxWidth: element.width,
-          }}
-        >
-          {/* The clean look: a light pill with an amber dot, rather than a solid strip. */}
-          {clean ? <span style={{ width: element.fontSize * 0.36, height: element.fontSize * 0.36, borderRadius: '50%', background: palette.highlight, flexShrink: 0 }} /> : null}
-          {text}
-        </span>
-      </Frame>
-    );
-  }
-
-  if (element.textStyle === 'box') {
-    // A solid label box: white capitals on the scene's main colour.
+  // Tags, chips and label boxes are plain words now: no pill, strip or box behind them.
+  if (element.textStyle === 'tag' || element.textStyle === 'box') {
     return (
       <Frame element={element} state={state} height="auto">
         <div
           style={{
             ...base,
-            fontFamily: FONTS[element.font],
-            background: element.fill ?? palette.accent,
-            color: element.color ?? palette.onAccent,
-            padding: `${element.fontSize * 0.34}px ${element.fontSize * 0.62}px ${element.fontSize * 0.3}px`,
-            // The clean look: softened corners, an amber edge on the left and a shadow under it.
-            borderRadius: palette.look === 'clean' ? element.fontSize * 0.16 : 0,
-            borderLeft: palette.look === 'clean' ? `${Math.max(5, element.fontSize * 0.16)}px solid ${palette.highlight}` : undefined,
-            boxShadow: palette.look === 'clean' ? softShadow(element.fontSize * 5) : undefined,
-            // The story breaks the lines evenly; the box keeps them as written.
-            whiteSpace: 'pre',
+            fontFamily: element.textStyle === 'box' ? 'var(--font-display)' : FONTS[element.font],
+            fontWeight: Math.max(element.fontWeight, 600),
+            color: element.color && element.color !== palette.onAccent ? element.color : palette.ink,
+            whiteSpace: element.textStyle === 'box' ? 'pre' : 'pre-wrap',
+            textAlign: element.textStyle === 'box' ? 'center' : element.align,
             lineHeight: 1.16,
-            textAlign: 'center',
+            maxWidth: element.textStyle === 'box' ? undefined : element.width,
           }}
         >
-          {text}
+          {rich(text)}
         </div>
       </Frame>
     );
@@ -347,181 +451,93 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
 
   if (element.textStyle === 'mono') {
     // Typewritten words; the full text stays in place, invisible, so lines never jump while typing.
+    const typed = plainText(text).length;
     return (
       <Frame element={element} state={state} height="auto">
         <div style={{ ...base, fontFamily: 'var(--font-accent)', color, maxWidth: element.width, position: 'relative', lineHeight: 1.22 }}>
-          <span style={{ opacity: 0 }}>{element.text}</span>
-          <span style={{ position: 'absolute', left: 0, right: 0, top: 0 }}>{text}</span>
+          <span style={{ opacity: 0 }}>{plainText(element.text)}</span>
+          <span style={{ position: 'absolute', left: 0, right: 0, top: 0 }}>{rich(element.text, { limit: typed })}</span>
         </div>
       </Frame>
     );
   }
 
-  if (element.textStyle === 'label') {
+  if (element.textStyle === 'number' || element.textStyle === 'ledger') {
     return (
       <Frame element={element} state={state} height="auto">
-        <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: element.align === 'center' ? 'center' : element.align === 'right' ? 'flex-end' : 'flex-start', maxWidth: element.width }}>
-          <span style={{ ...base, color }}>{text}</span>
-          <span
-            style={{
-              display: 'block',
-              marginTop: element.fontSize * 0.35,
-              height: Math.max(2, element.fontSize * 0.08),
-              width: `${Math.max(0, Math.min(1, state.wipe)) * 100}%`,
-              minWidth: element.fontSize * 3,
-              background: element.fill ?? palette.accent,
-            }}
-          />
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: blockAlign, maxWidth: element.width }}>
+          <span style={{ ...base, color, fontFamily: 'var(--font-display)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', letterSpacing: -element.fontSize * 0.02 }}>{rich(text)}</span>
+          {subtext}
         </div>
       </Frame>
     );
   }
-
-  if (element.textStyle === 'caption') {
-    return (
-      <Frame element={element} state={state} height="auto">
-        <div
-          style={{
-            width: element.width,
-            background: element.fill ?? palette.card,
-            border: `1px solid ${palette.muted}33`,
-            boxShadow: 'none',
-            padding: `${element.fontSize * 0.45}px ${element.fontSize * 0.6}px`,
-            textAlign: element.align,
-          }}
-        >
-          <div style={{ ...base, color, fontFamily: FONTS[element.font] }}>{text}</div>
-          {element.subtext ? (
-            <div style={{ fontFamily: font, fontSize: element.fontSize * 0.72, color: palette.muted, marginTop: element.fontSize * 0.25, lineHeight: 1.3, whiteSpace: 'pre-wrap' }}>
-              {element.subtext}
-            </div>
-          ) : null}
-        </div>
-      </Frame>
-    );
-  }
-
-  if (element.textStyle === 'number') {
-    return (
-      <Frame element={element} state={state} height="auto">
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: element.align === 'center' ? 'center' : element.align === 'right' ? 'flex-end' : 'flex-start', maxWidth: element.width }}>
-          <span style={{ ...base, color: element.color ?? palette.accent, fontFamily: FONTS[element.font === 'sans' ? 'condensed' : element.font] }}>{text}</span>
-          {element.subtext ? (
-            <span style={{ fontFamily: 'var(--font-body)', fontSize: element.fontSize * 0.42, fontWeight: 500, color: palette.ink, textAlign: element.align, marginTop: element.fontSize * 0.1 }}>
-              {element.subtext}
-            </span>
-          ) : null}
-        </div>
-      </Frame>
-    );
-  }
-
-  const blockAlign = element.align === 'center' ? 'center' : element.align === 'right' ? 'flex-end' : 'flex-start';
-  const serifFont = font;
 
   if (element.textStyle === 'highlight' || element.textStyle === 'underline') {
-    const Mark = element.textStyle === 'highlight' ? Highlighted : Underlined;
-    const markColor = element.fill ?? (element.textStyle === 'highlight' ? palette.highlight : palette.pen);
+    // The whole line gets the yellow highlighter (underlines are not used any more).
     return (
       <Frame element={element} state={state} height="auto">
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: blockAlign, gap: element.fontSize * 0.28, maxWidth: element.width }}>
           {lines(text).map((line, index) => (
-            <Mark key={index} color={markColor} progress={clamp01(state.mark * 1.15 - index * 0.15)} seed={`${element.id}-${index}`} size={element.fontSize}>
-              <span style={{ ...base, fontFamily: serifFont, color, whiteSpace: 'pre' }}>{line || ' '}</span>
-            </Mark>
+            <Highlighted key={index} color={element.fill ?? markerColor(palette)} progress={clamp01(state.mark * 1.15 - index * 0.15)} seed={`${element.id}-${index}`} size={element.fontSize}>
+              <span style={{ ...base, color, whiteSpace: 'pre' }}>{line ? rich(line.replace(/\*/g, ''), { seed: `${element.id}-${index}` }) : ' '}</span>
+            </Highlighted>
           ))}
-          {element.subtext ? (
-            <span style={{ fontFamily: 'var(--font-body)', fontStyle: 'italic', fontSize: element.fontSize * 0.68, color: palette.pen, textAlign: element.align, marginTop: element.fontSize * 0.1 }}>
-              {element.subtext}
-            </span>
-          ) : null}
+          {subtext}
         </div>
       </Frame>
     );
   }
 
-  if (element.textStyle === 'smallcaps' || element.textStyle === 'kicker') {
-    const kicker = element.textStyle === 'kicker';
+  if (element.textStyle === 'smallcaps' || element.textStyle === 'kicker' || element.textStyle === 'label') {
     return (
       <Frame element={element} state={state} height="auto">
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: blockAlign, maxWidth: element.width }}>
           <span
             style={{
               ...base,
-              fontFamily: serifFont,
               fontVariantCaps: 'all-small-caps',
-              letterSpacing: `${(0.06 + element.letterSpacing / 100).toFixed(3)}em`,
+              letterSpacing: `${(0.08 + element.letterSpacing / 100).toFixed(3)}em`,
               textTransform: undefined,
-              color: element.color ?? (kicker ? palette.pen : palette.ink),
+              color: element.color ?? palette.muted,
             }}
           >
-            {text}
+            {rich(text)}
           </span>
-          {element.subtext ? (
-            <span style={{ fontFamily: 'var(--font-body)', fontSize: element.fontSize * 0.76, color: palette.muted, textAlign: element.align, lineHeight: 1.25, whiteSpace: 'pre-wrap' }}>
-              {element.subtext}
-            </span>
-          ) : null}
+          {subtext}
         </div>
       </Frame>
     );
   }
 
-  if (element.textStyle === 'note' || element.textStyle === 'footnote' || element.textStyle === 'section') {
+  if (element.textStyle === 'note' || element.textStyle === 'footnote' || element.textStyle === 'section' || element.textStyle === 'caption') {
     const style: React.CSSProperties =
       element.textStyle === 'note'
-        ? { fontFamily: 'var(--font-body)', fontStyle: 'italic', fontWeight: Math.min(element.fontWeight, 500), color: element.color ?? palette.pen, lineHeight: 1.15 }
+        ? { fontFamily: 'var(--font-accent)', fontWeight: Math.min(element.fontWeight, 500), color: element.color ?? palette.ink, lineHeight: 1.15 }
         : element.textStyle === 'section'
-          ? { fontFamily: 'var(--font-body)', fontWeight: 700, color: element.color ?? palette.pen, lineHeight: 1 }
-          : { fontFamily: 'var(--font-body)', fontWeight: 400, color: element.color ?? palette.muted };
+          ? { fontFamily: 'var(--font-display)', fontWeight: 700, color: element.color ?? palette.ink, lineHeight: 1 }
+          : element.textStyle === 'caption'
+            ? { fontFamily: FONTS[element.font], color, lineHeight: 1.25 }
+            : { fontFamily: 'var(--font-body)', fontWeight: 400, color: element.color ?? palette.muted };
     return (
       <Frame element={element} state={state} height="auto">
-        <div style={{ ...base, ...style, maxWidth: element.width }}>{text}</div>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: blockAlign, maxWidth: element.width }}>
+          <div style={{ ...base, ...style }}>{rich(text)}</div>
+          {subtext}
+        </div>
       </Frame>
     );
   }
 
   if (element.textStyle === 'callout') {
-    const badge = element.fontSize * 1.2;
+    // A small numbered point: the number in muted ink, then the words. No coloured disc.
     return (
       <Frame element={element} state={state} height="auto">
-        <div style={{ display: 'flex', alignItems: 'center', gap: element.fontSize * 0.4, maxWidth: element.width }}>
-          <span
-            style={{
-              flexShrink: 0,
-              width: badge,
-              height: badge,
-              borderRadius: '50%',
-              background: element.fill ?? palette.pen,
-              color: palette.onAccent,
-              fontFamily: 'var(--font-body)',
-              fontWeight: 700,
-              fontSize: element.fontSize * 0.72,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transform: `scale(${(0.4 + 0.6 * clamp01(state.mark * 1.4)).toFixed(3)})`,
-            }}
-          >
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: element.fontSize * 0.4, maxWidth: element.width }}>
+          <span style={{ flexShrink: 0, fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: element.fontSize * 0.9, color: palette.muted, opacity: clamp01(state.mark * 1.4) }}>
             {element.note || '1'}
           </span>
-          <span style={{ ...base, fontFamily: serifFont, color, textAlign: 'left' }}>{text}</span>
-        </div>
-      </Frame>
-    );
-  }
-
-  if (element.textStyle === 'ledger') {
-    return (
-      <Frame element={element} state={state} height="auto">
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: element.fontSize * 0.3, maxWidth: element.width, justifyContent: blockAlign }}>
-          {/* A plain figure: no rules under it. */}
-          <span style={{ ...base, fontFamily: serifFont, color, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', letterSpacing: -element.fontSize * 0.02, flexShrink: 0 }}>{text}</span>
-          {element.subtext ? (
-            <span style={{ fontFamily: 'var(--font-body)', fontStyle: 'italic', fontSize: element.fontSize * 0.31, color: palette.pen, opacity: clamp01(state.mark * 1.5), whiteSpace: 'nowrap' }}>
-              ← {element.subtext}
-            </span>
-          ) : null}
+          <span style={{ ...base, color, textAlign: 'left' }}>{rich(text)}</span>
         </div>
       </Frame>
     );
@@ -531,20 +547,9 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
     <Frame element={element} state={state} height="auto">
       <div style={{ ...base, color, maxWidth: element.width, fontFamily: element.textStyle === 'heading' && element.font === 'sans' ? 'var(--font-display)' : font }}>
         {lines(text).map((line, index) => (
-          <div key={index}>
-            {line
-              ? markedParts(line).map((part, partIndex) =>
-                  part.marked ? (
-                    <Underlined key={partIndex} color={palette.pen} progress={state.mark} seed={`${element.id}-${index}-${partIndex}`} size={element.fontSize}>
-                      {part.text}
-                    </Underlined>
-                  ) : (
-                    <React.Fragment key={partIndex}>{part.text}</React.Fragment>
-                  ),
-                )
-              : ' '}
-          </div>
+          <div key={index}>{line ? rich(line, { seed: `${element.id}-${index}` }) : ' '}</div>
         ))}
+        {subtext}
       </div>
     </Frame>
   );
@@ -1256,10 +1261,12 @@ const CountryElement: React.FC<{ element: MotionElement; state: ElementState; pa
     // The name sits on the largest piece (mainland France, not Corsica).
     const largest = polygons.reduce((best, polygon) => (polygon[0].length > best[0].length ? polygon : best), polygons[0]);
     const centre = path.centroid({ type: 'Polygon', coordinates: largest } as never);
-    return { d: path(feature as never) ?? '', centre };
+    return { d: path(feature as never) ?? '', centre, bounds: path.bounds(feature as never) };
   }, [element.countryId, element.width, element.height]);
   const t = sceneSecond(element, state);
   const dim = dimAmount(element, t);
+  const level = levelNow(element, t);
+  const waterline = shape && level !== null ? shape.bounds[1][1] - (shape.bounds[1][1] - shape.bounds[0][1]) * level : null;
   return (
     <WorldBox element={element} state={{ ...state, opacity: state.opacity }} dim={dim}>
       <div style={{ position: 'absolute', inset: 0, transform: `scale(${state.scale})`, transformOrigin: '50% 50%' }}>
@@ -1271,13 +1278,25 @@ const CountryElement: React.FC<{ element: MotionElement; state: ElementState; pa
                 <stop offset="1" stopColor={element.fill ?? palette.accent} />
               </linearGradient>
             </defs>
-            <path d={shape.d} fill={`url(#country-${element.id})`} stroke={palette.look === 'clean' ? '#FFFFFF' : 'none'} strokeOpacity={0.5} strokeWidth={1.2} strokeLinejoin="round" />
+            {waterline !== null ? (
+              <>
+                <clipPath id={`level-${element.id}`}>
+                  <rect x={-10} y={waterline} width={element.width + 20} height={element.height + 20} />
+                </clipPath>
+                {/* The empty part of the country stays a pale ghost; the share fills from the south up. */}
+                <path d={shape.d} fill={palette.pale ?? '#D8DEDE'} opacity={0.75} />
+                <path d={shape.d} fill={`url(#country-${element.id})`} clipPath={`url(#level-${element.id})`} />
+              </>
+            ) : (
+              <path d={shape.d} fill={`url(#country-${element.id})`} stroke={palette.look === 'clean' ? '#FFFFFF' : 'none'} strokeOpacity={0.5} strokeWidth={1.2} strokeLinejoin="round" />
+            )}
           </svg>
         ) : (
           <div style={{ position: 'absolute', inset: 0, border: `3px dashed ${palette.muted}`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: palette.muted, fontFamily: 'var(--font-body)', fontSize: 26 }}>
             no map shape for “{element.countryId}”
           </div>
         )}
+        {shape && waterline !== null && level !== null && element.levelLabel ? <LevelLabel element={element} level={level} top={waterline} left={shape.bounds[1][0] + 16} palette={palette} /> : null}
         {shape && element.text ? (
           <div
             style={{
@@ -1477,7 +1496,7 @@ const PersonElement: React.FC<{ element: MotionElement; state: ElementState; ass
             height: band,
             background: clean ? palette.card : navy,
             color: clean ? palette.ink : '#FFFFFF',
-            borderTop: clean ? `${Math.max(4, w * 0.014)}px solid ${palette.highlight}` : undefined,
+            borderTop: clean ? `${Math.max(3, w * 0.01)}px solid ${palette.tone ?? palette.accent}` : undefined,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -1490,7 +1509,7 @@ const PersonElement: React.FC<{ element: MotionElement; state: ElementState; ass
           <div style={{ fontSize: w * 0.105, fontWeight: 700 }}>{last}</div>
         </div>
         {element.subtext ? (
-          <div style={{ padding: `${w * 0.045}px ${w * 0.04}px ${w * 0.05}px`, background: clean ? palette.accent : '#F2F0EB', borderTop: clean ? undefined : `1px solid ${palette.muted}33`, textAlign: 'center', fontFamily: 'var(--font-body)', color: clean ? palette.onAccent : navy, lineHeight: 1.25 }}>
+          <div style={{ padding: `${w * 0.045}px ${w * 0.04}px ${w * 0.05}px`, background: clean ? palette.card : '#F2F0EB', borderTop: `1px solid ${palette.muted}33`, textAlign: 'center', fontFamily: 'var(--font-body)', color: clean ? palette.muted : navy, lineHeight: 1.25 }}>
             {from ? <div style={{ fontSize: w * 0.078, fontWeight: 500 }}>{from}</div> : null}
             <div style={{ fontSize: w * 0.086, fontWeight: 700 }}>{to}</div>
           </div>
@@ -1636,17 +1655,17 @@ const ChainElement: React.FC<{ element: MotionElement; state: ElementState; pale
       {blocks.map(({ item, top, height, index }) => {
         const at = item.revealAt ?? element.enterAt + index * 1.2;
         const typed = clamp01((t - at) / typeSeconds(item.text));
-        const chars = Array.from(item.text);
-        const shown = chars.slice(0, Math.floor(chars.length * typed)).join('');
+        const chars = Array.from(plainText(item.text));
+        const shown = Math.floor(chars.length * typed);
         const joiner = index > 0 ? smooth(progressFrom(at - 0.35, t, 0.35)) : 0;
         const previous = blocks[index - 1];
         return (
           <React.Fragment key={index}>
             {index > 0 && previous && palette.look === 'clean' ? (
-              // The clean look: three amber dots step down from one statement to the next.
+              // The clean look: three muted dots step down from one statement to the next.
               <svg width={20} height={gap} style={{ position: 'absolute', left: element.width / 2 - 10, top: previous.top + previous.height, overflow: 'visible' }}>
                 {[0.28, 0.5, 0.72].map((f, dot) => (
-                  <circle key={dot} cx={10} cy={gap * f} r={Math.max(3.5, element.fontSize * 0.085)} fill={palette.highlight} opacity={clamp01(joiner * 3 - dot)} />
+                  <circle key={dot} cx={10} cy={gap * f} r={Math.max(3.5, element.fontSize * 0.085)} fill={palette.muted} opacity={clamp01(joiner * 3 - dot)} />
                 ))}
               </svg>
             ) : index > 0 && previous ? (
@@ -1679,8 +1698,10 @@ const ChainElement: React.FC<{ element: MotionElement; state: ElementState; pale
               }}
             >
               {/* The full text, invisible, keeps every line where it will end up while typing. */}
-              <span style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }}>{item.text}</span>
-              <span>{shown}</span>
+              <span style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }}>{plainText(item.text)}</span>
+              <span>
+                <RichText text={item.text} palette={palette} limit={shown} size={element.fontSize} seed={`${element.id}-${index}`} />
+              </span>
             </div>
           </React.Fragment>
         );
@@ -1796,23 +1817,16 @@ const NodeElement: React.FC<{ element: MotionElement; state: ElementState; asset
             top: d + 14,
             transform: `translateX(-50%) translateY(${((1 - smooth(chip)) * 8).toFixed(1)}px)`,
             opacity: smooth(chip),
-            display: 'flex',
-            alignItems: 'center',
-            gap: element.fontSize * 0.32,
-            background: clean ? palette.card : palette.accent,
-            color: clean ? palette.ink : palette.onAccent,
+            color: palette.ink,
             fontFamily: FONTS[element.font],
             fontSize: element.fontSize,
-            fontWeight: element.fontWeight,
+            fontWeight: Math.max(600, element.fontWeight),
             lineHeight: 1.2,
-            padding: `${element.fontSize * 0.16}px ${element.fontSize * 0.5}px ${element.fontSize * 0.16}px ${element.fontSize * 0.36}px`,
-            borderRadius: element.fontSize,
-            boxShadow: clean ? softShadow(element.fontSize * 4, 0.9) : undefined,
             whiteSpace: 'nowrap',
           }}
         >
-          {clean ? <span style={{ width: element.fontSize * 0.34, height: element.fontSize * 0.34, borderRadius: '50%', background: palette.highlight, flexShrink: 0 }} /> : null}
-          {element.text}
+          {/* The name as plain words under the badge: no pill behind it. */}
+          <RichText text={element.text} palette={palette} size={element.fontSize} seed={element.id} />
         </div>
       ) : null}
     </WorldBox>
@@ -1957,21 +1971,19 @@ const WireElement: React.FC<{ element: MotionElement; state: ElementState; eleme
             <div style={{ width: 800, height: element.fontSize * 2, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <div
                 style={{
-                  background: palette.look === 'clean' ? palette.card : palette.accent,
-                  color: palette.look === 'clean' ? palette.ink : palette.onAccent,
+                  color: palette.ink,
                   fontFamily: FONTS[element.font],
                   fontSize: element.fontSize,
                   fontWeight: element.fontWeight,
                   lineHeight: 1.2,
-                  padding: `${element.fontSize * 0.14}px ${element.fontSize * 0.5}px`,
-                  borderRadius: palette.look === 'clean' ? element.fontSize : 0,
-                  boxShadow: palette.look === 'clean' ? softShadow(element.fontSize * 4, 0.9) : undefined,
                   whiteSpace: 'nowrap',
+                  // Plain words beside the line; a soft halo of paper keeps them clear of the dots.
+                  textShadow: '0 0 6px #F3EFE6, 0 0 10px #F3EFE6, 0 0 14px #F3EFE6',
                   opacity: chipIn,
-                  transform: `scale(${(0.85 + 0.15 * chipIn).toFixed(3)})`,
+                  transform: `translateY(${((1 - chipIn) * 6).toFixed(1)}px)`,
                 }}
               >
-                {label.text}
+                <RichText text={label.text} palette={palette} size={element.fontSize} seed={element.id} />
               </div>
             </div>
           </foreignObject>
@@ -2038,7 +2050,8 @@ const TrayElement: React.FC<{ element: MotionElement; state: ElementState; palet
 const GridElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette }> = ({ element, state, assets, palette }) => {
   const t = sceneSecond(element, state);
   const count = Math.max(1, element.count ?? 1);
-  const columns = gridColumns(count);
+  // Columns follow the grid's shape (a row for a crowd, a block for a city of banks).
+  const columns = Math.max(1, Math.min(count, Math.round(Math.sqrt((count * element.width * 0.92) / Math.max(1, element.height))) || gridColumns(count)));
   const tileW = element.width / columns;
   const tileH = tileW * 0.92;
   const src = assetSource(assets, element.assetId, palette);
@@ -2052,10 +2065,30 @@ const GridElement: React.FC<{ element: MotionElement; state: ElementState; asset
         const p = progressFrom(element.enterAt + index * step, t, 0.35);
         if (p <= 0) return null;
         const pop = p >= 1 ? 1 : 0.5 + 0.5 * smooth(p);
+        const level = levelNow(element, t);
+        // Counting: tiles light up one by one up to the share; the rest stay a pale grey.
+        const lit = level === null || index < Math.round(level * count + 1e-6);
         const stamp = stampProgress(element.stampAt === null || element.stampAt === undefined ? null : element.stampAt + index * 0.05, element.stampUntil === null || element.stampUntil === undefined ? null : element.stampUntil + (count - 1 - index) * 0.04, t);
         return (
           <div key={index} style={{ position: 'absolute', left: column * tileW, top: row * tileH, width: tileW, height: tileH, transform: `scale(${pop})`, opacity: clamp01(p * 2) }}>
-            {src ? <Img src={src} style={{ position: 'absolute', left: '4%', top: '2%', width: '92%', height: '96%', objectFit: 'contain' }} /> : <div style={{ position: 'absolute', inset: '8%', border: `2px dashed ${palette.muted}` }} />}
+            {src ? (
+              <Img
+                src={src}
+                style={{
+                  position: 'absolute',
+                  left: '4%',
+                  top: '2%',
+                  width: '92%',
+                  height: '96%',
+                  objectFit: 'contain',
+                  filter: lit ? undefined : 'grayscale(1) brightness(1.2) contrast(0.7)',
+                  opacity: lit ? 1 : 0.42,
+                  transition: 'none',
+                }}
+              />
+            ) : (
+              <div style={{ position: 'absolute', inset: '8%', border: `2px dashed ${palette.muted}` }} />
+            )}
             {element.stampAt !== null && element.stampAt !== undefined ? (
               <div style={{ position: 'absolute', left: tileW * 0.04, top: tileH * 0.06 }}>
                 <StampBadge size={badge} icon={element.stampIcon ?? 'document'} palette={palette} progress={stamp} />
@@ -2064,6 +2097,19 @@ const GridElement: React.FC<{ element: MotionElement; state: ElementState; asset
           </div>
         );
       })}
+      {(() => {
+        // Counting: the figure sits beside the crowd once the lit ones start to come on.
+        const level = levelNow(element, t);
+        if (level === null || !element.levelLabel || level <= 0) return null;
+        const full = element.level ?? 0;
+        const done = full > 0 ? clamp01(level / full) : 1;
+        // Under the crowd, centred, small: the figures themselves carry the share.
+        return (
+          <div style={{ position: 'absolute', left: 0, right: 0, top: element.height + 14, textAlign: 'center', fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 40, color: palette.ink, opacity: clamp01(done * 3), whiteSpace: 'nowrap' }}>
+            {element.levelLabel}
+          </div>
+        );
+      })()}
     </WorldBox>
   );
 };
@@ -2383,7 +2429,7 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
                           filter: `blur(${((1 - titleIn) * 6).toFixed(2)}px)`,
                         }}
                       >
-                        {shot.title}
+                        <RichText text={shot.title} palette={palette} size={titleSize} seed={element.id} progress={titleIn} onDark />
                       </div>
                     </div>
                   ) : null}
@@ -2430,8 +2476,7 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
             transform: `translateX(${((1 - captionIn) * -18).toFixed(1)}px)`,
           }}
         >
-          <div style={{ width: 4, height: 46, background: '#E3A33B' }} />
-          <div style={{ fontFamily: 'var(--font-body)', fontWeight: 600, fontSize: 34, color: '#F4F1EA', letterSpacing: 0.4, textShadow: '0 2px 12px rgba(0,0,0,0.5)' }}>{shot.caption}</div>
+          <div style={{ fontFamily: 'var(--font-body)', fontWeight: 600, fontSize: 34, color: '#F4F1EA', letterSpacing: 0.4, textShadow: '0 2px 12px rgba(0,0,0,0.5)' }}><RichText text={shot.caption} palette={palette} size={34} seed={`${element.id}-c`} progress={captionIn} onDark /></div>
         </div>
       ) : null}
     </div>
@@ -2537,12 +2582,20 @@ const SceneLayer: React.FC<{ project: MotionProject; t: number; clipSeconds: num
         })();
         const fonts = elementFontVars(element);
         // display: contents keeps layout untouched while the font variables pass down.
-        return fonts ? (
+        const styled = fonts ? (
           <div key={element.id} style={{ display: 'contents', ...fonts }}>
             {node}
           </div>
         ) : (
           node
+        );
+        // A pinned note ignores the camera, so it stays put while the board glides past.
+        return element.pinned ? (
+          <CameraContext.Provider key={`${element.id}-pin`} value={{ view: { x: width / 2, y: height / 2, zoom: 1 }, width, height, fade }}>
+            {styled}
+          </CameraContext.Provider>
+        ) : (
+          styled
         );
       })}
       {elements.map((element) =>
