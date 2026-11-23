@@ -741,7 +741,15 @@ export function buildMotionStory(
           fontWeight: TEXT_WEIGHTS[style],
           uppercase: style === 'tag' || style === 'label',
           letterSpacing: style === 'tag' || style === 'label' ? 2 : style === 'heading' ? -1 : 0,
-          font: flags.has('serif') ? 'serif' : flags.has('condensed') || style === 'tag' || style === 'number' ? 'condensed' : 'sans',
+          // Titles, chapter kickers, section marks and big figures use the pair's display face;
+          // notes its accent face; everything else its body face.
+          font: flags.has('serif')
+            ? 'serif'
+            : flags.has('condensed') || style === 'tag' || style === 'number' || ['heading', 'kicker', 'section', 'ledger'].includes(style)
+              ? 'condensed'
+              : style === 'note'
+                ? 'mono'
+                : 'sans',
           width: sizeWidth ?? Math.round(Math.min(W * 0.92, (TEXT_WIDTHS[style] ?? 900) * Math.max(1, scaleBy / 1.4))),
           // Poster-sized words sit centred on their spot.
           align: scaleBy >= 2.2 ? 'center' : TEXT_ALIGN[style] ?? 'center',

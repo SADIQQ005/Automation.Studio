@@ -529,7 +529,7 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
 
   return (
     <Frame element={element} state={state} height="auto">
-      <div style={{ ...base, color, maxWidth: element.width, fontFamily: element.textStyle === 'heading' && element.font === 'sans' ? 'var(--font-body)' : font }}>
+      <div style={{ ...base, color, maxWidth: element.width, fontFamily: element.textStyle === 'heading' && element.font === 'sans' ? 'var(--font-display)' : font }}>
         {lines(text).map((line, index) => (
           <div key={index}>
             {line
