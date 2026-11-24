@@ -2,6 +2,7 @@ import type {
   AssetRef,
   BackgroundSettings,
   MotionItem,
+  MotionMove,
   CanvasSettings,
   MotionAnchor,
   MotionCameraKey,
@@ -520,6 +521,8 @@ export function buildMotionStory(
   const panelOf = new Map<string, { x: number; y: number }>();
   /** Where new things without a spot go after a "make room" move, and which elements took it. */
   let room = { x: 0, y: 0 };
+  /** "Make room" moves, resolved after layout so each fits what is really on screen. */
+  const pendingMoves: { at: number; kind: MoveKind; ids: string[]; panel: { x: number; y: number } }[] = [];
   let roomBatch = 0;
   /** Things placed without a spot after each "make room" move, by move: stacked in the freed space. */
   const roomGroups = new Map<number, { room: { x: number; y: number }; drafts: Draft[] }>();
@@ -2091,34 +2094,30 @@ export function buildMotionStory(
         // push back: it shrinks and fades into the background; push up: it rises and shrinks a
         // little; slide left / slide right: it moves aside. New things then come into the space.
         const how = `${command} ${rest}`.toLowerCase().replace(/\s+/g, ' ').trim();
-        const move =
-          /^(push back|recede|push away)/.test(how)
-            ? { dx: 0, dy: -H * 0.04, scale: 0.55, fade: 0.22, blur: 2.6 }
-            : /^push up/.test(how)
-              ? { dx: 0, dy: -H * 0.33, scale: 0.8, fade: 0.9, blur: 0 }
-              : /^push down/.test(how)
-                ? { dx: 0, dy: H * 0.33, scale: 0.8, fade: 0.9, blur: 0 }
-                : /^(slide|shift|push) left/.test(how)
-                  ? { dx: -W * 0.25, dy: 0, scale: 0.84, fade: 1, blur: 0 }
-                  : /^(slide|shift|push) right/.test(how)
-                    ? { dx: W * 0.25, dy: 0, scale: 0.84, fade: 1, blur: 0 }
-                    : null;
-        if (!move) {
+        // Each move names the part of the frame the current things fit into; the rest is freed.
+        const kind: MoveKind | null = /^(push back|recede|push away)/.test(how)
+          ? 'back'
+          : /^push up/.test(how)
+            ? 'up'
+            : /^push down/.test(how)
+              ? 'down'
+              : /^(slide|shift|push) left/.test(how)
+                ? 'left'
+                : /^(slide|shift|push) right/.test(how)
+                  ? 'right'
+                  : null;
+        if (!kind) {
           problems.push(`${where}: write push back, push up, slide left or slide right (next or clear move things off screen).`);
           break;
         }
-        for (const draft of drafts) {
-          const element = draft.element;
-          if (persistent.has(element.id) || element.pinned || element.kind === 'parallax') continue;
-          if (element.enterAt > at || (element.exitAt !== null && element.exitAt <= at)) continue;
-          element.moves = [...(element.moves ?? []), { at, ...move }];
-        }
+        const ids = drafts
+          .filter(({ element }) => !persistent.has(element.id) && !element.pinned && element.kind !== 'parallax' && element.enterAt <= at && (element.exitAt === null || element.exitAt > at))
+          .map(({ element }) => element.id);
+        // Worked out once everything has its place (see resolveMoves), so things always stay in frame.
+        pendingMoves.push({ at, kind, ids, panel: { ...panel } });
         // New things placed without a spot go into the freed space.
         roomBatch += 1;
-        room =
-          move.blur > 0
-            ? { x: 0, y: 0 }
-            : { x: move.dx === 0 ? 0 : -Math.sign(move.dx) * W * 0.22, y: move.dy === 0 ? 0 : -Math.sign(move.dy) * H * 0.17 };
+        room = kind === 'back' ? { x: 0, y: 0 } : { x: kind === 'left' ? W * 0.25 : kind === 'right' ? -W * 0.25 : 0, y: kind === 'up' ? H * 0.22 : kind === 'down' ? -H * 0.22 : 0 };
         scene += 1;
         break;
       }
@@ -2207,7 +2206,11 @@ export function buildMotionStory(
   for (const { room: freed, drafts: group } of roomGroups.values()) {
     if (!group.length) continue;
     const gap = 34;
-    const boxes = group.map((draft) => elementBox(draft.element));
+    // A crowd's "7 in 10" sits under it, so it takes a line of its own.
+    const boxes = group.map((draft) => {
+      const box = elementBox(draft.element);
+      return draft.element.kind === 'grid' && draft.element.levelLabel ? { ...box, y1: box.y1 + 58 } : box;
+    });
     const total = boxes.reduce((sum, box) => sum + (box.y1 - box.y0), 0) + gap * (group.length - 1);
     const cx = W / 2 + freed.x;
     let y = H / 2 + freed.y - total / 2;
@@ -2259,6 +2262,7 @@ export function buildMotionStory(
     return clean;
   });
 
+  resolveMoves(pendingMoves, drafts, W, H);
   let elements = drafts.map((draft) => draft.element);
   // A stack built up behind a building is drawn just before it.
   for (const [stackId, targetId] of behindOf) {
@@ -2461,6 +2465,62 @@ function layout(drafts: Draft[], W: number, H: number) {
 }
 
 /** Finds an element by name among those before it: exact name first, and things over connectors. */
+type MoveKind = 'back' | 'up' | 'down' | 'left' | 'right';
+
+/** Where each move fits what is on screen, as a share of the frame: [left, top, right, bottom]. */
+const MOVE_REGIONS: Record<Exclude<MoveKind, 'back'>, [number, number, number, number]> = {
+  up: [0.06, 0.05, 0.94, 0.4],
+  down: [0.06, 0.6, 0.94, 0.95],
+  left: [0.04, 0.08, 0.47, 0.92],
+  right: [0.53, 0.08, 0.96, 0.92],
+};
+/** The most a move shrinks things, so a small group isn't blown up or squashed for nothing. */
+const MOVE_MAX_SCALE: Record<MoveKind, number> = { back: 0.55, up: 0.82, down: 0.82, left: 0.86, right: 0.86 };
+
+/** A box as it shows on screen after an element's earlier moves (each about the frame centre). */
+function movedBox(box: { x0: number; y0: number; x1: number; y1: number }, moves: MotionMove[], W: number, H: number) {
+  let b = { ...box };
+  for (const move of moves) {
+    const map = (x: number, y: number) => [W / 2 + (x - W / 2) * move.scale + move.dx, H / 2 + (y - H / 2) * move.scale + move.dy];
+    const [x0, y0] = map(b.x0, b.y0);
+    const [x1, y1] = map(b.x1, b.y1);
+    b = { x0, y0, x1, y1 };
+  }
+  return b;
+}
+
+/**
+ * Turns each "make room" beat into moves on the things then on screen: they shrink (never grow)
+ * just enough to fit the move's part of the frame and are centred in it, so nothing is pushed off
+ * screen while the story stays in context. Push back sinks everything into the middle, faded.
+ */
+function resolveMoves(pending: { at: number; kind: MoveKind; ids: string[]; panel: { x: number; y: number } }[], drafts: Draft[], W: number, H: number) {
+  for (const { at, kind, ids, panel } of pending) {
+    const elements = ids.map((id) => drafts.find((draft) => draft.element.id === id)?.element).filter((element): element is MotionElement => Boolean(element));
+    if (!elements.length) continue;
+    if (kind === 'back') {
+      for (const element of elements) element.moves = [...(element.moves ?? []), { at, dx: 0, dy: -H * 0.04, scale: 0.55, fade: 0.22, blur: 2.6 }];
+      continue;
+    }
+    // Everything on screen now, as the viewer sees it (screen = board position minus the panel).
+    const boxes = elements.map((element) => {
+      const box = elementBox(element);
+      const label = element.kind === 'grid' && element.levelLabel ? 58 : 0;
+      return movedBox({ x0: box.x0 - panel.x, y0: box.y0 - panel.y, x1: box.x1 - panel.x, y1: box.y1 - panel.y + label }, element.moves ?? [], W, H);
+    });
+    const union = boxes.reduce((all, box) => ({ x0: Math.min(all.x0, box.x0), y0: Math.min(all.y0, box.y0), x1: Math.max(all.x1, box.x1), y1: Math.max(all.y1, box.y1) }));
+    const [l, t, r, b] = MOVE_REGIONS[kind];
+    const region = { x0: l * W, y0: t * H, x1: r * W, y1: b * H };
+    const scale = Math.min(MOVE_MAX_SCALE[kind], (region.x1 - region.x0) / Math.max(1, union.x1 - union.x0), (region.y1 - region.y0) / Math.max(1, union.y1 - union.y0));
+    // Centre the group in its region: centre' = frame centre + (centre - frame centre) * scale + shift.
+    const cx = (union.x0 + union.x1) / 2;
+    const cy = (union.y0 + union.y1) / 2;
+    const dx = (region.x0 + region.x1) / 2 - W / 2 - (cx - W / 2) * scale;
+    const dy = (region.y0 + region.y1) / 2 - H / 2 - (cy - H / 2) * scale;
+    for (const element of elements) element.moves = [...(element.moves ?? []), { at, dx, dy, scale, fade: 1, blur: 0 }];
+  }
+}
+
 function lookUp(drafts: Draft[], name: string): Draft | null {
   const key = normalizeName(name);
   if (!key) return null;
