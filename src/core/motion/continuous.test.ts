@@ -57,3 +57,53 @@ describe('one continuous board', () => {
     expect(below.y - top.y).toBe(1080);
   });
 });
+
+describe('making room in the same context', () => {
+  it('pushes what is on screen back, keeping it in frame', () => {
+    const built = build('0:00 title "First" | at 50% 40%\n0:00 corner "Note"\n0:03 push back\n0:03.3 title "Second" | at 50% 40%');
+    expect(built.problems).toEqual([]);
+    const first = built.elements.find((element) => element.text === 'First')!;
+    expect(first.exitAt).toBeNull();
+    expect(first.moves).toHaveLength(1);
+    expect(first.moves![0].scale).toBeLessThan(1);
+    expect(first.moves![0].blur).toBeGreaterThan(0);
+    // The new title and the corner note are left alone.
+    expect(built.elements.find((element) => element.text === 'Second')!.moves).toBeUndefined();
+    expect(built.elements.find((element) => element.name === 'corner')!.moves).toBeUndefined();
+  });
+
+  it('slides aside and stacks the new things in the space it freed', () => {
+    const built = build('0:00 title "Left" \n0:03 slide left\n0:03.3 text "One"\n0:03.6 text "Two"');
+    expect(built.problems).toEqual([]);
+    const left = built.elements.find((element) => element.text === 'Left')!;
+    expect(left.moves![0].dx).toBeLessThan(0);
+    const one = built.elements.find((element) => element.text === 'One')!;
+    const two = built.elements.find((element) => element.text === 'Two')!;
+    expect(one.x).toBeGreaterThan(1920 * 0.6);
+    expect(two.x).toBe(one.x);
+    expect(two.y).toBeGreaterThan(one.y);
+  });
+
+  it('keeps a caption with the object it belongs to', () => {
+    const built = build('0:00 title "Top"\n0:02 push up\n0:02.3 image factory | as factory\n0:03 portion factory 40% "of the land"');
+    const factory = built.elements.find((element) => element.name === 'factory')!;
+    const caption = built.elements.find((element) => element.text === 'of the land')!;
+    expect(Math.abs(caption.x - factory.x)).toBeLessThan(2);
+    expect(caption.y).toBeGreaterThan(factory.y);
+  });
+});
+
+describe('photo cards', () => {
+  it('takes a name and a description, small, in the picture\'s shape', () => {
+    const built = build('0:00 subject "Golden Temple" "Pilgrims at the sacred pool"');
+    const card = built.elements[0];
+    expect(card.kind).toBe('person');
+    expect(card.text).toBe('Golden Temple');
+    expect(card.subtext).toBe('Pilgrims at the sacred pool');
+    expect(card.photoAspect).toBeLessThan(1);
+    expect(card.width).toBeLessThanOrEqual(440);
+    // Centred.
+    expect(card.x).toBe(960);
+    expect(built.missingPictures).toEqual(['Golden Temple']);
+  });
+});

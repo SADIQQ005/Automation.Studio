@@ -324,8 +324,10 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
           <div>
             <b>Colour, fills and flow</b> — mark words in any text: <span className="font-mono">*attention*</span> gets a yellow highlighter,{' '}
             <span className="font-mono">!!danger!!</span> turns red. <span className="font-mono">portion china 31% "of world manufacturing"</span> fills a real object
-            (or <span className="font-mono">portion people 8 in 10</span>). <span className="font-mono">next</span> glides the camera on to fresh space instead of cutting;
-            keep <span className="font-mono">clear</span> for a real change of context.
+            (or <span className="font-mono">portion people 8 in 10</span>). In the same context make room instead of cutting: <span className="font-mono">push back</span>,{' '}
+            <span className="font-mono">push up</span>, <span className="font-mono">slide left</span>, <span className="font-mono">slide right</span>; for a new context{' '}
+            <span className="font-mono">next</span> glides on and <span className="font-mono">clear</span> starts over. Photo cards:{' '}
+            <span className="font-mono">person "Name" "description"</span> or <span className="font-mono">subject "Place" "description"</span>.
           </div>
           <div>
             <b>Fonts</b> — <span className="font-mono">fonts bebas/montserrat</span> switches the pair from that beat on (

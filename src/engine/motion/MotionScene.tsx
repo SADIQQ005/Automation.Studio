@@ -19,7 +19,7 @@ import { isDarkColor } from '../../core/utils';
 import { BackgroundLayer } from '../background/BackgroundLayer';
 import { fontFace, fontPair, pairStacks } from '../../core/fonts';
 import { DEFAULT_ICON_COLORS, findBuiltInIcon, iconDataUrl, iconMarkup, isBuiltInIcon, type IconColors } from '../../core/motion/icons';
-import { gridColumns, TRAY_COLUMNS, trayGeometry } from '../../core/motion/story';
+import { cardCaptionWidth, cardNameSize, cardNoteSize, gridColumns, TRAY_COLUMNS, trayGeometry } from '../../core/motion/story';
 import { bracePath, quadAtDistance, quadLength } from '../../core/motion/marks';
 import { findFlag, flagMarkup } from '../../core/infographic/flags';
 import { countryById, findCountry } from '../../core/map/data';
@@ -1447,80 +1447,97 @@ const dateLines = (text: string): [string, string] => {
 };
 
 /** A portrait card: photo, name band (first names light, surname bold) and a date tab. */
+/**
+ * A photo card for a person or a subject: the photo at its own shape on a light card with a thin
+ * border and a soft shadow, small and centred; under it the name in larger italics and, when given,
+ * a description in smaller italics. A cross or dim still marks it out later in the story.
+ */
 const PersonElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette }> = ({ element, state, assets, palette }) => {
   const t = sceneSecond(element, state);
   const dim = dimAmount(element, t);
   const cross = progressFrom(element.crossAt, t, 0.55);
   const src = assetSource(assets, element.assetId, palette);
   const w = element.width;
-  const photoH = Math.round(w * 1.25);
-  const band = Math.round(w * 0.36);
-  const words = element.text.trim().split(/\s+/);
-  const last = words.length > 1 ? words[words.length - 1] : words[0] ?? '';
-  const first = words.length > 1 ? words.slice(0, -1).join(' ') : '';
-  const [from, to] = dateLines(element.subtext);
-  const navy = palette.deep ?? palette.ink;
-  const clean = palette.look === 'clean';
-  const radius = Math.round(w * (clean ? 0.06 : 0.035));
+  const aspect = element.photoAspect ?? 1.22;
+  const border = Math.max(6, Math.round(w * 0.028));
+  const photoW = w - border * 2;
+  const photoH = Math.round(w * aspect) - border * 2;
+  const nameSize = cardNameSize(w);
+  const noteSize = cardNoteSize(w);
+  const captionWidth = cardCaptionWidth(w);
+  // The words follow the card in: name first, description a beat later.
+  const nameIn = smooth(clamp01((state.since - element.enterDuration * 0.6) / 0.5));
+  const noteIn = smooth(clamp01((state.since - element.enterDuration * 0.6 - 0.25) / 0.5));
   return (
     <WorldBox element={element} state={state} dim={dim}>
-      <div
-        style={{
-          position: 'absolute',
-          left: 0,
-          top: 0,
-          width: w,
-          transform: `scale(${state.scale})`,
-          transformOrigin: '50% 50%',
-          borderRadius: radius,
-          overflow: 'hidden',
-          boxShadow: clean ? softShadow(w * 1.3) : `0 ${w * 0.02}px ${w * 0.06}px rgba(30,34,48,0.22)`,
-          background: palette.card,
-        }}
-      >
-        <div style={{ position: 'relative', width: w, height: photoH, background: '#C9CDD3', overflow: 'hidden' }}>
-          {src ? (
-            <Img src={src} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 22%' }} />
-          ) : (
-            <svg width={w} height={photoH} viewBox="0 0 100 125" preserveAspectRatio="xMidYMid slice">
-              <rect width="100" height="125" fill="#C9CDD3" />
-              <circle cx="50" cy="48" r="20" fill="#AEB4BD" />
-              <path d="M10 125 C14 90 32 78 50 78 C68 78 86 90 90 125Z" fill="#AEB4BD" />
-              <text x="50" y="118" textAnchor="middle" fontFamily="Inter, sans-serif" fontSize="6" fill="#6E747D">picture needed</text>
-            </svg>
-          )}
-          <PenCross width={w} height={photoH} color={palette.pen} progress={cross} />
-        </div>
+      <div style={{ position: 'absolute', left: 0, top: 0, width: w, transform: `scale(${state.scale})`, transformOrigin: '50% 30%' }}>
         <div
           style={{
-            height: band,
-            background: clean ? palette.card : navy,
-            color: clean ? palette.ink : '#FFFFFF',
-            borderTop: clean ? `${Math.max(3, w * 0.01)}px solid ${palette.tone ?? palette.accent}` : undefined,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            lineHeight: 1.08,
-            fontFamily: 'var(--font-body)',
+            position: 'relative',
+            width: w,
+            height: photoH + border * 2,
+            padding: border,
+            boxSizing: 'border-box',
+            background: palette.card,
+            borderRadius: Math.round(w * 0.025),
+            boxShadow: softShadow(w * 1.2),
           }}
         >
-          {first ? <div style={{ fontSize: w * 0.085, fontWeight: 400, opacity: 0.92 }}>{first}</div> : null}
-          <div style={{ fontSize: w * 0.105, fontWeight: 700 }}>{last}</div>
+          <div style={{ position: 'relative', width: photoW, height: photoH, background: '#C9CDD3', overflow: 'hidden', borderRadius: Math.round(w * 0.012) }}>
+            {src ? (
+              <Img src={src} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: aspect >= 1 ? '50% 22%' : '50% 50%' }} />
+            ) : (
+              <svg width={photoW} height={photoH} viewBox="0 0 100 125" preserveAspectRatio="xMidYMid slice">
+                <rect width="100" height="125" fill="#C9CDD3" />
+                <circle cx="50" cy="48" r="20" fill="#AEB4BD" />
+                <path d="M10 125 C14 90 32 78 50 78 C68 78 86 90 90 125Z" fill="#AEB4BD" />
+                <text x="50" y="118" textAnchor="middle" fontFamily="Inter, sans-serif" fontSize="6" fill="#6E747D">picture needed</text>
+              </svg>
+            )}
+            <PenCross width={photoW} height={photoH} color={palette.pen} progress={cross} />
+          </div>
         </div>
-        {element.subtext ? (
-          <div style={{ padding: `${w * 0.045}px ${w * 0.04}px ${w * 0.05}px`, background: clean ? palette.card : '#F2F0EB', borderTop: `1px solid ${palette.muted}33`, textAlign: 'center', fontFamily: 'var(--font-body)', color: clean ? palette.muted : navy, lineHeight: 1.25 }}>
-            {from ? <div style={{ fontSize: w * 0.078, fontWeight: 500 }}>{from}</div> : null}
-            <div style={{ fontSize: w * 0.086, fontWeight: 700 }}>{to}</div>
+        {element.text ? (
+          <div
+            style={{
+              position: 'absolute',
+              left: (w - captionWidth) / 2,
+              width: captionWidth,
+              top: photoH + border * 2 + nameSize * 0.55,
+              textAlign: 'center',
+              fontFamily: 'var(--font-display)',
+              fontStyle: 'italic',
+              fontWeight: 600,
+              fontSize: nameSize,
+              lineHeight: 1.15,
+              color: palette.ink,
+              opacity: nameIn,
+              transform: `translateY(${((1 - nameIn) * 8).toFixed(1)}px)`,
+            }}
+          >
+            <RichText text={element.text} palette={palette} size={nameSize} seed={element.id} />
+            {element.subtext ? (
+              <div
+                style={{
+                  marginTop: noteSize * 0.35,
+                  fontFamily: 'var(--font-body)',
+                  fontStyle: 'italic',
+                  fontWeight: 400,
+                  fontSize: noteSize,
+                  lineHeight: 1.3,
+                  color: palette.muted,
+                  opacity: noteIn / Math.max(0.001, nameIn),
+                }}
+              >
+                <RichText text={element.subtext} palette={palette} size={noteSize} seed={`${element.id}-note`} />
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
     </WorldBox>
   );
 };
-
-/** Height of a portrait card for its width (photo, name band and date tab). */
-export const personCardHeight = (width: number, hasDates: boolean) => Math.round(width * 1.25 + width * 0.36 + (hasDates ? width * 0.27 : 0));
 
 /** A two-pan balance scale: the beam tips and the pans hang level under its ends. */
 const BalanceElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette }> = ({ element, state, assets, palette }) => {
@@ -2509,6 +2526,27 @@ const CrossOverlay: React.FC<{ element: MotionElement; t: number; palette: Motio
   );
 };
 
+/**
+ * "Make room" moves (push back, push up, slide left/right), eased in one after another about the
+ * frame centre. Returns null when the element has none under way.
+ */
+const moveStyle = (element: MotionElement, t: number): React.CSSProperties | null => {
+  if (!element.moves?.length) return null;
+  const parts: string[] = [];
+  let opacity = 1;
+  let blur = 0;
+  for (const move of element.moves) {
+    const p = smooth(progressFrom(move.at, t, 0.95));
+    if (p <= 0) continue;
+    // Later moves wrap the earlier ones, so they are written first.
+    parts.unshift(`translate(${(move.dx * p).toFixed(2)}px, ${(move.dy * p).toFixed(2)}px) scale(${(1 + (move.scale - 1) * p).toFixed(4)})`);
+    opacity *= 1 - (1 - move.fade) * p;
+    blur += move.blur * p;
+  }
+  if (!parts.length) return null;
+  return { position: 'absolute', inset: 0, transform: parts.join(' '), transformOrigin: '50% 50%', opacity, filter: blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : undefined };
+};
+
 /** The CSS variables the scene's text reads its faces from. */
 const fontVars = (typography: { display: string; body: string; mono: string }): React.CSSProperties =>
   ({ '--font-display': typography.display, '--font-body': typography.body, '--font-accent': typography.mono }) as React.CSSProperties;
@@ -2589,23 +2627,35 @@ const SceneLayer: React.FC<{ project: MotionProject; t: number; clipSeconds: num
         ) : (
           node
         );
+        const moved = moveStyle(element, t);
+        const placed = moved ? (
+          <div key={`${element.id}-move`} style={moved}>
+            {styled}
+          </div>
+        ) : (
+          styled
+        );
         // A pinned note ignores the camera, so it stays put while the board glides past.
         return element.pinned ? (
           <CameraContext.Provider key={`${element.id}-pin`} value={{ view: { x: width / 2, y: height / 2, zoom: 1 }, width, height, fade }}>
-            {styled}
+            {placed}
           </CameraContext.Provider>
         ) : (
-          styled
+          placed
         );
       })}
       {elements.map((element) =>
         element.crossAt !== null && element.crossAt !== undefined && !elementStateAt(element, t, clipSeconds).hidden ? (
-          <CrossOverlay key={`${element.id}-cross`} element={element} t={t} palette={palette} />
+          <div key={`${element.id}-cross`} style={moveStyle(element, t) ?? { display: 'contents' }}>
+            <CrossOverlay element={element} t={t} palette={palette} />
+          </div>
         ) : null,
       )}
       {elements.map((element) =>
         element.stampAt !== null && element.stampAt !== undefined && !elementStateAt(element, t, clipSeconds).hidden ? (
-          <StampOverlay key={`${element.id}-stamp`} element={element} t={t} palette={palette} />
+          <div key={`${element.id}-stamp`} style={moveStyle(element, t) ?? { display: 'contents' }}>
+            <StampOverlay element={element} t={t} palette={palette} />
+          </div>
         ) : null,
       )}
     </CameraContext.Provider>
@@ -2626,7 +2676,7 @@ export const MotionView: React.FC<{ project: MotionProject }> = ({ project }) =>
   const sceneOpacity = Math.max(0, Math.min(fadeIn, fadeOut));
 
   return (
-    <AbsoluteFill style={{ backgroundColor: sceneBackground, overflow: 'hidden', ...fontVars(project.theme.typography), fontSynthesis: 'none' }}>
+    <AbsoluteFill style={{ backgroundColor: sceneBackground, overflow: 'hidden', ...fontVars(project.theme.typography), fontSynthesis: 'style' }}>
       <BackgroundLayer settings={background} width={canvas.width} height={canvas.height} parts={['paper', 'texture', 'particles']} tone={tone} />
       {content.echo.enabled && content.echo.opacity > 0 ? (
         <AbsoluteFill

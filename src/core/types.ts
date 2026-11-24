@@ -1902,6 +1902,24 @@ export interface MotionElement {
   levelLabel?: string;
   /** Stays fixed on screen while the camera moves (the corner note). */
   pinned?: boolean;
+  /** Photo card: the photo's height as a share of its width (taken from the picture itself). */
+  photoAspect?: number;
+  /** Making room on screen ("push back", "push up", "slide left"): each eases in over about a second. */
+  moves?: MotionMove[];
+}
+
+/** One "make room" move: where the element goes on screen, how much smaller, how far it fades. */
+export interface MotionMove {
+  at: number;
+  /** Shift on screen, in pixels of the frame. */
+  dx: number;
+  dy: number;
+  /** Size afterwards, as a share of its size before. */
+  scale: number;
+  /** Opacity afterwards, as a share of before. */
+  fade: number;
+  /** Soft focus added, in pixels (pushed-back things go a little out of focus). */
+  blur: number;
 }
 
 /** One picture in a parallax shot, back to front. */

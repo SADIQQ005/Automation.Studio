@@ -1268,6 +1268,10 @@ export const motionElementSchema = z.object({
   levelAt: z.number().min(0).nullable().optional(),
   levelLabel: z.string().optional(),
   pinned: z.boolean().optional(),
+  photoAspect: z.number().min(0.3).max(3).optional(),
+  moves: z
+    .array(z.object({ at: z.number().min(0), dx: z.number(), dy: z.number(), scale: z.number().min(0.05).max(4), fade: z.number().min(0).max(1), blur: z.number().min(0).max(20) }))
+    .optional(),
   parallax: z
     .object({
       layers: z.array(

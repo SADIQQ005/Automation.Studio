@@ -215,10 +215,24 @@ with the amount riding the fill line and counting up:
 If the object is already on screen it fills in place; otherwise the country, uploaded picture or
 built-in drawing is brought in first. Counting (`8 in 10`) draws a row of that thing, one per count.
 
-**No cuts inside a context.** `next` glides the camera along one continuous board to fresh space,
-so what was on screen slides out of frame as the new part arrives (`next down` glides downwards).
-Keep adding to the same panel while the narration stays on the same thing; use `next` when it
-moves on, and `clear` only for a real change of context. A `corner` note stays fixed on screen.
+**Make room, don't cut.** While the narration stays in the same context, what is on screen stays
+in frame and makes room for what comes next:
+
+| Beat | What happens |
+| --- | --- |
+| `push back` | Everything on screen shrinks, fades and softens into the background; the new things come in front of it. |
+| `push up` (or `push down`) | It rises (or sinks) and shrinks a little, freeing the lower (or upper) part of the frame. |
+| `slide left` / `slide right` | It moves aside, freeing the other half. |
+
+New things without a spot then stack, centred, in the freed space; captions and labels stay with
+their object. Only when the story moves to a different context does anything leave the frame:
+`next` glides the camera along the board to fresh space (`next down` glides downwards) and
+`clear` starts over. A `corner` note stays fixed on screen through all of it.
+
+**Photo cards** for people and subjects: `person "Deng Xiaoping" "Leader of China, 1978–1989"` or
+`subject "Golden Temple, Amritsar" "Pilgrims at the sacred pool"`. A small, centred card in the
+photo's own shape, the name under it in larger italics and the description in smaller italics.
+The picture is asked for by name (or `| image …`); a placeholder shows until it is uploaded.
 
 ## Fonts
 

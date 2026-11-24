@@ -148,7 +148,19 @@ function wrapWords(text: string, max: number): string {
 }
 
 /** Portrait card height for its width: photo, name band and the date tab. */
-const personHeight = (width: number, hasDates: boolean) => Math.round(width * 1.25 + width * 0.36 + (hasDates ? width * 0.27 : 0));
+/**
+ * Photo card sizes: the photo at its own shape, then the name in larger italics and an optional
+ * description in smaller italics under the card (part of the element, so nothing lands on them).
+ */
+export const cardNameSize = (width: number) => Math.round(Math.max(30, Math.min(46, width * 0.13)));
+export const cardNoteSize = (width: number) => Math.round(cardNameSize(width) * 0.64);
+export const cardCaptionWidth = (width: number) => Math.max(width * 1.5, 560);
+export const photoCardHeight = (width: number, aspect: number, name: string, note: string) => {
+  const nameSize = cardNameSize(width);
+  const noteSize = cardNoteSize(width);
+  const noteLines = note ? Math.max(1, Math.ceil((note.length * noteSize * 0.5) / cardCaptionWidth(width))) : 0;
+  return Math.round(width * aspect + (name ? nameSize * 0.55 + nameSize * 1.2 : 0) + (note ? noteSize * 0.35 + noteLines * noteSize * 1.3 : 0));
+};
 
 /** Branch tree layout (matches the drawing): words start this far in, rows this far apart. */
 const BRANCH_TEXT_X = 300;
@@ -506,6 +518,11 @@ export function buildMotionStory(
   /** Where the current panel of the board sits; "next" moves it along. */
   const panel = { x: 0, y: 0 };
   const panelOf = new Map<string, { x: number; y: number }>();
+  /** Where new things without a spot go after a "make room" move, and which elements took it. */
+  let room = { x: 0, y: 0 };
+  let roomBatch = 0;
+  /** Things placed without a spot after each "make room" move, by move: stacked in the freed space. */
+  const roomGroups = new Map<number, { room: { x: number; y: number }; drafts: Draft[] }>();
 
   script.split(/\r?\n/).forEach((rawLine, lineIndex) => {
     const line = rawLine.trim();
@@ -1047,24 +1064,32 @@ export function buildMotionStory(
       }
       case 'person':
       case 'portrait':
-      case 'people': {
-        // A portrait card: photo, name and the dates in office. The photo is asked for by name.
-        const [name = '', dates = ''] = quoted(rest);
+      case 'people':
+      case 'subject':
+      case 'snapshot': {
+        // A photo card for a person or a subject (a place, an event): small and centred, the name in
+        // larger italics under it and, when given, a description in smaller italics. The photo is
+        // asked for by name.
+        const [name = '', note = ''] = quoted(rest);
         const wanted = pictureName ?? name;
         const asset = findAsset(assets, wanted);
         if (!asset) {
           missingPictures.push(wanted);
           problems.push(`${where}: needs a picture of ${wanted}. Upload one named "${wanted}"; a grey placeholder shows until then.`);
         }
-        const width = sizeWidth ?? 300;
+        const isSubject = command === 'subject' || command === 'snapshot';
+        // The card takes the photo's own shape, kept between a tall portrait and a wide landscape.
+        const aspect = asset && asset.width && asset.height ? Math.max(0.6, Math.min(1.3, asset.height / asset.width)) : isSubject ? 0.66 : 1.22;
+        const width = sizeWidth ?? (aspect < 1 ? 440 : 280);
         const element = newMotionElement('person', {
           id: id('person'),
           name: alias ?? name,
           text: name,
-          subtext: dates,
+          subtext: note,
           assetId: asset?.id ?? null,
+          photoAspect: aspect,
           width,
-          height: personHeight(width, Boolean(dates)),
+          height: photoCardHeight(width, aspect, name, note),
         });
         push(timing(element, 'rise'));
         lastImage = element.id;
@@ -2058,6 +2083,45 @@ export function buildMotionStory(
         }
         break;
       }
+      case 'push':
+      case 'slide':
+      case 'shift':
+      case 'recede': {
+        // Same context, more to show: what is on screen makes room but stays in frame.
+        // push back: it shrinks and fades into the background; push up: it rises and shrinks a
+        // little; slide left / slide right: it moves aside. New things then come into the space.
+        const how = `${command} ${rest}`.toLowerCase().replace(/\s+/g, ' ').trim();
+        const move =
+          /^(push back|recede|push away)/.test(how)
+            ? { dx: 0, dy: -H * 0.04, scale: 0.55, fade: 0.22, blur: 2.6 }
+            : /^push up/.test(how)
+              ? { dx: 0, dy: -H * 0.33, scale: 0.8, fade: 0.9, blur: 0 }
+              : /^push down/.test(how)
+                ? { dx: 0, dy: H * 0.33, scale: 0.8, fade: 0.9, blur: 0 }
+                : /^(slide|shift|push) left/.test(how)
+                  ? { dx: -W * 0.25, dy: 0, scale: 0.84, fade: 1, blur: 0 }
+                  : /^(slide|shift|push) right/.test(how)
+                    ? { dx: W * 0.25, dy: 0, scale: 0.84, fade: 1, blur: 0 }
+                    : null;
+        if (!move) {
+          problems.push(`${where}: write push back, push up, slide left or slide right (next or clear move things off screen).`);
+          break;
+        }
+        for (const draft of drafts) {
+          const element = draft.element;
+          if (persistent.has(element.id) || element.pinned || element.kind === 'parallax') continue;
+          if (element.enterAt > at || (element.exitAt !== null && element.exitAt <= at)) continue;
+          element.moves = [...(element.moves ?? []), { at, ...move }];
+        }
+        // New things placed without a spot go into the freed space.
+        roomBatch += 1;
+        room =
+          move.blur > 0
+            ? { x: 0, y: 0 }
+            : { x: move.dx === 0 ? 0 : -Math.sign(move.dx) * W * 0.22, y: move.dy === 0 ? 0 : -Math.sign(move.dy) * H * 0.17 };
+        scene += 1;
+        break;
+      }
       case 'next':
       case 'continue':
       case 'onward':
@@ -2071,6 +2135,7 @@ export function buildMotionStory(
         }
         if (down) panel.y += H;
         else panel.x += W;
+        room = { x: 0, y: 0 };
         scene += 1;
         lastImage = null;
         camera.push({ id: id('cam'), at: at + 1.3, x: W / 2 + panel.x, y: H / 2 + panel.y, zoom: 1 });
@@ -2083,6 +2148,7 @@ export function buildMotionStory(
             if (draft.element.enterAt < at) draft.element.exitAt = at;
           }
         }
+        room = { x: 0, y: 0 };
         scene += 1;
         lastImage = null;
         camera.push({ id: id('cam'), at: at + 0.6, x: W / 2 + panel.x, y: H / 2 + panel.y, zoom: 1 });
@@ -2112,6 +2178,11 @@ export function buildMotionStory(
     // Fonts for whatever this beat made: its own "| font …", else the story's current pair.
     const made = drafts.slice(draftsBefore);
     for (const draft of made) if (panel.x || panel.y) panelOf.set(draft.element.id, { ...panel });
+    if (room.x || room.y) {
+      const group = roomGroups.get(roomBatch) ?? { room: { ...room }, drafts: [] };
+      for (const draft of made) if (draft.placement.kind === 'auto' && !isConnector(draft.element) && draft.element.kind !== 'parallax') group.drafts.push(draft);
+      roomGroups.set(roomBatch, group);
+    }
     if (fontChoice && made.length) {
       // "bebas" is one face; "impact/poppins" (or "impact and poppins") is a pair.
       const namesTwo = /[/+&]|\band\b/i.test(fontChoice);
@@ -2130,6 +2201,36 @@ export function buildMotionStory(
   layout(drafts, W, H);
   for (const fixup of fixups) fixup();
   // Move each panel's elements to their place on the board (parallax shots and pinned notes stay on screen).
+  // Things that came after a "make room" move stack, centred, in the space it freed; whatever
+  // was placed beside them (captions, labels) moves with them.
+  const shifted = new Map<string, { dx: number; dy: number }>();
+  for (const { room: freed, drafts: group } of roomGroups.values()) {
+    if (!group.length) continue;
+    const gap = 34;
+    const boxes = group.map((draft) => elementBox(draft.element));
+    const total = boxes.reduce((sum, box) => sum + (box.y1 - box.y0), 0) + gap * (group.length - 1);
+    const cx = W / 2 + freed.x;
+    let y = H / 2 + freed.y - total / 2;
+    group.forEach((draft, index) => {
+      const box = boxes[index];
+      const height = box.y1 - box.y0;
+      const nx = cx;
+      const ny = y + height / 2;
+      shifted.set(draft.element.id, { dx: nx - draft.element.x, dy: ny - draft.element.y });
+      draft.element.x = Math.round(nx);
+      draft.element.y = Math.round(ny);
+      y += height + gap;
+    });
+  }
+  for (const draft of drafts) {
+    if (shifted.has(draft.element.id) || draft.placement.kind !== 'relative') continue;
+    const target = lookUp(drafts.slice(0, drafts.indexOf(draft)), draft.placement.to);
+    const delta = target ? shifted.get(target.element.id) : undefined;
+    if (!delta) continue;
+    draft.element.x += delta.dx;
+    draft.element.y += delta.dy;
+    shifted.set(draft.element.id, delta);
+  }
   for (const draft of drafts) {
     const offset = panelOf.get(draft.element.id);
     const element = draft.element;
