@@ -462,6 +462,8 @@ export interface MotionStoryResult {
   missingPictures: string[];
   /** Seconds the last thing finishes, for sizing the clip. */
   lastSecond: number;
+  /** Where an "end" beat says the edit stops, if there is one: the clip is cut exactly there. */
+  endSecond: number | null;
 }
 
 /** Splits `"A" "B" C` into its quoted parts (or the whole text when nothing is quoted). */
@@ -624,6 +626,8 @@ export function buildMotionStory(
   const scenes: { element: MotionElement; where: string; map: string[]; build: (seconds: number) => void }[] = [];
   /** The map shot that "> beats" add to. */
   let currentScene: (typeof scenes)[number] | null = null;
+  /** Where an "end" beat stops the edit. */
+  let endSecond: number | null = null;
   /** The grade every shot gets unless it names one; a "grade" beat changes it. */
   let shotGrade = 'neutral';
   /** The letterbox on screen at a moment, if any. */
@@ -721,6 +725,8 @@ export function buildMotionStory(
     for (const option of optionParts) {
       const key = option.toLowerCase().replace(/\s+/g, ' ').trim();
       if (!key) continue;
+      // "end | dip" reads its own options.
+      if (command === 'end' || command === 'out') continue;
       if (isParallax) {
         // Camera moves, grades, strength and the words that float inside the shot.
         const move = PARALLAX_MOVES[key];
@@ -957,7 +963,8 @@ export function buildMotionStory(
                 : 'sans',
           width: sizeWidth ?? Math.round(Math.min(W * 0.92, (TEXT_WIDTHS[style] ?? 900) * Math.max(1, scaleBy / 1.4))),
           // Poster-sized words sit centred on their spot.
-          align: scaleBy >= 2.2 ? 'center' : TEXT_ALIGN[style] ?? 'center',
+          // Set in the middle of the frame, words centre on it rather than starting from its left.
+          align: scaleBy >= 2.2 || (placement.kind === 'at' && Math.abs(placement.x - W / 2) < W * 0.1) ? 'center' : TEXT_ALIGN[style] ?? 'center',
           countUp: flags.has('count') || ((style === 'number' || style === 'ledger') && /\d/.test(first)),
         });
         if (clean && style === 'number') {
@@ -1864,6 +1871,33 @@ export function buildMotionStory(
         drafts.push({ element, placement: { kind: 'at', x: W / 2, y: H / 2 }, scene, follows: null, sized: true });
         break;
       }
+      case 'end':
+      case 'out': {
+        // The edit stops here: "end", or "end | dip" / "end | fade" to go to black over the last second.
+        endSecond = at;
+        const fade = optionParts.map((part) => part.toLowerCase().trim()).find((part) => /^(dip|fade|fade out|black)(\s+\d+(\.\d+)?s)?$/.test(part));
+        const seconds = Number(/(\d+(?:\.\d+)?)s/.exec(fade ?? '')?.[1] ?? 1.2);
+        for (const draft of drafts) {
+          const element = draft.element;
+          if (element.enterAt >= at) continue;
+          if (element.exitAt === null || element.exitAt > at) {
+            element.exitAt = at;
+            // The dip reaches black at the end beat, and never starts before the shot does.
+            if (fade && isFullShot(element)) {
+              // A dip is black halfway through, so it runs past the end by half its length.
+              const half = Math.min(seconds, Math.max(0.1, at - element.enterAt));
+              element.exitAt = at + half;
+              element.parallax!.outro = { kind: 'dip', seconds: half * 2, direction: 'left' };
+            }
+            else if (fade) {
+              element.exitAt = at - seconds * 0.8;
+              element.exit = 'fade';
+              element.exitDuration = seconds * 0.6;
+            }
+          }
+        }
+        break;
+      }
       case 'grade':
       case 'look': {
         // Sets the grade for every shot after it: grade archival.
@@ -2057,6 +2091,13 @@ export function buildMotionStory(
           element.exit = 'fade';
           element.exitDuration = 0.4;
           element.pinned = true;
+          // A lower third still up on the same side gives way to the inset.
+          if (element.parallax!.side === 'left' && !element.parallax!.top) {
+            for (const draft of drafts) {
+              const other = draft.element;
+              if (other.textStyle === 'lower' && other.enterAt <= at && (other.exitAt === null || other.exitAt > at)) other.exitAt = at;
+            }
+          }
         }
         if (isShot) {
           lastShotMove = element.parallax!.move;
@@ -2626,6 +2667,18 @@ export function buildMotionStory(
   });
 
   resolveMoves(pendingMoves, drafts, W, H);
+  // Words never sit under letterbox bars: anything placed in a bar moves into the picture.
+  for (const draft of drafts) {
+    const element = draft.element;
+    if (element.kind !== 'text' || element.textStyle === 'lower' || element.textStyle === 'dateline') continue;
+    const box = activeLetterbox(element.enterAt + 0.01);
+    if (!box) continue;
+    const bar = Math.max(0, (H - W / (box.parallax?.bars ?? 2.39)) / 2);
+    const half = (element.height > 0 ? element.height : element.fontSize * 1.4) / 2;
+    const margin = H * 0.04;
+    if (element.y + half > H - bar - margin) element.y = H - bar - margin - half;
+    if (element.y - half < bar + margin) element.y = bar + margin + half;
+  }
   // Maps, charts and timelines are built now that each one's length is known.
   for (const entry of scenes) {
     const end = entry.element.exitAt ?? Math.max(entry.element.enterAt + 8, lastMotionSecond(drafts.map((draft) => draft.element)));
@@ -2640,7 +2693,7 @@ export function buildMotionStory(
     const index = elements.findIndex((element) => element.id === targetId);
     elements.splice(Math.max(0, index), 0, stack);
   }
-  return { elements, camera: resolvedCamera, problems, palette, background, missingPictures, lastSecond: Math.max(lastMotionSecond(elements), ...resolvedCamera.map((key) => key.at)) };
+  return { elements, camera: resolvedCamera, problems, palette, background, missingPictures, lastSecond: endSecond ?? Math.max(lastMotionSecond(elements), ...resolvedCamera.map((key) => key.at)), endSecond };
 }
 
 /** Places everything that was not given a position, scene by scene. */

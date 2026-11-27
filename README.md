@@ -87,6 +87,8 @@ narration, and are never stretched when the clip length changes.
 
 ## Edit
 
+The full reference for every beat is in [docs/EDIT_BEAT_GUIDE.md](docs/EDIT_BEAT_GUIDE.md).
+
 **Edit** (first tab, formerly Motion Graphics) turns typed beats into a finished 1080p, 30 fps MP4
 with no sound, ready to drop onto a Resolve timeline. Every edit uses one look: charcoal
 background (#1B1C1E), off-white text (#F2EFE8), and one green (#00D45A) for every highlight,
@@ -114,6 +116,7 @@ Stills are cut together with `shot` beats:
   `push in`, `pull out`, `punch in`, `drift left`, `drift right`, `rise`, `sink`, `hold`.
   `focus 30% 40%` sets where a push heads; `handheld` adds a slight shake.
 - **Grades:** `neutral` (default for shots), `archival`, `film`, `bw`, `sepia`, `warm`, `cold`.
+- **End:** `end` stops the edit there, so the MP4 is exactly that long; `end | dip` fades to black.
 - **Lower thirds and datelines:** `lower "Name" "Description"` and `dateline "Place" "Year"`
   stay fixed to the frame while the picture moves, and leave after a few seconds or at the next shot.
 - Text that came in during a shot leaves when the next shot cuts in.

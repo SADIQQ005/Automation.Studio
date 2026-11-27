@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AssetRef } from '../types';
 import { buildMotionStory, readTransition, STORY_STYLE_PALETTES } from './story';
+import { EDIT_SAMPLES } from './samples';
+import { recolorForEdit } from './embeds';
 
 const asset = (name: string): AssetRef => ({ id: `asset-${name}`, kind: 'image', name, relativePath: `embedded/${name}`, mimeType: 'image/png', width: 1920, height: 1080, dataUrl: 'data:image/png;base64,', bytes: 1 });
 const canvas = { width: 1920, height: 1080 };
@@ -180,5 +182,51 @@ describe('phase 3: maps, charts and timelines as shots', () => {
 
   it('says when a > beat has no map to go to', () => {
     expect(build('0:00 > China').problems[0]).toMatch(/map shot/);
+  });
+});
+
+describe('phase 4: samples, end and polish', () => {
+  const pictures = ['Shenzhen 1980', 'Shekou port', 'Deng Xiaoping', 'Factory floor', 'Shenzhen today', 'Korean border 1950', 'Soldiers advancing', 'Syngman Rhee', 'Kim Il Sung', 'Refugees', 'Harry Truman', 'Photo A', 'Photo B', 'Photo C'].map((name) => asset(`${name}.jpg`));
+
+  it('builds every sample without a problem', () => {
+    for (const sample of EDIT_SAMPLES) {
+      const built = buildMotionStory(sample.script, pictures, canvas, defaults);
+      expect(built.problems).toEqual([]);
+      expect(built.endSecond).toBeGreaterThan(40);
+    }
+  });
+
+  it('cuts the edit at an end beat and dips the last shot to black there', () => {
+    const built = build('0:00 shot "Shenzhen 1980"\n0:01 text "Words"\n0:03 end | dip');
+    expect(built.endSecond).toBe(3);
+    expect(built.lastSecond).toBe(3);
+    const [shot, text] = built.elements;
+    expect(shot.parallax!.outro?.kind).toBe('dip');
+    // Black halfway through the dip lands exactly on the end, and the dip never starts before the shot.
+    expect(shot.exitAt! - shot.parallax!.outro!.seconds / 2).toBeCloseTo(3);
+    expect(shot.exitAt! - shot.parallax!.outro!.seconds).toBeGreaterThanOrEqual(0);
+    expect(text.exitAt).toBeLessThan(3);
+  });
+
+  it('centres words placed in the middle of the frame', () => {
+    const built = build('0:00 title "Middle" | at 50% 45%\n0:01 title "Side" | at 20% 45%');
+    expect(built.elements[0].align).toBe('center');
+    expect(built.elements[1].align).not.toBe('center');
+  });
+
+  it('turns the map beats\' gold, brown and black into the edit colours', () => {
+    expect(recolorForEdit({ rim: '#D9B44A', fill: '#5a463c', label: { color: '#1A1A1A' }, keep: '#123456' })).toEqual({ rim: '#00D45A', fill: '#232427', label: { color: '#F2EFE8' }, keep: '#123456' });
+  });
+
+  it('keeps words out of letterbox bars', () => {
+    const built = build('0:00 letterbox\n0:00 shot "Shenzhen 1980"\n0:01 text "Low words" | at 50% 96%');
+    const text = built.elements.find((element) => element.kind === 'text')!;
+    const bar = (1080 - 1920 / 2.39) / 2;
+    expect(text.y).toBeLessThan(1080 - bar);
+  });
+
+  it('lets an inset on the left take the place of a lower third', () => {
+    const built = build('0:00 shot "Shenzhen 1980"\n0:01 lower "Name" "Role"\n0:03 inset "Dock worker" | left');
+    expect(built.elements.find((element) => element.textStyle === 'lower')!.exitAt).toBe(3);
   });
 });

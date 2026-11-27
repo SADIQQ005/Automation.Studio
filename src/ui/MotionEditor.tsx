@@ -18,6 +18,7 @@ import { importMotionAsset } from '../core/motion/importAsset';
 import { BUILT_IN_ICONS, DEFAULT_ICON_COLORS, iconDataUrl, isBuiltInIcon } from '../core/motion/icons';
 import { FLAG_COUNTRIES } from '../core/infographic/flags';
 import { buildMotionStory, withoutStoryElements } from '../core/motion/story';
+import { EDIT_SAMPLES } from '../core/motion/samples';
 import { lastMotionSecond } from '../core/motion/animate';
 import { cn } from '../core/utils';
 import {
@@ -292,7 +293,8 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
       ...(built.background ? { background: { ...current.background, ...built.background } } : {}),
       content: { ...current.content, ...(built.palette ? { palette: { ...current.content.palette, ...built.palette } } : {}), story: script, elements: [...kept.elements, ...built.elements], camera: [...kept.camera, ...built.camera] },
     }));
-    const seconds = Math.max(built.lastSecond, lastMotionSecond(kept.elements)) + 1.5;
+    // An "end" beat cuts the clip exactly there; otherwise it runs a moment past the last thing.
+    const seconds = built.endSecond ?? Math.max(built.lastSecond, lastMotionSecond(kept.elements)) + 1.5;
     if (fit) setDurationKeepTiming(Math.ceil(seconds * project.canvas.fps));
     setResult(`Built ${built.elements.length} elements and ${built.camera.length} camera moves${fit ? `; the clip now runs ${seconds.toFixed(1)}s` : ''}.`);
   };
@@ -338,7 +340,7 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <b>Shots (stills)</b> — <span className="font-mono">0:04 shot "Dock worker" | dissolve</span>. Cuts: <span className="font-mono">cut, dissolve, dip, whip left/right/up/down, push …, slide …, glide …, zoom through, flash, burn</span>, with an optional length like{' '}
             <span className="font-mono">dissolve 1.2s</span>. Moves change by themselves from shot to shot; name one with <span className="font-mono">push in, pull out, punch in, drift left/right, rise, sink, hold</span>.{' '}
             <span className="font-mono">focus 30% 40%</span> aims the push, <span className="font-mono">handheld</span> adds a slight shake, <span className="font-mono">archival</span> or{' '}
-            <span className="font-mono">bw</span> grades it. <span className="font-mono">lower "Name" "Who they are"</span> is a lower third; <span className="font-mono">dateline "Place" "Year"</span> a stamp top left.
+            <span className="font-mono">bw</span> grades it. <span className="font-mono">lower "Name" "Who they are"</span> is a lower third; <span className="font-mono">dateline "Place" "Year"</span> a stamp top left. <span className="font-mono">end | dip</span> stops the edit there (the MP4 is exactly that long), fading to black. The full list is in docs/EDIT_BEAT_GUIDE.md.
           </div>
           <div>
             <b>Layouts</b> — <span className="font-mono">split "A" "B"</span> (<span className="font-mono">| across</span> to stack), <span className="font-mono">grid "A" "B" "C" "D"</span>,{' '}
@@ -407,10 +409,28 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
           <div>Anything without a place is laid out for you: titles sit top left, pictures share a row across the page, words sit under the picture before them, notes go at the left edge beside it, callouts stack, stat cards and meters form a grid, and flags share a row.</div>
         </div>
       </details>
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--studio-ink-muted)]">
+        <span>Load a sample:</span>
+        {EDIT_SAMPLES.map((sample) => (
+          <button
+            key={sample.id}
+            type="button"
+            title={sample.note}
+            className="text-[var(--studio-accent)] underline decoration-dotted"
+            onClick={() => {
+              // Never throws away beats without asking.
+              if (script.trim() && script.trim() !== sample.script.trim() && !window.confirm(`Replace your beats with the "${sample.name}" sample?`)) return;
+              setScript(sample.script);
+            }}
+          >
+            {sample.name}
+          </button>
+        ))}
+      </div>
       <TextAreaField label="Beats" value={script} rows={10} onChange={setScript} />
       {script.trim() === '' ? (
         <button type="button" className="-mt-2 mb-3 text-[11px] text-[var(--studio-accent)] underline decoration-dotted" onClick={() => setScript(EXAMPLE_STORY)}>
-          Fill in an example
+          Fill in the older explainer example
         </button>
       ) : null}
       <ToggleRow label="Set the clip length from the story" checked={fit} onChange={setFit} />

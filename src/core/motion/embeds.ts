@@ -44,6 +44,34 @@ const editBackground = <T extends { background: object }>(project: T) => ({
 
 const frames = (seconds: number, canvas: CanvasSettings) => Math.max(30, Math.round(seconds * canvas.fps));
 
+/**
+ * Colours the map beats set by hand (gold badge rims, brown icon plates, black labels made for a pale map,
+ * a red strike, olive units) and what they become on the charcoal edit map: green, charcoal or off-white.
+ */
+const EDIT_MAP_SWAPS: Record<string, string> = {
+  '#D9B44A': EDIT_GREEN_HEX,
+  '#D6453D': EDIT_GREEN_HEX,
+  '#F2C230': EDIT_GREEN_HEX,
+  '#B3261E': EDIT_GREEN_HEX,
+  '#FFC247': EDIT_GREEN_HEX,
+  '#5A463C': '#232427',
+  '#7A6458': '#3A3C3F',
+  '#1A1A1A': EDIT_INK,
+  '#6B7044': EDIT_INK,
+};
+
+/** Walks what a map build made and swaps those colours, leaving everything else as built. */
+export function recolorForEdit<T>(value: T): T {
+  if (typeof value === 'string') return ((/^#[0-9a-f]{6}$/i.test(value) && EDIT_MAP_SWAPS[value.toUpperCase()]) || value) as T;
+  if (Array.isArray(value)) return value.map((item) => recolorForEdit(item)) as T;
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) out[key] = recolorForEdit(item);
+    return out as T;
+  }
+  return value;
+}
+
 /** A map shot: map beats with their times counted from the start of the shot. */
 export function editMapProject(script: string, seconds: number, canvas: CanvasSettings, title: string, problems: string[], where: string): MapProject {
   const parsed = parseStoryScript(script);
@@ -59,12 +87,13 @@ export function editMapProject(script: string, seconds: number, canvas: CanvasSe
   const sized = { ...canvas, durationInFrames: frames(seconds, canvas) };
   const built = buildMapStory(content, sized, story);
   for (const warning of built.warnings) if (!warning.startsWith('The last step')) problems.push(`${where} (map): ${warning}`);
+  const recolored = recolorForEdit(built.content);
   return {
     ...base,
     canvas: sized,
     theme: editTheme(base.theme),
     background: editBackground(base) as MapProject['background'],
-    content: { ...content, ...built.content, story },
+    content: { ...content, ...recolored, story },
     animation: { ...base.animation, intro: { ...base.animation.intro, durationInFrames: 0 } },
   };
 }
