@@ -118,6 +118,34 @@ Stills are cut together with `shot` beats:
   stay fixed to the frame while the picture moves, and leave after a few seconds or at the next shot.
 - Text that came in during a shot leaves when the next shot cuts in.
 
+**Layouts and finishing:**
+
+```
+0:00   letterbox                                   # bars close to 2.39; "letterbox 2" for 2:1
+0:00   shot "Shenzhen 1980" | focus pull | sweep
+0:04   split "Dock worker" "Party official" | wipe left
+0:08   grid "Shenzhen 1980" "Dock worker" "Party official" | iris
+0:12   letterbox off
+0:12   shot "Shenzhen 1980" | blinds | bleach
+0:13   inset "Party official" | right
+0:16   split "Shenzhen 1980" "Dock worker" | across | dissolve
+0:19   grade faded                                 # every shot after this
+0:19   shot "Party official" | wipe up | defocus
+```
+
+- **Split screens:** `split "A" "B"` (up to three) side by side; `| across` stacks them. Panels
+  uncover one after another (`| stagger 0.5` changes the gap) and each keeps its own slow move.
+- **Collages:** `grid "A" "B" "C" …` (up to nine) in two or three columns; tiles settle in one by one.
+- **Picture-in-picture:** `inset "A"` puts a small framed photo bottom right; `| left`, `| top right`,
+  `| big`. It leaves at the next shot.
+- **Letterbox:** `letterbox` closes black bars over everything until `letterbox off`; lower thirds and
+  datelines move inside the bars.
+- **Reveals:** `wipe left/right/up/down` (soft edge), `iris`, `blinds`, alongside the cuts above.
+- **Focus and light:** `focus pull` starts soft and sharpens, `defocus` goes soft before the next
+  shot, `sweep` passes a band of light across once.
+- **Grades:** also `faded`, `punchy`, `night`, `bleach` (bleach bypass) and `emerald` (channel green).
+  `grade X` on its own line sets the grade for every shot after it.
+
 `style clean` or `style notes` still switch to the older explainer looks.
 
 ## Motion Graphics (beats reference)

@@ -8,6 +8,7 @@ import type {
   MotionCameraKey,
   MotionContent,
   MotionElement,
+  MotionParallax,
   MotionParallaxLayer,
   MotionTransition,
   MotionEnter,
@@ -351,15 +352,22 @@ const TEXT_ENTER: Partial<Record<MotionTextStyle, MotionEnter>> = {
 const MARGIN_X = 250;
 const TEXT_LEFT = 310;
 
+/** A shot that fills the frame (one picture, a parallax, a split screen or a collage), as against an inset or bars. */
+const isFullShot = (element: MotionElement) => element.kind === 'parallax' && (!element.parallax?.layout || element.parallax.layout === 'split' || element.parallax.layout === 'grid');
+
+/** Grade words a beat may use, and the names they stand for. */
+const GRADE_WORDS = 'film|bw|black and white|mono|sepia|warm|cold|cool|archival|neutral|faded|punchy|night|bleach|bleach bypass|emerald|green';
+const GRADE_ALIASES: Record<string, string> = { 'black and white': 'bw', mono: 'bw', cool: 'cold', 'bleach bypass': 'bleach', green: 'emerald' };
+
 /** How long each kind of cut takes by default, in seconds. */
-const TRANSITION_SECONDS: Record<string, number> = { cut: 0, dissolve: 0.8, dip: 1, whip: 0.36, push: 0.6, slide: 0.6, zoom: 0.5, flash: 0.5, burn: 0.8, glide: 0.9 };
+const TRANSITION_SECONDS: Record<string, number> = { wipe: 0.7, iris: 0.9, blinds: 0.8, cut: 0, dissolve: 0.8, dip: 1, whip: 0.36, push: 0.6, slide: 0.6, zoom: 0.5, flash: 0.5, burn: 0.8, glide: 0.9 };
 
 /** A cut named in a beat: "dissolve", "dip to black", "whip left", "push right 0.8s", "zoom through", "film burn". */
 export function readTransition(key: string): MotionTransition | null {
-  const match = /^(cut|hard cut|dissolve|crossfade|cross dissolve|dip|dip to black|fade through black|whip|whip pan|push|slide|zoom|zoom through|flash|light leak flash|burn|film burn|glide)(?:\s+(left|right|up|down))?(?:\s+(\d+(?:\.\d+)?)s)?$/.exec(key);
+  const match = /^(cut|hard cut|dissolve|crossfade|cross dissolve|dip|dip to black|fade through black|whip|whip pan|push|slide|zoom|zoom through|flash|light leak flash|burn|film burn|glide|wipe|soft wipe|iris|iris in|circle|blinds|venetian)(?:\s+(left|right|up|down))?(?:\s+(\d+(?:\.\d+)?)s)?$/.exec(key);
   if (!match) return null;
   const word = match[1];
-  const kind = /cut/.test(word) ? 'cut' : /dissolve|crossfade/.test(word) ? 'dissolve' : /dip|black/.test(word) ? 'dip' : /whip/.test(word) ? 'whip' : /zoom/.test(word) ? 'zoom' : /flash/.test(word) ? 'flash' : /burn/.test(word) ? 'burn' : word;
+  const kind = /cut/.test(word) ? 'cut' : /dissolve|crossfade/.test(word) ? 'dissolve' : /dip|black/.test(word) ? 'dip' : /whip/.test(word) ? 'whip' : /zoom/.test(word) ? 'zoom' : /flash/.test(word) ? 'flash' : /burn/.test(word) ? 'burn' : /wipe/.test(word) ? 'wipe' : /iris|circle/.test(word) ? 'iris' : /blinds|venetian/.test(word) ? 'blinds' : word;
   return { kind, seconds: match[3] ? Number(match[3]) : TRANSITION_SECONDS[kind] ?? 0.6, direction: (match[2] as MotionTransition['direction']) ?? 'left' };
 }
 
@@ -589,6 +597,11 @@ export function buildMotionStory(
 
   /** The last shot's camera move, so the next one can differ. */
   let lastShotMove: string | null = null;
+  /** The grade every shot gets unless it names one; a "grade" beat changes it. */
+  let shotGrade = 'neutral';
+  /** The letterbox on screen at a moment, if any. */
+  const activeLetterbox = (when: number) =>
+    drafts.find((draft) => draft.element.parallax?.layout === 'letterbox' && draft.element.enterAt <= when && (draft.element.exitAt === null || draft.element.exitAt > when))?.element ?? null;
   /** The font pair set by the last "fonts" beat; every element made after it uses that pair. */
   let storyFontPair: string | null = null;
   /** Where the current panel of the board sits; "next" moves it along. */
@@ -616,8 +629,11 @@ export function buildMotionStory(
     const until = timeMatch[2] ? parseTime(timeMatch[2]) : null;
     const body = timeMatch[3].trim();
     const commandMatch = /^([a-z-]+)\s*(.*)$/i.exec(body);
-    const command = commandMatch ? commandMatch[1].toLowerCase() : '';
+    const typedCommand = commandMatch ? commandMatch[1].toLowerCase() : '';
     const rest = commandMatch ? commandMatch[2].trim() : '';
+    // "split" and "grid" with quoted pictures are a split screen and a collage; without, the older drawings.
+    const namesPictures = /^["“]/.test(rest);
+    const command = typedCommand === 'split' && namesPictures ? 'splitscreen' : typedCommand === 'grid' && namesPictures ? 'collage' : typedCommand;
 
     // Options shared by everything.
     let placement: Placement = { kind: 'auto' };
@@ -647,8 +663,14 @@ export function buildMotionStory(
     let grade: string | null = null;
     let parallaxTitle: string | null = null;
     let parallaxCaption: string | null = null;
-    const isShot = command === 'shot' || command === 'still' || command === 'frame';
-    const isParallax = command === 'parallax' || command === 'depth' || command === 'scene3d' || isShot;
+    const layout: MotionParallax['layout'] =
+      command === 'splitscreen' || command === 'split-screen' || command === 'versus' ? 'split'
+      : command === 'collage' || command === 'mosaic' || command === 'contact' ? 'grid'
+      : command === 'inset' || command === 'pip' ? 'inset'
+      : undefined;
+    // A shot fills the frame and hands over to the next shot with a cut; split screens and collages do too.
+    const isShot = command === 'shot' || command === 'still' || command === 'frame' || layout === 'split' || layout === 'grid';
+    const isParallax = command === 'parallax' || command === 'depth' || command === 'scene3d' || isShot || layout === 'inset';
     let transition: MotionTransition | null = null;
     let focus: { x: number; y: number } | null = null;
     const flags = new Set<string>();
@@ -668,16 +690,16 @@ export function buildMotionStory(
           focus = { x: Number(focusMatch[1]) / 100, y: Number(focusMatch[2]) / 100 };
           continue;
         }
-        const gradeMatch = /^(?:grade|look|colou?r grade)\s+(film|bw|black and white|sepia|warm|cold|cool|archival|neutral|none)$/.exec(key) ?? (/^(bw|black and white|sepia|warm|cold|cool|archival|neutral)$/.exec(key) as RegExpExecArray | null);
+        const gradeMatch = new RegExp(`^(?:grade|look|colou?r grade)\\s+(${GRADE_WORDS}|none)$`).exec(key) ?? new RegExp(`^(${GRADE_WORDS})$`).exec(key);
         const strengthWord = /^(?:depth|strength)\s+(\d+(?:\.\d+)?)$/.exec(key);
         const titleMatch = /^title\s+["“](.+)["”]$/i.exec(option.trim());
         const captionMatch = /^caption\s+["“](.+)["”]$/i.exec(option.trim());
         if (move) parallaxMove = move;
-        else if (gradeMatch) grade = { 'black and white': 'bw', cool: 'cold' }[gradeMatch[1]] ?? gradeMatch[1];
+        else if (gradeMatch) grade = GRADE_ALIASES[gradeMatch[1]] ?? gradeMatch[1];
         else if (strengthWord) depthStrength = Math.min(3, Number(strengthWord[1]));
         else if (titleMatch) parallaxTitle = titleMatch[1];
         else if (captionMatch) parallaxCaption = captionMatch[1];
-        else if (['no grain', 'no dust', 'no shake', 'leak', 'light leak', 'fog', 'smoke', 'haze', 'handheld', 'dust', 'still'].includes(key)) flags.add(key);
+        else if (['no grain', 'no dust', 'no shake', 'leak', 'light leak', 'fog', 'smoke', 'haze', 'handheld', 'dust', 'still', 'focus pull', 'pull focus', 'rack focus', 'defocus', 'blur out', 'sweep', 'light sweep', 'shine', 'across', 'stacked', 'rows', 'left', 'right', 'top left', 'top right', 'bottom left', 'bottom right', 'big', 'small'].includes(key)) flags.add(key);
         if (move || gradeMatch || strengthWord || titleMatch || captionMatch || flags.has(key)) continue;
       }
       const rel = /^(below|under|above|over|left of|right of)\s+(.+)$/.exec(key);
@@ -1713,6 +1735,47 @@ export function buildMotionStory(
         target.element.spotAt = at;
         break;
       }
+      case 'grade':
+      case 'look': {
+        // Sets the grade for every shot after it: grade archival.
+        const word = rest.toLowerCase().replace(/["“”]/g, '').trim();
+        const named = GRADE_ALIASES[word] ?? word;
+        if (new RegExp(`^(${GRADE_WORDS}|none)$`).test(word)) shotGrade = named;
+        else problems.push(`${where}: unknown grade "${rest}". Try ${GRADE_WORDS.split('|').filter((g) => !g.includes(' ')).join(', ')}.`);
+        break;
+      }
+      case 'letterbox':
+      case 'cinema':
+      case 'widescreen': {
+        // Black bars that close in to a wide frame and open again: letterbox, letterbox 2.39, letterbox off.
+        const open = activeLetterbox(at);
+        if (/^off|^out|^open|^end/.test(rest.toLowerCase())) {
+          if (open) open.exitAt = at;
+          else problems.push(`${where}: there is no letterbox to take off.`);
+          break;
+        }
+        if (open) open.exitAt = at;
+        const ratio = Math.min(3, Math.max(1.85, Number(/(\d+(?:\.\d+)?)/.exec(rest)?.[1] ?? 2.39)));
+        const element = newMotionElement('parallax', {
+          id: id('letterbox'),
+          name: alias ?? 'letterbox',
+          width: W,
+          height: H,
+          parallax: { layers: [], move: 'hold', strength: 0, grade: 'none', title: '', caption: '', grain: false, dust: false, shake: false, leak: false, fog: false, layout: 'letterbox', bars: ratio },
+        });
+        element.x = W / 2;
+        element.y = H / 2;
+        element.enter = 'none';
+        element.enterDuration = enterSeconds ?? 0.9;
+        element.exit = 'none';
+        element.exitDuration = 0.9;
+        element.enterAt = at;
+        element.exitAt = until;
+        element.pinned = true;
+        persistent.add(element.id);
+        drafts.push({ element, placement: { kind: 'at', x: W / 2, y: H / 2 }, scene: -1, follows: null, sized: true });
+        break;
+      }
       case 'lower':
       case 'lowerthird':
       case 'name':
@@ -1743,7 +1806,10 @@ export function buildMotionStory(
         element.exitDuration = 0.5;
         const margin = Math.round(96 * (W / 1920));
         element.x = margin + element.width / 2;
-        element.y = Math.round(dateline ? 92 * (H / 1080) : H - 170 * (H / 1080));
+        // Inside the bars when a letterbox is on.
+        const box = activeLetterbox(at);
+        const bar = box ? Math.max(0, (H - W / (box.parallax?.bars ?? 2.39)) / 2) : 0;
+        element.y = Math.round(dateline ? 92 * (H / 1080) + bar : H - 170 * (H / 1080) - bar);
         element.pinned = true;
         drafts.push({ element, placement: { kind: 'at', x: element.x, y: element.y }, scene: -1, follows: null, sized: true });
         break;
@@ -1779,17 +1845,29 @@ export function buildMotionStory(
       case 'scene3d':
       case 'shot':
       case 'still':
-      case 'frame': {
+      case 'frame':
+      case 'splitscreen':
+      case 'split-screen':
+      case 'versus':
+      case 'collage':
+      case 'mosaic':
+      case 'contact':
+      case 'inset':
+      case 'pip': {
         // A 2.5D shot: "parallax "Shenzhen 1980" + "Deng Xiaoping" right | push in | title "1978"".
         // The first picture fills the frame; each one after it is a cut-out standing in front of it.
-        const segments = rest.split(/\s+\+\s+|\s*\+\s*(?=["“])/).map((part) => part.trim()).filter(Boolean);
+        // Split screens and collages name their pictures one after another: split "A" "B".
+        const panelled = layout === 'split' || layout === 'grid';
+        const segments = panelled
+          ? quoted(rest).slice(0, layout === 'split' ? 3 : 9).map((name) => `"${name}"`)
+          : rest.split(/\s+\+\s+|\s*\+\s*(?=["“])/).map((part) => part.trim()).filter(Boolean);
         if (!segments.length) {
           problems.push(`${where}: name at least one picture, e.g. parallax "Shenzhen 1980" + "Deng Xiaoping" right.`);
           break;
         }
         const cutDepths = [1, 1.65, 2.3, 2.9];
         // A shot of one photo moves as a whole; behind cut-outs the background sits far back.
-        const single = segments.length === 1;
+        const single = segments.length === 1 || panelled;
         const layers: MotionParallaxLayer[] = segments.map((segment, index) => {
           const [quotedName] = quoted(segment);
           const words = segment.replace(/["“][^"”]*["”]/g, ' ').toLowerCase().split(/\s+/).filter(Boolean);
@@ -1803,7 +1881,7 @@ export function buildMotionStory(
                 : `${where}: needs a cut-out called "${name}" (a PNG with the background removed); a placeholder shows until then.`,
             );
           }
-          const fill = index === 0;
+          const fill = index === 0 || panelled;
           const x = words.includes('left') ? 0.3 : words.includes('right') ? 0.7 : 0.5;
           const height = words.includes('huge') ? 1.08 : words.includes('big') ? 0.98 : words.includes('small') ? 0.58 : words.includes('far') ? 0.5 : 0.84;
           const depth = fill ? (single && isShot ? 1 : 0.35) : words.includes('far') ? 0.7 : words.includes('near') ? 2.2 : cutDepths[Math.min(index - 1, cutDepths.length - 1)];
@@ -1817,9 +1895,9 @@ export function buildMotionStory(
           parallax: {
             layers,
             // Shots vary their move from one to the next unless the beat names one.
-            move: parallaxMove ?? (isShot ? nextShotMove(lastShotMove, layers.length > 1) : layers.length > 1 ? 'push-in' : 'drift'),
+            move: parallaxMove ?? (panelled ? 'push-in' : isShot ? nextShotMove(lastShotMove, layers.length > 1) : layout === 'inset' ? 'push-in' : layers.length > 1 ? 'push-in' : 'drift'),
             strength: depthStrength ?? 1,
-            grade: grade ?? (isShot ? 'neutral' : 'film'),
+            grade: grade ?? (isShot || layout === 'inset' ? shotGrade : 'film'),
             title: parallaxTitle ?? '',
             caption: parallaxCaption ?? '',
             // In the edit look the global texture layer supplies the grain and dust.
@@ -1829,11 +1907,28 @@ export function buildMotionStory(
             leak: flags.has('leak') || flags.has('light leak'),
             fog: flags.has('fog') || flags.has('smoke') || flags.has('haze'),
             ...(focus ? { focusX: focus.x, focusY: focus.y } : {}),
+            ...(layout ? { layout } : {}),
+            ...(layout === 'split' && (flags.has('across') || flags.has('stacked') || flags.has('rows')) ? { rows: true } : {}),
+            ...(layout === 'inset'
+              ? { side: (['left', 'top left', 'bottom left'].some((word) => flags.has(word)) ? 'left' : 'right') as 'left' | 'right', top: flags.has('top left') || flags.has('top right'), big: flags.has('big') }
+              : {}),
+            ...(panelled ? { stagger: stagger ?? 0.32 } : {}),
+            ...(flags.has('focus pull') || flags.has('pull focus') || flags.has('rack focus') ? { pull: true } : {}),
+            ...(flags.has('defocus') || flags.has('blur out') ? { defocus: true } : {}),
+            ...(flags.has('sweep') || flags.has('light sweep') || flags.has('shine') ? { sweep: true } : {}),
           },
         });
         element.x = W / 2;
         element.y = H / 2;
         timing(element, 'fade');
+        if (layout === 'inset') {
+          // Picture-in-picture sits over the shot and leaves with it.
+          element.enter = 'none';
+          element.enterDuration = 0.01;
+          element.exit = 'fade';
+          element.exitDuration = 0.4;
+          element.pinned = true;
+        }
         if (isShot) {
           lastShotMove = element.parallax!.move;
           // The cut from the shot before: it stays until the transition is over, then leaves.
@@ -1845,14 +1940,14 @@ export function buildMotionStory(
           element.parallax!.transition = kind;
           const previous = [...drafts]
             .reverse()
-            .find((draft) => draft.element.kind === 'parallax' && draft.element.enterAt < at && (draft.element.exitAt === null || draft.element.exitAt > at));
+            .find((draft) => isFullShot(draft.element) && draft.element.enterAt < at && (draft.element.exitAt === null || draft.element.exitAt > at));
           if (previous) {
             previous.element.exitAt = at + kind.seconds;
             previous.element.parallax!.outro = kind;
             // Words that belonged to the last shot leave with it.
             for (const draft of drafts) {
               const other = draft.element;
-              if (other === previous.element || other.kind === 'parallax' || persistent.has(other.id)) continue;
+              if (other === previous.element || isFullShot(other) || other.parallax?.layout === 'letterbox' || persistent.has(other.id)) continue;
               if (other.enterAt >= previous.element.enterAt && (other.exitAt === null || other.exitAt > at)) other.exitAt = at + kind.seconds * 0.5;
             }
           }
@@ -2329,7 +2424,7 @@ export function buildMotionStory(
         break;
       }
       default:
-        problems.push(`${where}: "${command}" is not something the story knows. Try style, fonts, image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, meter, gauge, flag, pulse, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear; and for the clean look box, typed, chip, country, branches, fill, check, strike, person, cross, dim, chain, add, link, balance, load, tip, swap or replace.`);
+        problems.push(`${where}: "${command}" is not something the story knows. Try shot, split, grid, inset, letterbox, grade, lower, dateline, style, fonts, image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, meter, gauge, flag, pulse, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear; and for the clean look box, typed, chip, country, branches, fill, check, strike, person, cross, dim, chain, add, link, balance, load, tip, swap or replace.`);
     }
 
     // Fonts for whatever this beat made: its own "| font …", else the story's current pair.

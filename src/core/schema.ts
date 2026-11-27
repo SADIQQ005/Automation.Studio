@@ -1298,6 +1298,16 @@ export const motionElementSchema = z.object({
       outro: z.object({ kind: z.string(), seconds: z.number().min(0).max(10), direction: z.enum(['left', 'right', 'up', 'down']) }).optional(),
       focusX: z.number().min(0).max(1).optional(),
       focusY: z.number().min(0).max(1).optional(),
+      layout: z.enum(['split', 'grid', 'inset', 'letterbox']).optional(),
+      rows: z.boolean().optional(),
+      side: z.enum(['left', 'right']).optional(),
+      top: z.boolean().optional(),
+      big: z.boolean().optional(),
+      stagger: z.number().min(0).max(5).optional(),
+      bars: z.number().min(1).max(4).optional(),
+      pull: z.boolean().optional(),
+      defocus: z.boolean().optional(),
+      sweep: z.boolean().optional(),
     })
     .optional(),
 });

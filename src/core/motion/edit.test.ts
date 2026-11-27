@@ -73,3 +73,54 @@ describe('lower thirds and datelines', () => {
     expect(dateline.y).toBeLessThan(200);
   });
 });
+
+describe('phase 2: panels, insets, bars, reveals and grades', () => {
+  it('reads split screens and collages as shots that hand over like any other', () => {
+    const built = build('0:00 shot "Shenzhen 1980"\n0:04 split "Dock worker" "Party official" | wipe left\n0:08 grid "Shenzhen 1980" "Dock worker" "Party official" | iris');
+    expect(built.problems).toEqual([]);
+    const [first, split, grid] = built.elements;
+    expect(split.parallax!.layout).toBe('split');
+    expect(split.parallax!.layers).toHaveLength(2);
+    expect(split.parallax!.layers.every((layer) => layer.fill)).toBe(true);
+    expect(first.exitAt).toBeCloseTo(4.7);
+    expect(grid.parallax!.layout).toBe('grid');
+    expect(grid.parallax!.layers).toHaveLength(3);
+    expect(split.exitAt).toBeCloseTo(8.9);
+    expect(readTransition('iris')?.kind).toBe('iris');
+    expect(readTransition('blinds')?.kind).toBe('blinds');
+  });
+
+  it('keeps the older split and grid drawings when no pictures are quoted', () => {
+    const built = build('0:00 grid 6 bank');
+    expect(built.elements.some((element) => element.parallax?.layout === 'grid')).toBe(false);
+  });
+
+  it('puts an inset over the shot and takes it away at the next cut', () => {
+    const built = build('0:00 shot "Shenzhen 1980"\n0:01 inset "Party official" | left\n0:05 shot "Dock worker"');
+    const inset = built.elements.find((element) => element.parallax?.layout === 'inset')!;
+    expect(inset.parallax!.side).toBe('left');
+    expect(inset.pinned).toBe(true);
+    expect(inset.exitAt).toBe(5);
+    // The second shot hands over from the first shot, not from the inset.
+    expect(built.elements[0].exitAt).toBe(5);
+  });
+
+  it('closes letterbox bars until they are taken off, through shot cuts, and keeps lower thirds inside them', () => {
+    const built = build('0:00 letterbox\n0:00 shot "Shenzhen 1980"\n0:02 lower "Chen Wei" "Dock worker"\n0:04 shot "Dock worker"\n0:09 letterbox off');
+    const bars = built.elements.find((element) => element.parallax?.layout === 'letterbox')!;
+    expect(bars.parallax!.bars).toBeCloseTo(2.39);
+    expect(bars.exitAt).toBe(9);
+    const lower = built.elements.find((element) => element.textStyle === 'lower')!;
+    expect(lower.y).toBeLessThan(1080 - 170 - 100);
+  });
+
+  it('sets the grade for later shots, and reads focus pulls and sweeps', () => {
+    const built = build('0:00 grade bleach bypass\n0:00 shot "Shenzhen 1980" | focus pull | sweep\n0:04 shot "Dock worker" | night | defocus');
+    const [a, b] = built.elements;
+    expect(a.parallax!.grade).toBe('bleach');
+    expect(a.parallax!.pull).toBe(true);
+    expect(a.parallax!.sweep).toBe(true);
+    expect(b.parallax!.grade).toBe('night');
+    expect(b.parallax!.defocus).toBe(true);
+  });
+});

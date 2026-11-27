@@ -1963,6 +1963,24 @@ export interface MotionParallax {
   /** Where the camera pushes towards, as parts of the frame (0.5, 0.5 is the middle). */
   focusX?: number;
   focusY?: number;
+  /** Not a plain shot: a split screen, a collage grid, a picture-in-picture inset, or letterbox bars. */
+  layout?: 'split' | 'grid' | 'inset' | 'letterbox';
+  /** Split screens: stacked top and bottom instead of side by side. */
+  rows?: boolean;
+  /** Insets: which corner, and whether a larger one. */
+  side?: 'left' | 'right';
+  top?: boolean;
+  big?: boolean;
+  /** Split screens and collages: seconds between one panel coming in and the next. */
+  stagger?: number;
+  /** Letterbox: the frame shape the bars close to (2.39 is scope). */
+  bars?: number;
+  /** Starts soft and pulls into focus. */
+  pull?: boolean;
+  /** Goes soft before it ends. */
+  defocus?: boolean;
+  /** A soft band of light passes across once. */
+  sweep?: boolean;
 }
 
 /** A cut between shots: cut, dissolve, dip, whip, push, slide, zoom, flash, burn or glide. */

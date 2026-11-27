@@ -341,6 +341,12 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <span className="font-mono">bw</span> grades it. <span className="font-mono">lower "Name" "Who they are"</span> is a lower third; <span className="font-mono">dateline "Place" "Year"</span> a stamp top left.
           </div>
           <div>
+            <b>Layouts</b> — <span className="font-mono">split "A" "B"</span> (<span className="font-mono">| across</span> to stack), <span className="font-mono">grid "A" "B" "C" "D"</span>,{' '}
+            <span className="font-mono">inset "A" | left</span>, <span className="font-mono">letterbox</span> … <span className="font-mono">letterbox off</span>. Reveals:{' '}
+            <span className="font-mono">wipe left, iris, blinds</span>. Finish: <span className="font-mono">focus pull, defocus, sweep</span>. Grades:{' '}
+            <span className="font-mono">neutral, archival, faded, punchy, night, bleach, emerald, bw, sepia</span>; <span className="font-mono">grade faded</span> on its own line sets it for every shot after.
+          </div>
+          <div>
             <b>Parallax shots</b> — <span className="font-mono">parallax "Background" + "Cut-out" right | push in | title "…" | caption "…"</span>; moves{' '}
             <span className="font-mono">push in, pull out, pan left/right, rise, sink, orbit, drift</span>; <span className="font-mono">grade film/bw/sepia/warm/cold</span>,{' '}
             <span className="font-mono">depth 1.5</span>, <span className="font-mono">fog</span>, <span className="font-mono">leak</span>. Cut-outs are PNGs with the background removed.

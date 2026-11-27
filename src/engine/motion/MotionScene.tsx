@@ -2328,6 +2328,16 @@ const PARALLAX_GRADES: Record<string, string> = {
   archival: 'grayscale(0.55) sepia(0.18) contrast(0.96) brightness(1.02)',
   // Barely touched: a hair of contrast so stills sit together in one edit.
   neutral: 'contrast(1.04) saturate(0.94)',
+  // Washed, low contrast: a memory, or a quieter part of the story.
+  faded: 'contrast(0.84) brightness(1.07) saturate(0.74)',
+  // Crisp and rich for the present day.
+  punchy: 'contrast(1.16) saturate(1.12) brightness(0.98)',
+  // Dark and cool, like day-for-night.
+  night: 'brightness(0.68) contrast(1.12) saturate(0.62) hue-rotate(-12deg)',
+  // Bleach bypass: drained colour, hard contrast, for war and tension.
+  bleach: 'saturate(0.42) contrast(1.24) brightness(0.97)',
+  // Tinted towards the channel green.
+  emerald: 'sepia(0.3) hue-rotate(78deg) saturate(0.85) contrast(1.06) brightness(0.96)',
   none: 'none',
 };
 
@@ -2387,8 +2397,14 @@ interface ShotFx {
   black: number;
   flash: number;
   burn: number;
+  /** For reveals: a mask (soft wipe, blinds) or a clip (iris) over the arriving shot. */
+  mask?: string;
+  clip?: string;
 }
 const NO_FX: ShotFx = { opacity: 1, dx: 0, dy: 0, scale: 1, blur: 0, smear: 0, black: 0, flash: 0, burn: 0 };
+
+/** Where each reveal's edge travels from, for a soft wipe: "wipe left" uncovers from the right edge leftwards. */
+const WIPE_TOWARD: Record<string, string> = { left: 'to left', right: 'to right', up: 'to top', down: 'to bottom' };
 
 const shotFx = (kind: string, direction: string, side: 'in' | 'out', q: number, width: number, height: number): ShotFx => {
   const fx = { ...NO_FX };
@@ -2440,6 +2456,22 @@ const shotFx = (kind: string, direction: string, side: 'in' | 'out', q: number, 
         fx.blur = (1 - ease3(q)) * 14;
       }
       break;
+    case 'wipe':
+      if (side === 'in') {
+        const edge = ease3(q) * 116 - 8;
+        fx.mask = `linear-gradient(${WIPE_TOWARD[direction] ?? 'to left'}, #000 ${(edge - 8).toFixed(2)}%, transparent ${(edge + 8).toFixed(2)}%)`;
+      }
+      break;
+    case 'iris':
+      if (side === 'in') fx.clip = `circle(${(ease3(q) * 78).toFixed(2)}% at 50% 50%)`;
+      break;
+    case 'blinds':
+      if (side === 'in') {
+        const slat = (direction === 'up' || direction === 'down' ? height : width) / 8;
+        const open = (ease3(q) * slat).toFixed(1);
+        fx.mask = `repeating-linear-gradient(${direction === 'up' || direction === 'down' ? '180deg' : '90deg'}, #000 0px, #000 ${open}px, transparent ${open}px, transparent ${slat.toFixed(1)}px)`;
+      }
+      break;
     case 'flash':
       if (side === 'out') fx.flash = smooth(early);
       else {
@@ -2470,7 +2502,64 @@ const joinFx = (a: ShotFx, b: ShotFx): ShotFx => ({
   black: Math.max(a.black, b.black),
   flash: Math.max(a.flash, b.flash),
   burn: Math.max(a.burn, b.burn),
+  mask: a.mask ?? b.mask,
+  clip: a.clip ?? b.clip,
 });
+
+/** Letterbox bars closing in to a wide frame, and opening again when the beat takes them off. */
+const LetterboxElement: React.FC<{ element: MotionElement; t: number; width: number; height: number }> = ({ element, t, width, height }) => {
+  const ratio = element.parallax?.bars ?? 2.39;
+  const bar = Math.max(0, (height - width / ratio) / 2);
+  const closeIn = ease3(clamp01((t - element.enterAt) / Math.max(0.01, element.enterDuration)));
+  const openOut = element.exitAt === null ? 0 : ease3(clamp01((t - element.exitAt) / Math.max(0.01, element.exitDuration)));
+  const h = bar * closeIn * (1 - openOut);
+  if (h < 0.5) return null;
+  return (
+    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: h, background: '#050505' }} />
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: h, background: '#050505' }} />
+    </div>
+  );
+};
+
+/** A soft band of light passing across the picture once, like a reflection on a print. */
+const LightSweep: React.FC<{ t: number; start: number; width: number; height: number }> = ({ t, start, width, height }) => {
+  const q = clamp01((t - start) / 1.7);
+  if (q <= 0 || q >= 1) return null;
+  const x = -width * 0.6 + ease3(q) * width * 1.9;
+  return (
+    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', mixBlendMode: 'screen' }}>
+      <div
+        style={{
+          position: 'absolute',
+          top: -height * 0.3,
+          left: x,
+          width: width * 0.42,
+          height: height * 1.6,
+          transform: 'rotate(16deg)',
+          background: 'linear-gradient(90deg, rgba(255,250,236,0) 0%, rgba(255,250,236,0.10) 35%, rgba(255,252,242,0.26) 50%, rgba(255,250,236,0.10) 65%, rgba(255,250,236,0) 100%)',
+          opacity: Math.sin(Math.PI * q),
+        }}
+      />
+    </div>
+  );
+};
+
+/** Where each panel of a split screen or collage sits, as fractions of the frame, with a thin gap between. */
+const panelCells = (count: number, layout: 'split' | 'grid', rows: boolean) => {
+  if (layout === 'split') {
+    return Array.from({ length: count }, (_, i) => (rows ? { x: 0, y: i / count, w: 1, h: 1 / count } : { x: i / count, y: 0, w: 1 / count, h: 1 }));
+  }
+  // Collages: two or three across; a lone last tile on a row widens to fill it.
+  const columns = count <= 2 ? count : count === 4 ? 2 : 3;
+  const lines = Math.ceil(count / columns);
+  return Array.from({ length: count }, (_, i) => {
+    const row = Math.floor(i / columns);
+    const inRow = row === lines - 1 ? count - row * columns : columns;
+    const col = i - row * columns;
+    return { x: col / inRow, y: row / lines, w: 1 / inRow, h: 1 / lines };
+  });
+};
 
 /** A film burn: hot orange and white blooming from one edge, as when a reel runs off the gate. */
 const FilmBurn: React.FC<{ amount: number; seed: number }> = ({ amount, seed }) => {
@@ -2586,11 +2675,139 @@ const Haze: React.FC<{ t: number; width: number; height: number }> = ({ t, width
  * camera move shifts every layer by its own depth, the title floats between the background and the
  * subject, and grain, dust, a vignette and a slight hand-held drift finish it like a real edit.
  */
+/** The panels of a split screen or collage: each one comes in after the last and keeps its own slow move. */
+const Panels: React.FC<{
+  element: MotionElement;
+  t: number;
+  p: number;
+  width: number;
+  height: number;
+  filter: string;
+  picture: (assetId: string | null, name: string, cover: boolean) => React.ReactNode;
+}> = ({ element, t, p, width, height, filter, picture }) => {
+  const shot = element.parallax!;
+  const layout = shot.layout as 'split' | 'grid';
+  const cells = panelCells(shot.layers.length, layout, !!shot.rows);
+  const gap = layout === 'grid' ? 10 : 8;
+  const stagger = shot.stagger ?? 0.32;
+  // Each panel has its own move, so the frame never moves as one block.
+  const moves = ['push-in', 'drift-left', 'pull-out', 'drift-right', 'rise', 'push-in', 'sink', 'drift-left', 'pull-out'];
+  return (
+    <div style={{ position: 'absolute', inset: 0, background: '#1B1C1E' }}>
+      {shot.layers.map((layer, index) => {
+        const cell = cells[index];
+        const left = cell.x * width + (cell.x > 0 ? gap / 2 : 0);
+        const top = cell.y * height + (cell.y > 0 ? gap / 2 : 0);
+        const w = cell.w * width - (cell.x > 0 ? gap / 2 : 0) - (cell.x + cell.w < 0.999 ? gap / 2 : 0);
+        const h = cell.h * height - (cell.y > 0 ? gap / 2 : 0) - (cell.y + cell.h < 0.999 ? gap / 2 : 0);
+        // Arriving through a reveal, the first panel is already there so the reveal uncovers a picture.
+        const revealed = shot.transition && shot.transition.kind !== 'cut' ? 1 : 0;
+        const q = index < revealed ? 1 : ease3(clamp01((t - element.enterAt - (revealed ? shot.transition!.seconds * 0.6 : 0) - (index - revealed) * stagger) / 0.75));
+        const move = parallaxMotion(index === 0 ? shot.move : moves[index % moves.length], p, shot.strength * 0.9);
+        // Split panels uncover from the gap inwards; collage tiles settle in from a touch larger.
+        const reveal =
+          layout === 'split'
+            ? shot.rows
+              ? `inset(0 0 ${((1 - q) * 100).toFixed(2)}% 0)`
+              : `inset(0 ${((1 - q) * 100).toFixed(2)}% 0 0)`
+            : undefined;
+        return (
+          <div
+            key={index}
+            style={{
+              position: 'absolute',
+              left,
+              top,
+              width: w,
+              height: h,
+              overflow: 'hidden',
+              clipPath: reveal,
+              opacity: layout === 'grid' ? q : 1,
+              transform: layout === 'grid' ? `scale(${(1.04 - 0.04 * q).toFixed(4)})` : undefined,
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                left: '-8%',
+                top: '-8%',
+                width: '116%',
+                height: '116%',
+                filter,
+                transform: `translate(${(move.x * w).toFixed(2)}px, ${(move.y * h).toFixed(2)}px) scale(${(1 + move.zoom).toFixed(4)})`,
+                transformOrigin: '50% 50%',
+              }}
+            >
+              {picture(layer.assetId, layer.name, true)}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+/** Picture-in-picture: a small framed photo over the shot, in a corner, with its own slow push. */
+const InsetElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette; t: number }> = ({ element, state, assets, palette, t }) => {
+  const { width, height } = React.useContext(CameraContext);
+  const shot = element.parallax!;
+  const layer = shot.layers[0];
+  const asset = assets.find((entry) => entry.id === layer?.assetId);
+  const aspect = asset?.width && asset?.height ? asset.width / asset.height : 16 / 9;
+  const boxW = Math.min(width * (shot.big ? 0.42 : 0.3), height * (shot.big ? 0.6 : 0.44) * aspect);
+  const boxH = boxW / aspect;
+  const margin = width * 0.05;
+  const q = ease3(clamp01((t - element.enterAt) / 0.7));
+  const span = Math.max(2, (element.exitAt ?? element.enterAt + 6) - element.enterAt);
+  const move = parallaxMotion(shot.move, cameraPath(clamp01((t - element.enterAt) / span)), shot.strength * 0.8);
+  const src = layer ? assetSource(assets, layer.assetId, palette) : null;
+  const left = shot.side === 'left' ? margin : width - margin - boxW;
+  const top = shot.top ? height * 0.1 : height - height * 0.12 - boxH;
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left,
+        top,
+        width: boxW,
+        height: boxH,
+        opacity: state.opacity * q,
+        transform: `translateY(${((1 - q) * 26).toFixed(1)}px) scale(${(0.95 + 0.05 * q).toFixed(4)})`,
+        boxShadow: '0 22px 50px rgba(0,0,0,0.5), 0 0 0 3px rgba(242,239,232,0.92)',
+        overflow: 'hidden',
+        background: '#0E0F10',
+      }}
+    >
+      <div
+        style={{
+          position: 'absolute',
+          left: '-6%',
+          top: '-6%',
+          width: '112%',
+          height: '112%',
+          filter: PARALLAX_GRADES[shot.grade] ?? undefined,
+          transform: `translate(${(move.x * boxW).toFixed(2)}px, ${(move.y * boxH).toFixed(2)}px) scale(${(1 + move.zoom).toFixed(4)})`,
+        }}
+      >
+        {src ? (
+          <Img src={src} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        ) : (
+          <div style={{ width: '100%', height: '100%', background: 'linear-gradient(180deg, #2C3338, #23292D)', color: '#BFC5C9', fontFamily: 'var(--font-body)', fontSize: 22, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            Picture needed: {layer?.name}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
 const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette }> = ({ element, state, assets, palette }) => {
   const { width, height } = React.useContext(CameraContext);
   const shot = element.parallax;
   if (!shot) return null;
   const t = sceneSecond(element, state);
+  if (shot.layout === 'letterbox') return <LetterboxElement element={element} t={t} width={width} height={height} />;
+  if (shot.layout === 'inset') return <InsetElement element={element} state={state} assets={assets} palette={palette} t={t} />;
   const span = Math.max(2, (element.exitAt ?? element.enterAt + 8) - element.enterAt);
   const p = cameraPath(clamp01((t - element.enterAt) / span));
   const motion = parallaxMotion(shot.move, p, shot.strength);
@@ -2615,7 +2832,12 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
   );
   const smearId = `smear-${element.id}`;
   const smearX = Math.abs(fx.dx) >= Math.abs(fx.dy);
-  const rootFilter = [fx.smear > 0.5 ? `url(#${smearId})` : '', fx.blur > 0.05 ? `blur(${fx.blur.toFixed(2)}px)` : ''].filter(Boolean).join(' ');
+  // Focus: a pull from soft to sharp at the start, or going soft before the end.
+  const pullBlur = shot.pull ? (1 - smooth(clamp01((t - element.enterAt - 0.15) / 1.4))) * 16 : 0;
+  const softBlur = shot.defocus && element.exitAt !== null ? smooth(clamp01((t - (element.exitAt - 1.3)) / 1.2)) * 14 : 0;
+  const focusBlur = pullBlur + softBlur;
+  const rootFilter = [fx.smear > 0.5 ? `url(#${smearId})` : '', fx.blur + focusBlur > 0.05 ? `blur(${(fx.blur + focusBlur).toFixed(2)}px)` : ''].filter(Boolean).join(' ');
+  const panelled = shot.layout === 'split' || shot.layout === 'grid';
 
   const layerStyle = (depth: number): React.CSSProperties => {
     const scale = 1 + motion.zoom * depth;
@@ -2651,6 +2873,8 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
         background: '#0E0F10',
         transform: fx.dx || fx.dy || fx.scale !== 1 ? `translate(${fx.dx.toFixed(1)}px, ${fx.dy.toFixed(1)}px) scale(${fx.scale.toFixed(4)})` : undefined,
         filter: rootFilter || undefined,
+        ...(fx.mask ? { maskImage: fx.mask, WebkitMaskImage: fx.mask } : {}),
+        ...(fx.clip ? { clipPath: fx.clip } : {}),
       }}
     >
       {fx.smear > 0.5 ? (
@@ -2668,8 +2892,11 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
           transform: `translate(${shakeX.toFixed(2)}px, ${shakeY.toFixed(2)}px) rotate(${shakeTurn.toFixed(3)}deg)`,
         }}
       >
-        <div style={{ position: 'absolute', inset: 0, transformStyle: 'preserve-3d', transform: `rotateY(${(motion.turn * (single ? 1.4 : 0.6)).toFixed(3)}deg)`, filter }}>
-          {shot.layers.map((layer, index) => {
+        {panelled ? (
+          <Panels element={element} t={t} p={p} width={width} height={height} filter={filter} picture={picture} />
+        ) : null}
+        <div style={{ position: 'absolute', inset: 0, transformStyle: 'preserve-3d', transform: `rotateY(${(motion.turn * (single ? 1.4 : 0.6)).toFixed(3)}deg)`, filter, display: panelled ? 'none' : undefined }}>
+          {(panelled ? [] : shot.layers).map((layer, index) => {
             const style = layerStyle(layer.depth);
             if (layer.fill) {
               // Over-scanned so the edges never show as it moves; softly out of focus behind cut-outs.
@@ -2738,6 +2965,7 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
         {shot.dust ? <Dust t={t} width={width} height={height} push={motion.zoom} seedBase={element.id.length * 3.7} /> : null}
       </div>
       {shot.leak ? <LightLeak t={t} /> : null}
+      {shot.sweep ? <LightSweep t={t} start={element.enterAt + 0.5} width={width} height={height} /> : null}
       {/* Vignette, then grain over everything. */}
       <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 48%, rgba(0,0,0,0.52) 100%)', pointerEvents: 'none' }} />
       {shot.grain ? <Grain frame={frame} width={width} height={height} id={element.id} /> : null}
@@ -2829,7 +3057,13 @@ const elementFontVars = (element: MotionElement): React.CSSProperties | null => 
 };
 
 const SceneLayer: React.FC<{ project: MotionProject; t: number; clipSeconds: number; view: CameraView; fade: number }> = ({ project, t, clipSeconds, view, fade }) => {
-  const { elements, palette } = project.content;
+  const { palette } = project.content;
+  // Letterbox bars sit over everything in the frame, whatever order the beats came in.
+  const elements = React.useMemo(() => {
+    const all = project.content.elements;
+    const bars = all.filter((element) => element.parallax?.layout === 'letterbox');
+    return bars.length ? [...all.filter((element) => element.parallax?.layout !== 'letterbox'), ...bars] : all;
+  }, [project.content.elements]);
   const { width, height } = project.canvas;
   return (
     <CameraContext.Provider value={{ view, width, height, fade }}>
