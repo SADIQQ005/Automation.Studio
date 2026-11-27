@@ -2850,10 +2850,10 @@ const articleRuns = (text: string, highlights: { at: number; phrase: string }[])
 
 /** How each tilt turns the page, and which way it drifts while on screen. */
 const ARTICLE_TILT: Record<string, { rx: number; ry: number; rz: number; dx: number; dy: number }> = {
-  up: { rx: 16, ry: 0, rz: -1.4, dx: 0, dy: -1 },
-  down: { rx: -14, ry: 0, rz: 1.2, dx: 0, dy: 1 },
-  left: { rx: 4, ry: 13, rz: -2.4, dx: -1, dy: 0 },
-  right: { rx: 4, ry: -13, rz: 2.2, dx: 1, dy: 0 },
+  up: { rx: 17, ry: 0, rz: -1.4, dx: 0, dy: -1 },
+  down: { rx: -15, ry: 0, rz: 1.2, dx: 0, dy: 1 },
+  left: { rx: 4, ry: 17, rz: -2.6, dx: -1, dy: 0 },
+  right: { rx: 4, ry: -17, rz: 2.4, dx: 1, dy: 0 },
   flat: { rx: 0, ry: 0, rz: -0.8, dx: 0, dy: 0 },
 };
 
@@ -2871,8 +2871,9 @@ const ArticlePage: React.FC<{ element: MotionElement; t: number; width: number; 
   const ink = paper ? '#1C1B19' : '#F2EFE8';
   const muted = paper ? '#5C5A55' : '#9C9E9A';
   const chars = page.paragraphs.reduce((sum, paragraph) => sum + paragraph.text.length, 0);
-  const bodySize = Math.round(Math.max(36, Math.min(66, 68 - Math.max(0, chars - 200) / 20)));
-  const headSize = Math.round(Math.max(60, Math.min(108, 124 - page.headline.length * 0.8)));
+  // A little under full size, so the page has room to lean and drift without words leaving the frame.
+  const bodySize = Math.round(Math.max(30, Math.min(54, 56 - Math.max(0, chars - 200) / 22)));
+  const headSize = Math.round(Math.max(52, Math.min(90, 104 - page.headline.length * 0.7)));
   const pageW = width * 0.86;
   // Roughly how tall the words run, so a short article sits in the middle of the frame, not at the top.
   const measure = pageW * 0.86;
@@ -2884,92 +2885,55 @@ const ArticlePage: React.FC<{ element: MotionElement; t: number; width: number; 
     (page.byline || page.date ? 84 : 0) +
     page.paragraphs.reduce((sum, paragraph) => sum + lines(paragraph.text, bodySize, 0.46) * bodySize * 1.5 + bodySize * 0.7, 0);
   const top = Math.max(height * 0.04, Math.min(height * 0.2, (height - textHeight) / 2 - height * 0.07));
-  const highlight = (at: number) => ease3(clamp01((local - at) / 0.75));
-
-  // Where each paragraph and highlighted phrase sits on the page, measured from the laid-out text
-  // (layout ignores the tilt and the moves, so this stays the same from frame to frame).
-  const wrapRef = React.useRef<HTMLDivElement | null>(null);
-  const [laid, setLaid] = React.useState<{ spots: Record<string, { top: number; bottom: number }>; bottom: number } | null>(null);
-  React.useLayoutEffect(() => {
-    const wrap = wrapRef.current;
-    if (!wrap) return;
-    const spots: Record<string, { top: number; bottom: number }> = {};
-    wrap.querySelectorAll<HTMLElement>('[data-focus]').forEach((node) => {
-      let y = 0;
-      let at: HTMLElement | null = node;
-      while (at && at !== wrap) {
-        y += at.offsetTop;
-        at = at.offsetParent as HTMLElement | null;
-      }
-      const key = node.dataset.focus!;
-      if (!spots[key]) spots[key] = { top: y, bottom: y + node.offsetHeight };
-    });
-    const next = { spots, bottom: wrap.offsetHeight };
-    setLaid((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
-  });
-
-  // The page eases so each new paragraph, and then each highlight, comes into the middle of the frame
-  // before its sweep begins: slowly, and never further than the end of the text.
-  const textTop = top + height * 0.07;
-  const scrollLimit = laid ? Math.min(0, height * 0.86 - (textTop + laid.bottom)) : 0;
-  const focusEvents = [
-    ...page.paragraphs.flatMap((paragraph, index) => (paragraph.at > 0 ? [{ at: paragraph.at, key: `p${index}`, kind: 'paragraph' as const }] : [])),
-    ...page.highlights.map((entry) => ({ at: entry.at, key: `h${entry.at}`, kind: 'highlight' as const })),
-  ].sort((a, b) => a.at - b.at);
-  let offset = 0;
-  if (laid) {
-    let held = 0;
-    for (const event of focusEvents) {
-      const spot = laid.spots[event.key];
-      if (!spot) continue;
-      // A paragraph is kept whole on screen; a highlight is brought towards the middle if it is outside the calm band.
-      const screenTop = textTop + spot.top + held;
-      const screenBottom = textTop + spot.bottom + held;
-      let target = held;
-      if (event.kind === 'highlight') {
-        const centre = (screenTop + screenBottom) / 2;
-        if (centre < height * 0.28 || centre > height * 0.66) target = held + (height * 0.47 - centre);
-      } else if (screenBottom > height * 0.84) {
-        target = held + (height * 0.84 - screenBottom);
-        if (screenTop + (target - held) < height * 0.14) target = held + (height * 0.14 - screenTop);
-      }
-      target = Math.max(scrollLimit, Math.min(0, target));
-      const start = event.at - 1.0;
-      const q = ease3(clamp01((local - start) / 1.6));
-      offset = held + (target - held) * q;
-      if (local < start) {
-        offset = held;
-        break;
-      }
-      held = target;
-    }
-  }
+  /**
+   * How far a hand-drawn highlight has got: about as long as a person takes to run a marker along
+   * the words (longer phrases take longer), easing in and out with a slight unevenness in the pace.
+   */
+  const stroke = (at: number, length: number) => {
+    const seconds = Math.max(1.2, Math.min(3.2, 0.8 + length * 0.032));
+    const x = clamp01((local - at) / seconds);
+    const eased = 0.6 * x + 0.4 * smooth(x);
+    return clamp01(eased + 0.012 * Math.sin(x * Math.PI * 5) * Math.sin(x * Math.PI));
+  };
   const runsFor = (text: string) =>
-    articleRuns(text, page.highlights).map((run, index) => {
-      const q = run.highlightAt === null ? 0 : highlight(run.highlightAt);
-      const style: React.CSSProperties = {
-        fontWeight: run.heavy ? 700 : undefined,
-        color: run.heavy && !q ? '#00D45A' : undefined,
-      };
-      if (run.highlightAt !== null && q > 0) {
-        // A marker stroke: green swept left to right behind the words, which go dark once it covers them.
-        Object.assign(style, {
-          backgroundImage: 'linear-gradient(#00D45A, #00D45A)',
-          backgroundRepeat: 'no-repeat',
-          backgroundPosition: '0 55%',
-          backgroundSize: `${(q * 100).toFixed(2)}% 86%`,
-          color: q > 0.45 ? '#0F1110' : undefined,
-          padding: '0 0.12em',
-          margin: '0 -0.12em',
-          borderRadius: '0.08em',
-          mixBlendMode: paper ? 'multiply' : undefined,
-        } as React.CSSProperties);
+    articleRuns(text, page.highlights).flatMap((run, index) => {
+      if (run.highlightAt === null || local < run.highlightAt) {
+        return [
+          <span key={index} style={{ fontWeight: run.heavy ? 700 : undefined, color: run.heavy ? '#00D45A' : undefined }}>
+            {run.text}
+          </span>,
+        ];
       }
-      return (
-        <span key={index} style={style} data-focus={run.highlightAt === null ? undefined : `h${run.highlightAt}`}>
-          {run.text}
-        </span>
-      );
+      // The marker moves word by word: each word fills as the pen passes it and turns dark once covered,
+      // with a slightly different height and line to each pass, as a hand would draw it.
+      const reach = stroke(run.highlightAt, run.text.length) * run.text.length;
+      const words = run.text.match(/\S+\s*/g) ?? [run.text];
+      let from = 0;
+      return words.map((word, w) => {
+        const start = from;
+        from += word.length;
+        const fill = clamp01((reach - start) / Math.max(1, word.trimEnd().length));
+        const wobble = seeded(index * 31 + w * 7 + Math.round(run.highlightAt! * 10));
+        const style: React.CSSProperties = { fontWeight: run.heavy ? 700 : undefined };
+        if (fill > 0) {
+          Object.assign(style, {
+            backgroundImage: 'linear-gradient(#00D45A, #00D45A)',
+            backgroundRepeat: 'no-repeat',
+            backgroundPosition: `0 ${(52 + wobble * 6).toFixed(1)}%`,
+            backgroundSize: `${(fill * 100).toFixed(2)}% ${(80 + wobble * 9).toFixed(1)}%`,
+            color: fill > 0.6 ? '#0F1110' : undefined,
+            padding: w === 0 ? '0 0 0 0.12em' : undefined,
+            margin: w === 0 ? '0 0 0 -0.12em' : undefined,
+            borderRadius: '0.06em',
+            mixBlendMode: paper ? 'multiply' : undefined,
+          } as React.CSSProperties);
+        }
+        return (
+          <span key={`${index}-${w}`} style={style}>
+            {word}
+          </span>
+        );
+      });
     });
   return (
     <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: '#1B1C1E', perspective: 1700 }}>
@@ -2986,10 +2950,9 @@ const ArticlePage: React.FC<{ element: MotionElement; t: number; width: number; 
           boxShadow: '0 40px 120px rgba(0,0,0,0.55)',
           transformOrigin: '50% 35%',
           transform: [
-            // A slow drift the way the page leans, small enough that nothing leaves the frame.
-            `translate(${(tilt.dx * glide * width * 0.025).toFixed(2)}px, ${(tilt.dy * glide * height * 0.035 + offset).toFixed(2)}px)`,
+            `translate(${(tilt.dx * glide * width * 0.07).toFixed(2)}px, ${(tilt.dy * glide * height * 0.12).toFixed(2)}px)`,
             `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) rotateZ(${tilt.rz}deg)`,
-            `scale(${(0.9 + 0.05 * settle + 0.025 * p).toFixed(4)})`,
+            `scale(${(0.94 + 0.06 * settle + 0.05 * p).toFixed(4)})`,
           ].join(' '),
           opacity: settle,
           color: ink,
@@ -3003,7 +2966,7 @@ const ArticlePage: React.FC<{ element: MotionElement; t: number; width: number; 
             <div style={{ position: 'absolute', inset: 0, opacity: 0.22, mixBlendMode: 'multiply', backgroundImage: 'radial-gradient(rgba(60,50,40,0.5) 1px, transparent 1.4px)', backgroundSize: '5px 5px' }} />
           </>
         ) : null}
-        <div ref={wrapRef} style={{ position: 'relative' }}>
+        <div style={{ position: 'relative' }}>
           {page.source ? (
             <div style={{ fontFamily: 'var(--font-body)', fontSize: 24, letterSpacing: '0.24em', textTransform: 'uppercase', color: muted, marginBottom: 18 }}>{page.source}</div>
           ) : null}
@@ -3024,7 +2987,6 @@ const ArticlePage: React.FC<{ element: MotionElement; t: number; width: number; 
             return (
               <p
                 key={index}
-                data-focus={`p${index}`}
                 style={{
                   margin: `0 0 ${bodySize * 0.7}px`,
                   fontSize: bodySize,
