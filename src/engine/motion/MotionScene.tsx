@@ -2804,6 +2804,185 @@ const InsetElement: React.FC<{ element: MotionElement; state: ElementState; asse
   );
 };
 
+/** A book face for quoted articles, falling back to what every Mac has. */
+const ARTICLE_SERIF = "'EB Garamond', 'Garamond', 'Iowan Old Style', 'Baskerville', Georgia, 'Times New Roman', serif";
+
+/** One stretch of an article paragraph: plain, heavy, or under a highlight that sweeps in at a time. */
+interface ArticleRun {
+  text: string;
+  heavy: boolean;
+  highlightAt: number | null;
+}
+
+/** Splits a paragraph into runs, finding each highlight phrase (first match, any case) and !!heavy!! words. */
+const articleRuns = (text: string, highlights: { at: number; phrase: string }[]): ArticleRun[] => {
+  const heavy: [number, number][] = [];
+  let plain = '';
+  let last = 0;
+  for (const match of text.matchAll(/!!(.+?)!!/g)) {
+    plain += text.slice(last, match.index);
+    heavy.push([plain.length, plain.length + match[1].length]);
+    plain += match[1];
+    last = match.index! + match[0].length;
+  }
+  plain += text.slice(last);
+  const lower = plain.toLowerCase();
+  const marks: { from: number; to: number; at: number }[] = [];
+  for (const highlight of highlights) {
+    const needle = highlight.phrase.toLowerCase().trim();
+    const from = needle ? lower.indexOf(needle) : -1;
+    if (from < 0 || marks.some((mark) => from < mark.to && from + needle.length > mark.from)) continue;
+    marks.push({ from, to: from + needle.length, at: highlight.at });
+  }
+  const cuts = new Set<number>([0, plain.length]);
+  for (const mark of marks) cuts.add(mark.from).add(mark.to);
+  for (const [a, b] of heavy) cuts.add(a).add(b);
+  const points = [...cuts].sort((a, b) => a - b);
+  const runs: ArticleRun[] = [];
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const [a, b] = [points[i], points[i + 1]];
+    if (a === b) continue;
+    const mark = marks.find((entry) => a >= entry.from && b <= entry.to);
+    runs.push({ text: plain.slice(a, b), heavy: heavy.some(([x, y]) => a >= x && b <= y), highlightAt: mark ? mark.at : null });
+  }
+  return runs;
+};
+
+/** How each tilt turns the page, and which way it drifts while on screen. */
+const ARTICLE_TILT: Record<string, { rx: number; ry: number; rz: number; dx: number; dy: number }> = {
+  up: { rx: 17, ry: 0, rz: -1.4, dx: 0, dy: -1 },
+  down: { rx: -15, ry: 0, rz: 1.2, dx: 0, dy: 1 },
+  left: { rx: 4, ry: 17, rz: -2.6, dx: -1, dy: 0 },
+  right: { rx: 4, ry: -17, rz: 2.4, dx: 1, dy: 0 },
+  flat: { rx: 0, ry: 0, rz: -0.8, dx: 0, dy: 0 },
+};
+
+/** A quoted article: the source's own words set on a page that leans one way and slowly drifts that way. */
+const ArticlePage: React.FC<{ element: MotionElement; t: number; width: number; height: number }> = ({ element, t, width, height }) => {
+  const page = element.parallax!.article!;
+  const local = t - element.enterAt;
+  const span = Math.max(3, (element.exitAt ?? element.enterAt + 8) - element.enterAt);
+  const p = clamp01(local / span);
+  const tilt = ARTICLE_TILT[page.tilt] ?? ARTICLE_TILT.up;
+  const glide = cameraPath(p) - 0.5;
+  // The page settles from slightly further back as the shot opens.
+  const settle = ease3(clamp01(local / 1.1));
+  const paper = page.paper;
+  const ink = paper ? '#1C1B19' : '#F2EFE8';
+  const muted = paper ? '#5C5A55' : '#9C9E9A';
+  const chars = page.paragraphs.reduce((sum, paragraph) => sum + paragraph.text.length, 0);
+  const bodySize = Math.round(Math.max(36, Math.min(66, 68 - Math.max(0, chars - 200) / 20)));
+  const headSize = Math.round(Math.max(60, Math.min(108, 124 - page.headline.length * 0.8)));
+  const pageW = width * 0.86;
+  // Roughly how tall the words run, so a short article sits in the middle of the frame, not at the top.
+  const measure = pageW * 0.86;
+  const lines = (text: string, size: number, ratio: number) => Math.max(1, Math.ceil((text.length * size * ratio) / measure));
+  const textHeight =
+    (page.source ? 42 : 0) +
+    (page.section ? 44 : 0) +
+    (page.headline ? lines(page.headline, headSize, 0.5) * headSize * 1.08 + 26 : 0) +
+    (page.byline || page.date ? 84 : 0) +
+    page.paragraphs.reduce((sum, paragraph) => sum + lines(paragraph.text, bodySize, 0.46) * bodySize * 1.5 + bodySize * 0.7, 0);
+  const top = Math.max(height * 0.04, Math.min(height * 0.2, (height - textHeight) / 2 - height * 0.07));
+  const highlight = (at: number) => ease3(clamp01((local - at) / 0.75));
+  const runsFor = (text: string) =>
+    articleRuns(text, page.highlights).map((run, index) => {
+      const q = run.highlightAt === null ? 0 : highlight(run.highlightAt);
+      const style: React.CSSProperties = {
+        fontWeight: run.heavy ? 700 : undefined,
+        color: run.heavy && !q ? '#00D45A' : undefined,
+      };
+      if (run.highlightAt !== null && q > 0) {
+        // A marker stroke: green swept left to right behind the words, which go dark once it covers them.
+        Object.assign(style, {
+          backgroundImage: 'linear-gradient(#00D45A, #00D45A)',
+          backgroundRepeat: 'no-repeat',
+          backgroundPosition: '0 55%',
+          backgroundSize: `${(q * 100).toFixed(2)}% 86%`,
+          color: q > 0.45 ? '#0F1110' : undefined,
+          padding: '0 0.12em',
+          margin: '0 -0.12em',
+          borderRadius: '0.08em',
+          mixBlendMode: paper ? 'multiply' : undefined,
+        } as React.CSSProperties);
+      }
+      return (
+        <span key={index} style={style}>
+          {run.text}
+        </span>
+      );
+    });
+  return (
+    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: '#1B1C1E', perspective: 1700 }}>
+      <div
+        style={{
+          position: 'absolute',
+          left: (width - pageW) / 2,
+          top,
+          width: pageW,
+          minHeight: height * 1.2,
+          padding: `${height * 0.07}px ${pageW * 0.07}px`,
+          boxSizing: 'border-box',
+          background: paper ? '#D9D3C6' : '#0C0C0D',
+          boxShadow: '0 40px 120px rgba(0,0,0,0.55)',
+          transformOrigin: '50% 35%',
+          transform: [
+            `translate(${(tilt.dx * glide * width * 0.07).toFixed(2)}px, ${(tilt.dy * glide * height * 0.12).toFixed(2)}px)`,
+            `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) rotateZ(${tilt.rz}deg)`,
+            `scale(${(0.94 + 0.06 * settle + 0.05 * p).toFixed(4)})`,
+          ].join(' '),
+          opacity: settle,
+          color: ink,
+          fontFamily: ARTICLE_SERIF,
+        }}
+      >
+        {paper ? (
+          <>
+            {/* The fold of a newspaper page, and the grain of newsprint. */}
+            <div style={{ position: 'absolute', top: 0, bottom: 0, left: '36%', width: 2, background: 'rgba(40,36,30,0.35)', boxShadow: '6px 0 18px rgba(0,0,0,0.12)' }} />
+            <div style={{ position: 'absolute', inset: 0, opacity: 0.22, mixBlendMode: 'multiply', backgroundImage: 'radial-gradient(rgba(60,50,40,0.5) 1px, transparent 1.4px)', backgroundSize: '5px 5px' }} />
+          </>
+        ) : null}
+        <div style={{ position: 'relative' }}>
+          {page.source ? (
+            <div style={{ fontFamily: 'var(--font-body)', fontSize: 24, letterSpacing: '0.24em', textTransform: 'uppercase', color: muted, marginBottom: 18 }}>{page.source}</div>
+          ) : null}
+          {page.section ? (
+            <div style={{ fontFamily: 'var(--font-body)', fontWeight: 700, fontSize: 22, letterSpacing: '0.16em', textTransform: 'uppercase', color: '#00D45A', marginBottom: 22 }}>{page.section}</div>
+          ) : null}
+          {page.headline ? (
+            <div style={{ fontSize: headSize, lineHeight: 1.08, fontWeight: 700, fontStyle: paper ? 'italic' : undefined, letterSpacing: '-0.01em', marginBottom: 26 }}>{runsFor(page.headline)}</div>
+          ) : null}
+          {page.byline || page.date ? (
+            <div style={{ borderTop: `1px solid ${paper ? 'rgba(28,27,25,0.25)' : 'rgba(242,239,232,0.18)'}`, paddingTop: 18, marginBottom: 40, fontSize: 24, letterSpacing: '0.06em', textTransform: 'uppercase', color: muted, display: 'flex', gap: 34 }}>
+              {page.byline ? <span>By {page.byline}</span> : null}
+              {page.date ? <span>{page.date}</span> : null}
+            </div>
+          ) : null}
+          {page.paragraphs.map((paragraph, index) => {
+            const q = ease3(clamp01((local - paragraph.at) / 0.7));
+            return (
+              <p
+                key={index}
+                style={{
+                  margin: `0 0 ${bodySize * 0.7}px`,
+                  fontSize: bodySize,
+                  lineHeight: 1.5,
+                  opacity: paragraph.at <= 0 ? 1 : q,
+                  transform: paragraph.at <= 0 ? undefined : `translateY(${((1 - q) * 14).toFixed(1)}px)`,
+                  textIndent: index === 0 ? undefined : '1.4em',
+                }}
+              >
+                {runsFor(paragraph.text)}
+              </p>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 /** The edit's fonts, so maps, charts and timelines inside it are set in the same type. */
 const EditTypeContext = React.createContext<ThemeTypography | null>(null);
 
@@ -2939,6 +3118,7 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
         }}
       >
         {shot.scene ? <EmbeddedScene element={element} assets={assets} /> : null}
+        {shot.article ? <ArticlePage element={element} t={t} width={width} height={height} /> : null}
         {panelled ? (
           <Panels element={element} t={t} p={p} width={width} height={height} filter={filter} picture={picture} />
         ) : null}

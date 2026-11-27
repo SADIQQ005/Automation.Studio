@@ -230,3 +230,54 @@ describe('phase 4: samples, end and polish', () => {
     expect(built.elements.find((element) => element.textStyle === 'lower')!.exitAt).toBe(3);
   });
 });
+
+describe('article shots', () => {
+  const script = [
+    '0:00 shot "Shenzhen 1980"',
+    '0:04 article "The New York Times" "Russian Says Kremlin Faked \'Terror Attacks\'" | by "Patrick E. Tyler" | date "Feb. 1, 2002" | section "World" | tilt left | dissolve',
+    '0:04.5 > Boris A. Berezovsky said he had evidence about the *apartment-house explosions* of 1999.',
+    '0:06 > More than 300 people were killed.',
+    '0:08 highlight "300 people"',
+    '0:12 shot "Dock worker"',
+  ].join('\n');
+  const built = build(script);
+  const article = built.elements.find((element) => element.parallax?.layout === 'article')!;
+  const page = article.parallax!.article!;
+
+  it('reads the source, headline, byline, date, section and tilt', () => {
+    expect(built.problems).toEqual([]);
+    expect(page.source).toBe('The New York Times');
+    expect(page.headline).toBe("Russian Says Kremlin Faked 'Terror Attacks'");
+    expect(page.byline).toBe('Patrick E. Tyler');
+    expect(page.date).toBe('Feb. 1, 2002');
+    expect(page.section).toBe('World');
+    expect(page.tilt).toBe('left');
+    expect(page.paper).toBe(false);
+  });
+
+  it('adds > lines as paragraphs and turns *marks* and highlight beats into timed highlights', () => {
+    expect(page.paragraphs.map((paragraph) => paragraph.at)).toEqual([0.5, 2]);
+    expect(page.paragraphs[0].text).not.toContain('*');
+    expect(page.highlights).toEqual([
+      { at: 1.7, phrase: 'apartment-house explosions' },
+      { at: 4, phrase: '300 people' },
+    ]);
+  });
+
+  it('cuts like a shot and varies the tilt when none is named', () => {
+    expect(article.parallax!.transition?.kind).toBe('dissolve');
+    expect(article.exitAt).toBe(12);
+    const two = build('0:00 article "A" "One"\n0:04 article "B" "Two"\n0:08 article "C" "Three" | paper').elements;
+    expect(new Set(two.map((element) => element.parallax!.article!.tilt)).size).toBe(3);
+    expect(two[2].parallax!.article!.paper).toBe(true);
+  });
+
+  it('says when a highlight is not in the text', () => {
+    expect(build('0:00 article "A" "Headline" "Some words."\n0:02 highlight "missing words"').problems[0]).toMatch(/not in the article/);
+  });
+
+  it('still makes a plain highlight text beat when no article is on screen', () => {
+    expect(build('0:00 highlight "Words"').elements[0].kind).toBe('text');
+  });
+});
+

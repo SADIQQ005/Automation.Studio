@@ -1964,7 +1964,9 @@ export interface MotionParallax {
   focusX?: number;
   focusY?: number;
   /** Not a plain shot: a split screen, a collage grid, a picture-in-picture inset, or letterbox bars. */
-  layout?: 'split' | 'grid' | 'inset' | 'letterbox' | 'map' | 'chart' | 'timeline';
+  layout?: 'split' | 'grid' | 'inset' | 'letterbox' | 'map' | 'chart' | 'timeline' | 'article';
+  /** Article shots: the source's own words set on a tilted page. */
+  article?: MotionArticle;
   /** Map, chart and timeline shots: the whole scene from that page, built from the beats in the edit look. */
   scene?: MapProject | ChartProject | TimelineProject;
   /** Split screens: stacked top and bottom instead of side by side. */
@@ -1983,6 +1985,24 @@ export interface MotionParallax {
   defocus?: boolean;
   /** A soft band of light passes across once. */
   sweep?: boolean;
+}
+
+/**
+ * A newspaper, journal or report quoted on screen: its source, headline and byline over the
+ * paragraphs, on a page tilted one way that drifts slowly the same way, with green highlights
+ * sweeping over the words in context. Times are seconds from the start of the shot.
+ */
+export interface MotionArticle {
+  source: string;
+  headline: string;
+  byline: string;
+  date: string;
+  section: string;
+  tilt: 'up' | 'down' | 'left' | 'right' | 'flat';
+  /** A cream newsprint page with dark ink, instead of off-white words on black. */
+  paper: boolean;
+  paragraphs: { at: number; text: string }[];
+  highlights: { at: number; phrase: string }[];
 }
 
 /** A cut between shots: cut, dissolve, dip, whip, push, slide, zoom, flash, burn or glide. */

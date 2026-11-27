@@ -349,6 +349,11 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <span className="font-mono">neutral, archival, faded, punchy, night, bleach, emerald, bw, sepia</span>; <span className="font-mono">grade faded</span> on its own line sets it for every shot after.
           </div>
           <div>
+            <b>Articles</b> — <span className="font-mono">article "The New York Times" "Headline" | by "Name" | date "Feb. 1, 2002" | section "World" | tilt up</span>, then{' '}
+            <span className="font-mono">0:05 &gt; the paragraph exactly as printed, with *words in context*</span> and <span className="font-mono">0:08 highlight "a phrase"</span>. Tilts: up, down, left, right, flat;{' '}
+            <span className="font-mono">| paper</span> for cream newsprint.
+          </div>
+          <div>
             <b>Maps, charts, timelines</b> — <span className="font-mono">map | dissolve</span> then lines like <span className="font-mono">0:05 &gt; China | names</span>,{' '}
             <span className="font-mono">0:08 &gt; Shenzhen -&gt; Hong Kong</span> (any map beat: invade, strike, badges, areas, eras…);{' '}
             <span className="font-mono">chart line "GDP" "trillion $" 1980=0.19 2000=1.2 2020=14.7</span> (also bar, pie; <span className="font-mono">| series "A" "B"</span> with 1980=1/2);{' '}

@@ -152,6 +152,35 @@ timeline 1978 "Reform begins" 1980 "Shenzhen zone" 1992 "Southern tour" | stop 1
 - `| strip` gives a scrolling year strip instead.
 - `| counter` gives a big rolling year.
 
+## Articles, papers and documents
+
+When the source is known, put its own words on screen:
+
+```
+0:20   article "The New York Times" "Russian Says Kremlin Faked 'Terror Attacks'" | by "Patrick E. Tyler" | date "Feb. 1, 2002" | section "World" | tilt up
+0:20.6 > Intensifying his battle with the Kremlin, the Russian oligarch Boris A. Berezovsky said today that ... *apartment-house explosions in September 1999* that killed more than 300 people.
+0:27   article "Book excerpt" | tilt left | dissolve
+0:27   > In a presidential poll taken in August 1999, Putin had garnered less than 2 percent support. ...
+0:29   highlight "Putin had garnered less than 2 percent support"
+0:31.5 highlight "53 percent of the vote"
+```
+
+- **The article line:** `article "Source" "Headline"`. An optional third quoted part is the first paragraph.
+  - `newspaper`, `clipping`, `journal`, `document` and `excerpt` work the same.
+  - Settings: `| by "…"`, `| date "…"`, `| section "…"`.
+- **Paragraphs:** each `>` line after it is the next paragraph, fading in at its time.
+  - Copy the text exactly as published.
+- **Highlights:**
+  - `*words*` in a paragraph get a green marker sweep a moment after the paragraph appears.
+  - `highlight "phrase"` sweeps any words in the headline or text at that beat's time.
+  - Highlighted words turn dark on the green so they stay readable.
+  - `!!words!!` are set heavy in green.
+- **Tilt:** `tilt up`, `tilt down`, `tilt left`, `tilt right` or `tilt flat`. The page leans that way and drifts slowly the same way while on screen.
+  - With no tilt named, articles take turns: up, left, down, right.
+- **The page:** off-white words on a black page over the charcoal frame by default.
+  - `| paper` gives a cream newsprint page with dark ink and a fold.
+- Articles cut in and out like shots, and take `focus pull` and `defocus`.
+
 ## Samples
 
 The Edit page has three samples under **Load a sample**:

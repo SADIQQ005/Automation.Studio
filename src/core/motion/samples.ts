@@ -117,12 +117,16 @@ const TOUR = `# Every preset once: moves, cuts, reveals, grades, layouts, text, 
 1:42 timeline 1970 "One" 1980 "Two" 1990 "Three" 2000 "Four" | dissolve
 1:46 timeline 1970 1980 1990 2000 | counter | dissolve
 1:50 timeline 1970 1980 1990 2000 | strip | dissolve
-1:54 shot "Photo C" | dissolve
-1:56 end | dip
+1:54 article "Source" "A headline as it was printed" | by "Writer" | date "Date" | section "Section" | tilt up | dissolve
+1:54.5 > The paragraph goes here exactly as it was printed, with *the words in context* marked.
+1:56 article "Book excerpt" "The second article" "A second page, leaning the other way on cream newsprint." | tilt left | paper | whip left
+1:57 highlight "leaning the other way"
+1:58 shot "Photo C" | dissolve
+2:00 end | dip
 `;
 
 export const EDIT_SAMPLES: EditSample[] = [
   { id: 'china', name: 'Economics: Shenzhen opens up', note: 'Stills, a dateline and lower thirds, a map, a line chart and a timeline, about 50 seconds.', script: CHINA },
   { id: 'korea', name: 'Geopolitics: the Korean front', note: 'Letterbox, bleach grade, a map invasion with tanks, a split screen, a collage and a bar chart.', script: KOREA },
-  { id: 'tour', name: 'Every preset (render check)', note: 'Each move, cut, reveal, grade, layout, text style, map, chart and timeline once, about two minutes.', script: TOUR },
+  { id: 'tour', name: 'Every preset (render check)', note: 'Each move, cut, reveal, grade, layout, text style, map, chart, timeline and article once, about two minutes.', script: TOUR },
 ];

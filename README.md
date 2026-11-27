@@ -173,6 +173,11 @@ menu; their drawing lives on inside these shots.)
 - **Timelines:** `timeline` then years, each with an optional quoted caption; the cards stack in
   turn. `| stop 1992` lands on a year; `| strip` scrolls a year strip instead.
 
+**Articles:** `article "Source" "Headline" | by "…" | date "…" | section "…" | tilt up` sets a
+newspaper, journal or book passage on a tilted page that drifts the way it leans; `>` lines add the
+paragraphs, and `*words*` or `highlight "phrase"` sweep a green marker over the lines in context.
+`| paper` gives cream newsprint. See the beat guide for the full form.
+
 `style clean` or `style notes` still switch to the older explainer looks.
 
 ## Motion Graphics (beats reference)

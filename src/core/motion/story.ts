@@ -8,6 +8,7 @@ import type {
   MotionCameraKey,
   MotionContent,
   MotionElement,
+  MotionArticle,
   MotionParallax,
   MotionParallaxLayer,
   MotionTransition,
@@ -353,8 +354,28 @@ const TEXT_ENTER: Partial<Record<MotionTextStyle, MotionEnter>> = {
 const MARGIN_X = 250;
 const TEXT_LEFT = 310;
 
+/** Beat words that set an article on screen. */
+const ARTICLE_WORDS = new Set(['article', 'newspaper', 'clipping', 'journal', 'document', 'excerpt']);
+const ARTICLE_TILTS: MotionArticle['tilt'][] = ['up', 'left', 'down', 'right'];
+
+/** The words of an article as plain text, without the green and heavy marks. */
+const articlePlain = (text: string) => text.replace(/!!(.+?)!!/g, '$1').replace(/\*(.+?)\*/g, '$1');
+
+/** True when a phrase is somewhere in the article's headline or paragraphs. */
+export function articleHas(page: MotionArticle, phrase: string) {
+  const needle = phrase.toLowerCase().trim();
+  return !!needle && [page.headline, ...page.paragraphs.map((paragraph) => paragraph.text)].some((text) => articlePlain(text).toLowerCase().includes(needle));
+}
+
+/** Adds a paragraph; words marked *like this* become highlights that sweep in a moment after it appears. */
+export function addParagraph(page: MotionArticle, text: string, at: number) {
+  const marked = [...text.matchAll(/\*(.+?)\*/g)].map((match) => match[1]);
+  page.paragraphs.push({ at, text: text.replace(/\*(.+?)\*/g, '$1') });
+  marked.forEach((phrase, index) => page.highlights.push({ at: at + 1.2 + index * 1.1, phrase }));
+}
+
 /** A shot that fills the frame (one picture, a parallax, a split screen or a collage), as against an inset or bars. */
-const FULL_LAYOUTS = new Set(['split', 'grid', 'map', 'chart', 'timeline']);
+const FULL_LAYOUTS = new Set(['split', 'grid', 'map', 'chart', 'timeline', 'article']);
 const isFullShot = (element: MotionElement) => element.kind === 'parallax' && (!element.parallax?.layout || FULL_LAYOUTS.has(element.parallax.layout));
 
 /** Grade words a beat may use, and the names they stand for. */
@@ -626,6 +647,8 @@ export function buildMotionStory(
   const scenes: { element: MotionElement; where: string; map: string[]; build: (seconds: number) => void }[] = [];
   /** The map shot that "> beats" add to. */
   let currentScene: (typeof scenes)[number] | null = null;
+  /** Articles take turns tilting up, left, down and right unless a beat names the tilt. */
+  let articleTurn = 0;
   /** Where an "end" beat stops the edit. */
   let endSecond: number | null = null;
   /** The grade every shot gets unless it names one; a "grade" beat changes it. */
@@ -662,8 +685,14 @@ export function buildMotionStory(
     const commandMatch = /^([a-z-]+)\s*(.*)$/i.exec(body);
     // "> China | names" adds a map beat to the map shot on screen, timed from when that shot began.
     if (body.startsWith('>')) {
+      // On an article, "> text" is the next paragraph, appearing at its time.
+      const page = currentScene?.element.parallax?.article;
+      if (currentScene && page) {
+        addParagraph(page, body.slice(1).trim().replace(/^["“]|["”]$/g, ''), Math.max(0, at - currentScene.element.enterAt));
+        return;
+      }
       if (!currentScene || currentScene.element.parallax?.layout !== 'map') {
-        problems.push(`${where}: a "> beat" belongs to a map shot; start one first with "map".`);
+        problems.push(`${where}: a "> beat" belongs to a map shot or an article; start one first with "map" or "article".`);
         return;
       }
       const relative = Math.max(0, at - currentScene.element.enterAt);
@@ -711,8 +740,10 @@ export function buildMotionStory(
       : command === 'map' || command === 'globe' ? 'map'
       : command === 'chart' || command === 'graph' ? 'chart'
       : command === 'timeline' || command === 'years' ? 'timeline'
+      : ARTICLE_WORDS.has(command) ? 'article'
       : undefined;
-    const isScene = layout === 'map' || layout === 'chart' || layout === 'timeline';
+    const isScene = layout === 'map' || layout === 'chart' || layout === 'timeline' || layout === 'article';
+    const articleBits: { by?: string; date?: string; section?: string; tilt?: MotionArticle['tilt']; paper?: boolean } = {};
     let seriesNames: string[] = [];
     let sourceText = '';
     let stopYear: string | null = null;
@@ -759,6 +790,26 @@ export function buildMotionStory(
           if (['counter', 'strip', 'stack', 'cards'].includes(key)) {
             flags.add(key);
             continue;
+          }
+          if (layout === 'article') {
+            const bit = /^(by|date|dated|section|desk)\s+["“]?(.+?)["”]?$/i.exec(option.trim());
+            const tilt = /^tilt(?:ed)?\s+(up|down|left|right|flat|none)$/.exec(key);
+            if (bit) {
+              const word = bit[1].toLowerCase();
+              if (word === 'by') articleBits.by = bit[2];
+              else if (word.startsWith('date')) articleBits.date = bit[2];
+              else articleBits.section = bit[2];
+              continue;
+            }
+            if (tilt) {
+              articleBits.tilt = tilt[1] === 'none' ? 'flat' : (tilt[1] as MotionArticle['tilt']);
+              continue;
+            }
+            if (key === 'paper' || key === 'newsprint' || key === 'print') {
+              articleBits.paper = true;
+              continue;
+            }
+            if (key === 'dark') continue;
           }
         }
         const gradeMatch = new RegExp(`^(?:grade|look|colou?r grade)\\s+(${GRADE_WORDS}|none)$`).exec(key) ?? new RegExp(`^(${GRADE_WORDS})$`).exec(key);
@@ -903,8 +954,21 @@ export function buildMotionStory(
         lastImage = element.id;
         break;
       }
-      case 'tag':
       case 'highlight':
+      case 'mark':
+      case 'marker':
+        // With an article on screen, "highlight "phrase"" sweeps green over those words now.
+        if (currentScene?.element.parallax?.article) {
+          const page = currentScene.element.parallax.article;
+          const phrases = quoted(rest);
+          for (const phrase of phrases.length ? phrases : [rest]) {
+            if (!articleHas(page, phrase)) problems.push(`${where}: "${phrase}" is not in the article's text, so there is nothing to highlight.`);
+            else page.highlights.push({ at: Math.max(0, at - currentScene.element.enterAt), phrase });
+          }
+          break;
+        }
+      // falls through to a text beat when there is no article
+      case 'tag':
       case 'label':
       case 'smallcaps':
       case 'title':
@@ -1898,6 +1962,46 @@ export function buildMotionStory(
         }
         break;
       }
+      case 'article':
+      case 'newspaper':
+      case 'clipping':
+      case 'journal':
+      case 'document':
+      case 'excerpt': {
+        // An article from a known source, set on the frame: article "Source" "Headline" "First paragraph".
+        const [source = '', headline = '', first = ''] = quoted(rest);
+        const tilt = articleBits.tilt ?? ARTICLE_TILTS[articleTurn++ % ARTICLE_TILTS.length];
+        const page: MotionArticle = {
+          source,
+          headline,
+          byline: articleBits.by ?? '',
+          date: articleBits.date ?? '',
+          section: articleBits.section ?? '',
+          tilt,
+          paper: !!articleBits.paper,
+          paragraphs: [],
+          highlights: [],
+        };
+        if (first) addParagraph(page, first, 0);
+        const element = newMotionElement('parallax', {
+          id: id('article'),
+          name: alias ?? (headline.slice(0, 40) || 'article'),
+          width: W,
+          height: H,
+          parallax: { layers: [], move: 'hold', strength: 0, grade: 'none', title: '', caption: '', grain: false, dust: false, shake: false, leak: false, fog: false, layout: 'article', article: page, ...(flags.has('focus pull') || flags.has('pull focus') ? { pull: true } : {}), ...(flags.has('defocus') ? { defocus: true } : {}) },
+        });
+        element.x = W / 2;
+        element.y = H / 2;
+        element.enterAt = at;
+        element.exitAt = until;
+        cutIn(element, transition, at);
+        if (!source && !headline) problems.push(`${where}: an article needs at least its source, e.g. article "The New York Times" "Headline".`);
+        const entry: (typeof scenes)[number] = { element, where, map: [], build: () => undefined };
+        scenes.push(entry);
+        currentScene = entry;
+        drafts.push({ element, placement: { kind: 'at', x: W / 2, y: H / 2 }, scene, follows: null, sized: true });
+        break;
+      }
       case 'grade':
       case 'look': {
         // Sets the grade for every shot after it: grade archival.
@@ -2575,7 +2679,7 @@ export function buildMotionStory(
         break;
       }
       default:
-        problems.push(`${where}: "${command}" is not something the story knows. Try shot, split, grid, inset, letterbox, grade, map, chart, timeline, lower, dateline, style, fonts, image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, meter, gauge, flag, pulse, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear; and for the clean look box, typed, chip, country, branches, fill, check, strike, person, cross, dim, chain, add, link, balance, load, tip, swap or replace.`);
+        problems.push(`${where}: "${command}" is not something the story knows. Try shot, split, grid, inset, letterbox, grade, map, chart, timeline, article, lower, dateline, style, fonts, image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, meter, gauge, flag, pulse, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear; and for the clean look box, typed, chip, country, branches, fill, check, strike, person, cross, dim, chain, add, link, balance, load, tip, swap or replace.`);
     }
 
     // Fonts for whatever this beat made: its own "| font …", else the story's current pair.
