@@ -2872,8 +2872,8 @@ const ArticlePage: React.FC<{ element: MotionElement; t: number; width: number; 
   const muted = paper ? '#5C5A55' : '#9C9E9A';
   const chars = page.paragraphs.reduce((sum, paragraph) => sum + paragraph.text.length, 0);
   // A little under full size, so the page has room to lean and drift without words leaving the frame.
-  const bodySize = Math.round(Math.max(30, Math.min(54, 56 - Math.max(0, chars - 200) / 22)));
-  const headSize = Math.round(Math.max(52, Math.min(90, 104 - page.headline.length * 0.7)));
+  const bodySize = Math.round(Math.max(33, Math.min(60, 62 - Math.max(0, chars - 200) / 21)));
+  const headSize = Math.round(Math.max(56, Math.min(98, 112 - page.headline.length * 0.75)));
   const pageW = width * 0.86;
   // Roughly how tall the words run, so a short article sits in the middle of the frame, not at the top.
   const measure = pageW * 0.86;
@@ -2890,10 +2890,10 @@ const ArticlePage: React.FC<{ element: MotionElement; t: number; width: number; 
    * the words (longer phrases take longer), easing in and out with a slight unevenness in the pace.
    */
   const stroke = (at: number, length: number) => {
-    const seconds = Math.max(1.2, Math.min(3.2, 0.8 + length * 0.032));
+    // A confident pass: quick off the mark, steady through the words, easing off at the end.
+    const seconds = Math.max(0.7, Math.min(1.9, 0.55 + length * 0.019));
     const x = clamp01((local - at) / seconds);
-    const eased = 0.6 * x + 0.4 * smooth(x);
-    return clamp01(eased + 0.012 * Math.sin(x * Math.PI * 5) * Math.sin(x * Math.PI));
+    return 1 - (1 - x) ** 1.7;
   };
   const runsFor = (text: string) =>
     articleRuns(text, page.highlights).flatMap((run, index) => {
@@ -2914,23 +2914,41 @@ const ArticlePage: React.FC<{ element: MotionElement; t: number; width: number; 
         from += word.length;
         const fill = clamp01((reach - start) / Math.max(1, word.trimEnd().length));
         const wobble = seeded(index * 31 + w * 7 + Math.round(run.highlightAt! * 10));
-        const style: React.CSSProperties = { fontWeight: run.heavy ? 700 : undefined };
-        if (fill > 0) {
-          Object.assign(style, {
-            backgroundImage: 'linear-gradient(#00D45A, #00D45A)',
-            backgroundRepeat: 'no-repeat',
-            backgroundPosition: `0 ${(52 + wobble * 6).toFixed(1)}%`,
-            backgroundSize: `${(fill * 100).toFixed(2)}% ${(80 + wobble * 9).toFixed(1)}%`,
-            color: fill > 0.6 ? '#0F1110' : undefined,
-            padding: w === 0 ? '0 0 0 0.12em' : undefined,
-            margin: w === 0 ? '0 0 0 -0.12em' : undefined,
-            borderRadius: '0.06em',
-            mixBlendMode: paper ? 'multiply' : undefined,
-          } as React.CSSProperties);
+        const weight = run.heavy ? 700 : undefined;
+        if (fill <= 0) {
+          return (
+            <span key={`${index}-${w}`} style={{ fontWeight: weight }}>
+              {word}
+            </span>
+          );
         }
+        // The green and the dark letters are one layer clipped at the marker's edge, so each letter
+        // changes colour exactly as the green reaches it and nothing goes dark on the black page.
         return (
-          <span key={`${index}-${w}`} style={style}>
+          <span key={`${index}-${w}`} style={{ fontWeight: weight, position: 'relative', display: 'inline-block', whiteSpace: 'pre', textIndent: 0 }}>
             {word}
+            <span
+              aria-hidden
+              style={{
+                position: 'absolute',
+                left: w === 0 ? '-0.12em' : 0,
+                right: 0,
+                top: 0,
+                bottom: 0,
+                paddingLeft: w === 0 ? '0.12em' : 0,
+                whiteSpace: 'pre',
+                textIndent: 0,
+                color: '#0F1110',
+                backgroundImage: 'linear-gradient(#00D45A, #00D45A)',
+                backgroundRepeat: 'no-repeat',
+                backgroundPosition: `0 ${(53 + wobble * 3).toFixed(1)}%`,
+                backgroundSize: `100% ${(83 + wobble * 4).toFixed(1)}%`,
+                borderRadius: '0.06em',
+                clipPath: `inset(0 ${((1 - fill) * 100).toFixed(2)}% 0 0)`,
+              }}
+            >
+              {word}
+            </span>
           </span>
         );
       });
