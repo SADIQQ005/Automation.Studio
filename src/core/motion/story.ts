@@ -9,6 +9,7 @@ import type {
   MotionContent,
   MotionElement,
   MotionParallaxLayer,
+  MotionTransition,
   MotionEnter,
   MotionLoop,
   MotionPalette,
@@ -25,7 +26,10 @@ import { parseCounterTarget } from '../text/counter';
 /** Everything the story builds carries this prefix, so a rebuild replaces only its own work. */
 export const MOTION_STORY_PREFIX = 'story-';
 
-const STORY_STYLE_PALETTES: Record<string, MotionPalette> = {
+/** The studio's edit look: charcoal, off-white text and one signal green for every highlight and accent. */
+export const EDIT_GREEN = '#00D45A';
+
+export const STORY_STYLE_PALETTES: Record<string, MotionPalette> = {
   'share-strips': { accent: '#D3133B', ink: '#39383A', muted: '#777276', onAccent: '#FFFFFF', card: '#F7F4EE', highlight: '#F2A7B5', pen: '#D3133B' },
   'human-statistic': { accent: '#E76A7C', ink: '#37383A', muted: '#77777A', onAccent: '#FFFFFF', card: '#F5F1E9', highlight: '#8CCDE0', pen: '#E76A7C' },
   'editorial-diagram': { accent: '#D9695D', ink: '#302E2B', muted: '#77716B', onAccent: '#FFFFFF', card: '#F7F4EE', highlight: '#E9C4A4', pen: '#D9695D' },
@@ -35,6 +39,24 @@ const STORY_STYLE_PALETTES: Record<string, MotionPalette> = {
   'pictogram-comparison': { accent: '#963A5B', ink: '#26252B', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F6F4F1', highlight: '#5D9296', pen: '#963A5B' },
   'orbital-route': { accent: '#D90D36', ink: '#343536', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F4F4EF', highlight: '#E89AAA', pen: '#D90D36' },
   'paired-stat-bubbles': { accent: '#E3133B', ink: '#292927', muted: '#686A6D', onAccent: '#FFFFFF', card: '#F1F1EB', highlight: '#CFD1CB', pen: '#E3133B' },
+  // The edit look (the default): charcoal background, off-white text, and the signal green from the
+  // green map template for every highlight, heavy word, mark and accent.
+  edit: {
+    accent: EDIT_GREEN,
+    ink: '#F2EFE8',
+    muted: '#9C9E9A',
+    onAccent: '#0F1110',
+    card: '#ECE9E2',
+    highlight: EDIT_GREEN,
+    pen: EDIT_GREEN,
+    look: 'edit',
+    deep: '#123C2A',
+    tone: '#1E9E55',
+    pale: '#D3EADB',
+    good: EDIT_GREEN,
+    marker: EDIT_GREEN,
+    alarm: EDIT_GREEN,
+  },
   // Clean explainer: deep teal ink on soft ivory paper, gold for money, a yellow highlighter
   // for words that need attention, red for heavy words and pen marks, green ticks; objects sit
   // on the page with soft shadows. Text itself stays ink: no orange, no boxes behind it.
@@ -57,7 +79,18 @@ const STORY_STYLE_PALETTES: Record<string, MotionPalette> = {
 };
 
 /** Style names that also mean "clean". */
-const STYLE_ALIASES: Record<string, string> = { explainer: 'clean', 'clean-explainer': 'clean', realistic: 'clean' };
+const STYLE_ALIASES: Record<string, string> = {
+  explainer: 'clean',
+  'clean-explainer': 'clean',
+  realistic: 'clean',
+  film: 'edit',
+  documentary: 'edit',
+  charcoal: 'edit',
+  default: 'edit',
+};
+
+/** The clean and edit looks share the refined behaviour: soft shadows, tiles, dotted links, plain labels. */
+export const refinedLook = (palette?: { look?: string } | null) => palette?.look === 'clean' || palette?.look === 'edit';
 
 /** The page a style sets: clean uses soft ivory paper with a fine grain, a soft light in the middle and darker edges. */
 /** The currency sign in a label ("¥25 billion" → ¥), printed on the coins that carry it. */
@@ -111,6 +144,8 @@ export const stackLayer = (width: number) => Math.max(14, Math.round(width * 0.0
 
 const STORY_STYLE_BACKGROUNDS: Record<string, Partial<BackgroundSettings>> = {
   clean: { color: '#F3EFE6', glow: 55, vignette: 16, grid: 0, ruled: 0, texture: 7 },
+  // Charcoal with a faint lift in the middle; the grain comes from the global texture layer on top.
+  edit: { color: '#1B1C1E', glow: 14, vignette: 34, grid: 0, ruled: 0, texture: 0 },
 };
 
 /**
@@ -264,6 +299,8 @@ const TEXT_SIZES: Record<MotionTextStyle, number> = {
   footnote: 22,
   box: 40,
   mono: 46,
+  lower: 58,
+  dateline: 28,
 };
 
 const TEXT_WEIGHTS: Record<MotionTextStyle, number> = {
@@ -284,6 +321,8 @@ const TEXT_WEIGHTS: Record<MotionTextStyle, number> = {
   footnote: 400,
   box: 700,
   mono: 600,
+  lower: 700,
+  dateline: 600,
 };
 
 const TEXT_WIDTHS: Partial<Record<MotionTextStyle, number>> = { box: 520, mono: 900, caption: 460, heading: 1500, kicker: 1300, note: 210, section: 200, footnote: 900, ledger: 1200 };
@@ -312,6 +351,31 @@ const TEXT_ENTER: Partial<Record<MotionTextStyle, MotionEnter>> = {
 const MARGIN_X = 250;
 const TEXT_LEFT = 310;
 
+/** How long each kind of cut takes by default, in seconds. */
+const TRANSITION_SECONDS: Record<string, number> = { cut: 0, dissolve: 0.8, dip: 1, whip: 0.36, push: 0.6, slide: 0.6, zoom: 0.5, flash: 0.5, burn: 0.8, glide: 0.9 };
+
+/** A cut named in a beat: "dissolve", "dip to black", "whip left", "push right 0.8s", "zoom through", "film burn". */
+export function readTransition(key: string): MotionTransition | null {
+  const match = /^(cut|hard cut|dissolve|crossfade|cross dissolve|dip|dip to black|fade through black|whip|whip pan|push|slide|zoom|zoom through|flash|light leak flash|burn|film burn|glide)(?:\s+(left|right|up|down))?(?:\s+(\d+(?:\.\d+)?)s)?$/.exec(key);
+  if (!match) return null;
+  const word = match[1];
+  const kind = /cut/.test(word) ? 'cut' : /dissolve|crossfade/.test(word) ? 'dissolve' : /dip|black/.test(word) ? 'dip' : /whip/.test(word) ? 'whip' : /zoom/.test(word) ? 'zoom' : /flash/.test(word) ? 'flash' : /burn/.test(word) ? 'burn' : word;
+  return { kind, seconds: match[3] ? Number(match[3]) : TRANSITION_SECONDS[kind] ?? 0.6, direction: (match[2] as MotionTransition['direction']) ?? 'left' };
+}
+
+/** The next shot's move when the beat names none: never the same move twice in a row. */
+const SHOT_MOVES = ['push-in', 'drift-right', 'pull-out', 'drift-left', 'rise', 'push-in', 'drift-left', 'sink'];
+let shotMoveTurn = 0;
+function nextShotMove(last: string | null, layered: boolean) {
+  if (layered) return last === 'push-in' ? 'orbit' : 'push-in';
+  for (let tries = 0; tries < SHOT_MOVES.length; tries += 1) {
+    const move = SHOT_MOVES[shotMoveTurn % SHOT_MOVES.length];
+    shotMoveTurn += 1;
+    if (move !== last) return move;
+  }
+  return 'drift';
+}
+
 /** Camera moves through a parallax shot, by the words a beat may use. */
 const PARALLAX_MOVES: Record<string, string> = {
   'push in': 'push-in',
@@ -321,6 +385,14 @@ const PARALLAX_MOVES: Record<string, string> = {
   'pull back': 'pull-out',
   'pan left': 'pan-left',
   'pan right': 'pan-right',
+  'drift left': 'drift-left',
+  'drift right': 'drift-right',
+  'punch in': 'punch-in',
+  'punch-in': 'punch-in',
+  'zoom in': 'push-in',
+  'zoom out': 'pull-out',
+  'hold': 'hold',
+  'static': 'hold',
   rise: 'rise',
   'crane up': 'rise',
   'tilt up': 'rise',
@@ -432,8 +504,9 @@ export function buildMotionStory(
   const problems: string[] = [];
   const drafts: Draft[] = [];
   const camera: MotionCameraKey[] = [];
-  let palette: MotionPalette | null = null;
-  let background: Partial<BackgroundSettings> | null = null;
+  // Every story starts in the edit look; a style beat can change it.
+  let palette: MotionPalette | null = STORY_STYLE_PALETTES.edit;
+  let background: Partial<BackgroundSettings> | null = STORY_STYLE_BACKGROUNDS.edit;
   const missingPictures: string[] = [];
   let scene = 0;
   let serial = 0;
@@ -514,6 +587,8 @@ export function buildMotionStory(
     return null;
   };
 
+  /** The last shot's camera move, so the next one can differ. */
+  let lastShotMove: string | null = null;
   /** The font pair set by the last "fonts" beat; every element made after it uses that pair. */
   let storyFontPair: string | null = null;
   /** Where the current panel of the board sits; "next" moves it along. */
@@ -572,7 +647,10 @@ export function buildMotionStory(
     let grade: string | null = null;
     let parallaxTitle: string | null = null;
     let parallaxCaption: string | null = null;
-    const isParallax = command === 'parallax' || command === 'depth' || command === 'scene3d';
+    const isShot = command === 'shot' || command === 'still' || command === 'frame';
+    const isParallax = command === 'parallax' || command === 'depth' || command === 'scene3d' || isShot;
+    let transition: MotionTransition | null = null;
+    let focus: { x: number; y: number } | null = null;
     const flags = new Set<string>();
     for (const option of optionParts) {
       const key = option.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -580,7 +658,17 @@ export function buildMotionStory(
       if (isParallax) {
         // Camera moves, grades, strength and the words that float inside the shot.
         const move = PARALLAX_MOVES[key];
-        const gradeMatch = /^(?:grade|look|colou?r grade)\s+(film|bw|black and white|sepia|warm|cold|cool|none)$/.exec(key) ?? (/^(bw|black and white|sepia|warm|cold|cool)$/.exec(key) as RegExpExecArray | null);
+        const cut = readTransition(key);
+        const focusMatch = /^focus\s+(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%$/.exec(key);
+        if (cut) {
+          transition = cut;
+          continue;
+        }
+        if (focusMatch) {
+          focus = { x: Number(focusMatch[1]) / 100, y: Number(focusMatch[2]) / 100 };
+          continue;
+        }
+        const gradeMatch = /^(?:grade|look|colou?r grade)\s+(film|bw|black and white|sepia|warm|cold|cool|archival|neutral|none)$/.exec(key) ?? (/^(bw|black and white|sepia|warm|cold|cool|archival|neutral)$/.exec(key) as RegExpExecArray | null);
         const strengthWord = /^(?:depth|strength)\s+(\d+(?:\.\d+)?)$/.exec(key);
         const titleMatch = /^title\s+["“](.+)["”]$/i.exec(option.trim());
         const captionMatch = /^caption\s+["“](.+)["”]$/i.exec(option.trim());
@@ -589,7 +677,7 @@ export function buildMotionStory(
         else if (strengthWord) depthStrength = Math.min(3, Number(strengthWord[1]));
         else if (titleMatch) parallaxTitle = titleMatch[1];
         else if (captionMatch) parallaxCaption = captionMatch[1];
-        else if (['no grain', 'no dust', 'no shake', 'leak', 'light leak', 'fog', 'smoke', 'haze'].includes(key)) flags.add(key);
+        else if (['no grain', 'no dust', 'no shake', 'leak', 'light leak', 'fog', 'smoke', 'haze', 'handheld', 'dust', 'still'].includes(key)) flags.add(key);
         if (move || gradeMatch || strengthWord || titleMatch || captionMatch || flags.has(key)) continue;
       }
       const rel = /^(below|under|above|over|left of|right of)\s+(.+)$/.exec(key);
@@ -682,7 +770,11 @@ export function buildMotionStory(
         const typed = rest.toLowerCase().replace(/^['"]|['"]$/g, '').trim();
         const styleName = STYLE_ALIASES[typed] ?? typed;
         const stylePalette = STORY_STYLE_PALETTES[styleName];
-        if (stylePalette) {
+        if (styleName === 'notes' || styleName === 'project' || styleName === 'theme') {
+          // The project's own theme colours: the older Marginal Notes look.
+          palette = null;
+          background = null;
+        } else if (stylePalette) {
           palette = stylePalette;
           background = STORY_STYLE_BACKGROUNDS[styleName] ?? null;
         }
@@ -744,7 +836,7 @@ export function buildMotionStory(
         if (flags.has('box') && command === 'tag') style = 'tag';
         if (flags.has('box') && command === 'number') style = 'number';
         // The clean look: tags are solid chips, figures are plain dark numbers.
-        const clean = palette?.look === 'clean';
+        const clean = refinedLook(palette);
         if (clean && command === 'tag') style = 'tag';
         if (clean && (command === 'number' || command === 'figure')) style = 'number';
         const big = flags.has('big');
@@ -1223,8 +1315,8 @@ export function buildMotionStory(
           name: alias ?? 'chain',
           items,
           // Set in the clean sans; "| typewriter" brings back the typed-out machine letters.
-          font: flags.has('typewriter') || palette?.look !== 'clean' ? 'mono' : 'sans',
-          fontWeight: flags.has('typewriter') || palette?.look !== 'clean' ? 600 : 650,
+          font: flags.has('typewriter') || !refinedLook(palette) ? 'mono' : 'sans',
+          fontWeight: flags.has('typewriter') || !refinedLook(palette) ? 600 : 650,
           fontSize,
           width: sizeWidth ?? Math.round(perLine * fontSize * 0.62 + fontSize),
           height: Math.round(lines * fontSize * 1.18 + (items.length - 1) * fontSize * 1.9 + fontSize),
@@ -1621,6 +1713,41 @@ export function buildMotionStory(
         target.element.spotAt = at;
         break;
       }
+      case 'lower':
+      case 'lowerthird':
+      case 'name':
+      case 'dateline':
+      case 'place':
+      case 'stamp': {
+        // A lower third (name over a short description) or a dateline (place and year), fixed to the
+        // frame so the camera moves under them; they leave after a few seconds, or with the shot.
+        const dateline = command === 'dateline' || command === 'place' || command === 'stamp';
+        const [first = '', second = ''] = quoted(rest);
+        const element = newMotionElement('text', {
+          id: id(dateline ? 'dateline' : 'lower'),
+          name: alias ?? first.slice(0, 40),
+          text: first || rest,
+          subtext: second,
+          textStyle: dateline ? 'dateline' : 'lower',
+          font: dateline ? 'sans' : 'condensed',
+          fontSize: dateline ? 28 : 58,
+          fontWeight: dateline ? 600 : 700,
+          color: palette?.ink ?? null,
+          align: 'left',
+          width: dateline ? 900 : 1100,
+        });
+        timing(element, dateline ? 'fade' : 'from-left');
+        element.enterDuration = enterSeconds ?? (dateline ? 0.6 : 0.7);
+        if (until === null && !flags.has('keep')) element.exitAt = at + (dateline ? 4 : 5);
+        element.exit = 'fade';
+        element.exitDuration = 0.5;
+        const margin = Math.round(96 * (W / 1920));
+        element.x = margin + element.width / 2;
+        element.y = Math.round(dateline ? 92 * (H / 1080) : H - 170 * (H / 1080));
+        element.pinned = true;
+        drafts.push({ element, placement: { kind: 'at', x: element.x, y: element.y }, scene: -1, follows: null, sized: true });
+        break;
+      }
       case 'corner':
       case 'aside':
       case 'disclaimer': {
@@ -1649,7 +1776,10 @@ export function buildMotionStory(
       }
       case 'parallax':
       case 'depth':
-      case 'scene3d': {
+      case 'scene3d':
+      case 'shot':
+      case 'still':
+      case 'frame': {
         // A 2.5D shot: "parallax "Shenzhen 1980" + "Deng Xiaoping" right | push in | title "1978"".
         // The first picture fills the frame; each one after it is a cut-out standing in front of it.
         const segments = rest.split(/\s+\+\s+|\s*\+\s*(?=["“])/).map((part) => part.trim()).filter(Boolean);
@@ -1658,6 +1788,8 @@ export function buildMotionStory(
           break;
         }
         const cutDepths = [1, 1.65, 2.3, 2.9];
+        // A shot of one photo moves as a whole; behind cut-outs the background sits far back.
+        const single = segments.length === 1;
         const layers: MotionParallaxLayer[] = segments.map((segment, index) => {
           const [quotedName] = quoted(segment);
           const words = segment.replace(/["“][^"”]*["”]/g, ' ').toLowerCase().split(/\s+/).filter(Boolean);
@@ -1674,7 +1806,7 @@ export function buildMotionStory(
           const fill = index === 0;
           const x = words.includes('left') ? 0.3 : words.includes('right') ? 0.7 : 0.5;
           const height = words.includes('huge') ? 1.08 : words.includes('big') ? 0.98 : words.includes('small') ? 0.58 : words.includes('far') ? 0.5 : 0.84;
-          const depth = fill ? 0.35 : words.includes('far') ? 0.7 : words.includes('near') ? 2.2 : cutDepths[Math.min(index - 1, cutDepths.length - 1)];
+          const depth = fill ? (single && isShot ? 1 : 0.35) : words.includes('far') ? 0.7 : words.includes('near') ? 2.2 : cutDepths[Math.min(index - 1, cutDepths.length - 1)];
           return { assetId: asset?.id ?? null, name, depth, x, height, fill };
         });
         const element = newMotionElement('parallax', {
@@ -1684,21 +1816,47 @@ export function buildMotionStory(
           height: H,
           parallax: {
             layers,
-            move: parallaxMove ?? (layers.length > 1 ? 'push-in' : 'drift'),
+            // Shots vary their move from one to the next unless the beat names one.
+            move: parallaxMove ?? (isShot ? nextShotMove(lastShotMove, layers.length > 1) : layers.length > 1 ? 'push-in' : 'drift'),
             strength: depthStrength ?? 1,
-            grade: grade ?? 'film',
+            grade: grade ?? (isShot ? 'neutral' : 'film'),
             title: parallaxTitle ?? '',
             caption: parallaxCaption ?? '',
-            grain: !flags.has('no grain'),
-            dust: !flags.has('no dust'),
-            shake: !flags.has('no shake') && !flags.has('still'),
+            // In the edit look the global texture layer supplies the grain and dust.
+            grain: isShot ? false : !flags.has('no grain'),
+            dust: isShot ? flags.has('dust') : !flags.has('no dust'),
+            shake: isShot ? flags.has('handheld') : !flags.has('no shake') && !flags.has('still'),
             leak: flags.has('leak') || flags.has('light leak'),
             fog: flags.has('fog') || flags.has('smoke') || flags.has('haze'),
+            ...(focus ? { focusX: focus.x, focusY: focus.y } : {}),
           },
         });
         element.x = W / 2;
         element.y = H / 2;
         timing(element, 'fade');
+        if (isShot) {
+          lastShotMove = element.parallax!.move;
+          // The cut from the shot before: it stays until the transition is over, then leaves.
+          const kind = transition ?? { kind: 'cut', seconds: 0, direction: 'left' as const };
+          element.enter = 'none';
+          element.exit = 'none';
+          element.enterDuration = 0.01;
+          element.exitDuration = 0.01;
+          element.parallax!.transition = kind;
+          const previous = [...drafts]
+            .reverse()
+            .find((draft) => draft.element.kind === 'parallax' && draft.element.enterAt < at && (draft.element.exitAt === null || draft.element.exitAt > at));
+          if (previous) {
+            previous.element.exitAt = at + kind.seconds;
+            previous.element.parallax!.outro = kind;
+            // Words that belonged to the last shot leave with it.
+            for (const draft of drafts) {
+              const other = draft.element;
+              if (other === previous.element || other.kind === 'parallax' || persistent.has(other.id)) continue;
+              if (other.enterAt >= previous.element.enterAt && (other.exitAt === null || other.exitAt > at)) other.exitAt = at + kind.seconds * 0.5;
+            }
+          }
+        }
         drafts.push({ element, placement: { kind: 'at', x: W / 2, y: H / 2 }, scene, follows: null, sized: true });
         break;
       }
@@ -1922,7 +2080,7 @@ export function buildMotionStory(
                     ? 'thin'
                     : 'editorial';
         // The clean look: a fine curved arrow in the main colour unless another stroke is asked for.
-        const cleanArrow = palette?.look === 'clean' && arrowStyle === 'editorial';
+        const cleanArrow = refinedLook(palette) && arrowStyle === 'editorial';
         const element = newMotionElement(isLine ? 'line' : 'arrow', {
           id: id(isLine ? 'line' : 'arrow'),
           name: alias ?? `${ends[0].trim()} to ${ends[1].trim()}`,

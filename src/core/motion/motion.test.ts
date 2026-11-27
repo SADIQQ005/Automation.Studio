@@ -117,6 +117,7 @@ describe('motion story', () => {
 
   it('builds pictures, words, arrows, flows, pins, stats and camera moves', () => {
     const story = [
+      '0:00 style notes',
       '0:00 image factory | center | pop | disc',
       '0:01.5 tag "German industry" | below factory',
       '0:03 image battery | right',
@@ -131,7 +132,7 @@ describe('motion story', () => {
       '0:13 flow coins -> battery',
     ].join('\n');
     const built = buildMotionStory(story, assets, canvas, defaults);
-    expect(built.problems).toEqual(['Line 12: nothing called "coins" has been shown yet.']);
+    expect(built.problems).toEqual(['Line 13: nothing called "coins" has been shown yet.']);
     const byName = (name: string) => built.elements.find((element) => element.name === name)!;
     const factory = byName('factory');
     expect(factory.assetId).toBe('asset-factory.png');
@@ -300,7 +301,7 @@ describe('Marginal Notes beats', () => {
 
   it('makes editorial arrows by default, and pen, route, brace and circle on request', () => {
     const built = buildMotionStory(
-      '0:00 image factory\n0:01 image battery\n0:02 arrow factory -> battery\n0:03 arrow battery -> factory | pen\n0:04 route factory -> battery\n0:05 brace factory, battery "both rose"\n0:06 circle battery',
+      '0:00 style notes\n0:00 image factory\n0:01 image battery\n0:02 arrow factory -> battery\n0:03 arrow battery -> factory | pen\n0:04 route factory -> battery\n0:05 brace factory, battery "both rose"\n0:06 circle battery',
       [],
       canvas,
       defaults,
@@ -322,7 +323,7 @@ describe('Marginal Notes beats', () => {
   });
 
   it('numbers callouts and sets figures as ledger numbers that count up', () => {
-    const built = buildMotionStory('0:00 callout "One"\n0:01 callout "Two"\n0:02 number "€4.2 bn" "left in 2025"', [], canvas, defaults);
+    const built = buildMotionStory('0:00 style notes\n0:00 callout "One"\n0:01 callout "Two"\n0:02 number "€4.2 bn" "left in 2025"', [], canvas, defaults);
     expect(built.elements.map((element) => element.note)).toEqual(['1', '2', '']);
     expect(built.elements[1].y).toBeGreaterThan(built.elements[0].y);
     expect(built.elements[2].textStyle).toBe('ledger');

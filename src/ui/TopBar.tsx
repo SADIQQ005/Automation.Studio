@@ -7,10 +7,10 @@ import { durationInSeconds, formatSeconds } from '../core/utils';
 import { cn } from '../core/utils';
 
 const MODULES: { id: CompositionType; icon: React.ElementType; note: string }[] = [
-  { id: 'motion', icon: Sparkles, note: 'Pictures, text, arrows and flows on the narration' },
-  { id: 'chart', icon: LineChart, note: 'Line, bar and pie charts from your data' },
-  { id: 'timeline', icon: Timer, note: 'Years scrolling past to a stop' },
-  { id: 'map', icon: Globe, note: 'Highlights, fly-tos, routes and data maps' },
+  { id: 'motion', icon: Sparkles, note: 'Edits stills, text and graphics from your beats into an MP4' },
+  { id: 'chart', icon: LineChart, note: 'Charts (moving into Edit)' },
+  { id: 'timeline', icon: Timer, note: 'Timelines (moving into Edit)' },
+  { id: 'map', icon: Globe, note: 'Maps (moving into Edit)' },
   { id: 'matchcut', icon: Scissors, note: 'Join two shots on a shape they share' },
   { id: 'vintage', icon: Film, note: 'Old film look for photos and video' },
   { id: 'screenshot', icon: Eraser, note: 'Turn a page screenshot clean and white' },

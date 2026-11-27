@@ -173,10 +173,10 @@ export const ScreenshotMaterial: React.FC<{ project: ScreenshotProject }> = ({ p
             setSent(true);
           }}
         >
-          <Send size={13} strokeWidth={2} /> To Motion Graphics
+          <Send size={13} strokeWidth={2} /> To Edit
         </button>
       </div>
-      {sent ? <p className="mt-2 text-[11px] text-[var(--studio-ink-muted)]">Added to the Motion Graphics pictures as {cleaned?.name}.</p> : null}
+      {sent ? <p className="mt-2 text-[11px] text-[var(--studio-ink-muted)]">Added to the Edit pictures as {cleaned?.name}.</p> : null}
     </div>
   );
 };

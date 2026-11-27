@@ -19,7 +19,7 @@ import { isDarkColor } from '../../core/utils';
 import { BackgroundLayer } from '../background/BackgroundLayer';
 import { fontFace, fontPair, pairStacks } from '../../core/fonts';
 import { DEFAULT_ICON_COLORS, findBuiltInIcon, iconDataUrl, iconMarkup, isBuiltInIcon, type IconColors } from '../../core/motion/icons';
-import { cardCaptionWidth, cardNameSize, cardNoteSize, gridColumns, TRAY_COLUMNS, trayGeometry } from '../../core/motion/story';
+import { refinedLook, cardCaptionWidth, cardNameSize, cardNoteSize, gridColumns, TRAY_COLUMNS, trayGeometry } from '../../core/motion/story';
 import { bracePath, quadAtDistance, quadLength } from '../../core/motion/marks';
 import { findFlag, flagMarkup } from '../../core/infographic/flags';
 import { countryById, findCountry } from '../../core/map/data';
@@ -39,7 +39,7 @@ const FONTS: Record<MotionElement['font'], string> = {
 
 /** The colours built-in icons are drawn in, taken from the scene so they always match. */
 const iconColors = (palette: MotionPalette, tint?: string | null): IconColors =>
-  palette.look === 'clean'
+  refinedLook(palette)
     ? {
         // Flat tonal drawings: pale faces, mid-tone bodies, deep shading and fine deep lines.
         ink: palette.deep ?? palette.accent,
@@ -181,15 +181,17 @@ const RichText: React.FC<{ text: string; palette: MotionPalette; progress?: numb
   onDark = false,
 }) => {
   let left = limit ?? Number.POSITIVE_INFINITY;
+  // On charcoal (the edit look) and over photos, marked words take the colour themselves.
+  const dark = onDark || palette.look === 'edit';
   return (
     <>
       {richParts(text).map((part, index) => {
         if (left <= 0) return null;
         const shown = part.text.slice(0, Math.max(0, left));
         left -= part.text.length;
-        if (part.mark === 'heavy') return <span key={index} style={{ color: onDark ? '#FF4D4D' : alarmColor(palette) }}>{shown}</span>;
-        // Over a dark photo a highlighter would turn muddy, so the words themselves turn yellow.
-        if (part.mark === 'attention' && onDark) return <span key={index} style={{ color: markerColor(palette) }}>{shown}</span>;
+        if (part.mark === 'heavy') return <span key={index} style={{ color: dark && !palette.alarm ? '#FF4D4D' : alarmColor(palette), fontWeight: 'bolder' }}>{shown}</span>;
+        // Over a dark photo a highlighter would turn muddy, so the words themselves take the colour.
+        if (part.mark === 'attention' && dark) return <span key={index} style={{ color: markerColor(palette) }}>{shown}</span>;
         if (part.mark === 'attention')
           return (
             <Highlighted key={index} color={markerColor(palette)} progress={progress} seed={`${seed}-${index}`} size={size}>
@@ -419,6 +421,8 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
     textAlign: element.align,
     lineHeight: 1.18,
     whiteSpace: 'pre-wrap',
+    // In the edit look text often sits on photos: a soft shadow keeps it readable without a box.
+    textShadow: palette.look === 'edit' ? '0 2px 14px rgba(0,0,0,0.55), 0 1px 3px rgba(0,0,0,0.45)' : undefined,
   };
   const blockAlign = element.align === 'center' ? 'center' : element.align === 'right' ? 'flex-end' : 'flex-start';
   const subtext = element.subtext ? (
@@ -449,6 +453,46 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
     );
   }
 
+  if (element.textStyle === 'lower') {
+    // A lower third: a short green rule draws, the name slides in after it, the description under.
+    const rule = smooth(clamp01(state.since / 0.45));
+    const words = smooth(clamp01((state.since - 0.12) / 0.6));
+    return (
+      <Frame element={element} state={{ ...state, dx: 0, opacity: state.opacity }} height="auto">
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', maxWidth: element.width }}>
+          <div style={{ width: 72 * rule, height: 5, background: palette.accent, marginBottom: element.fontSize * 0.22 }} />
+          <div style={{ overflow: 'hidden', paddingBottom: 6 }}>
+            <div style={{ ...base, fontFamily: 'var(--font-display)', color, lineHeight: 1.04, textAlign: 'left', transform: `translateX(${((1 - words) * -40).toFixed(1)}px)`, opacity: words }}>
+              {rich(text)}
+            </div>
+          </div>
+          {element.subtext ? (
+            <div style={{ ...base, fontFamily: 'var(--font-body)', fontSize: element.fontSize * 0.52, fontWeight: 500, color: palette.muted, textAlign: 'left', marginTop: element.fontSize * 0.1, opacity: smooth(clamp01((state.since - 0.35) / 0.6)) }}>
+              {rich(element.subtext, { seed: `${element.id}-sub` })}
+            </div>
+          ) : null}
+        </div>
+      </Frame>
+    );
+  }
+
+  if (element.textStyle === 'dateline') {
+    // A dateline: the place in letter-spaced capitals, the year after it in green.
+    return (
+      <Frame element={element} state={state} height="auto">
+        <div style={{ ...base, fontFamily: 'var(--font-body)', textTransform: 'uppercase', letterSpacing: element.fontSize * 0.22, textAlign: 'left', color, display: 'flex', alignItems: 'center', gap: element.fontSize * 0.7 }}>
+          <span>{plainText(text)}</span>
+          {element.subtext ? (
+            <>
+              <span style={{ width: element.fontSize * 1.2, height: 2, background: palette.accent, opacity: 0.9 }} />
+              <span style={{ color: palette.accent }}>{plainText(element.subtext)}</span>
+            </>
+          ) : null}
+        </div>
+      </Frame>
+    );
+  }
+
   if (element.textStyle === 'mono') {
     // Typewritten words; the full text stays in place, invisible, so lines never jump while typing.
     const typed = plainText(text).length;
@@ -467,6 +511,19 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
       <Frame element={element} state={state} height="auto">
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: blockAlign, maxWidth: element.width }}>
           <span style={{ ...base, color, fontFamily: 'var(--font-display)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', letterSpacing: -element.fontSize * 0.02 }}>{rich(text)}</span>
+          {subtext}
+        </div>
+      </Frame>
+    );
+  }
+
+  if ((element.textStyle === 'highlight' || element.textStyle === 'underline') && palette.look === 'edit') {
+    return (
+      <Frame element={element} state={state} height="auto">
+        <div style={{ ...base, color: markerColor(palette), maxWidth: element.width }}>
+          {lines(text).map((line, index) => (
+            <div key={index}>{line ? rich(line.replace(/\*/g, ''), { seed: `${element.id}-${index}` }) : ' '}</div>
+          ))}
           {subtext}
         </div>
       </Frame>
@@ -1109,7 +1166,7 @@ const LineElement: React.FC<{ element: MotionElement; state: ElementState; eleme
     return svg(
       <>
         {reveal(shaft, bar + 12)}
-        {palette.look === 'clean' ? (
+        {refinedLook(palette) ? (
           // The clean look: a light rounded channel with a slow drift of dots along it.
           <g mask={`url(#${maskId})`} style={{ filter: 'drop-shadow(0 4px 6px rgba(22,32,36,0.14))' }}>
             <path d={shaft} fill="none" stroke={palette.tone ?? railColor} strokeWidth={bar} strokeLinecap="round" />
@@ -1122,7 +1179,7 @@ const LineElement: React.FC<{ element: MotionElement; state: ElementState; eleme
             <path d={shaft} fill="none" stroke="#FFFFFF" strokeWidth={bar * 0.32} strokeDasharray={`${bar * 1.3} ${bar * 0.9}`} opacity={0.9} />
           </g>
         )}
-        {element.carry && state.since > carryAt && palette.look === 'clean' ? (
+        {element.carry && state.since > carryAt && refinedLook(palette) ? (
           // A white certificate with a teal header and an amber seal, sitting on its own shadow.
           <g transform={`translate(${doc.x - docW / 2} ${doc.y - docH / 2 - bar * 0.2})`} opacity={clamp01((state.since - carryAt) / 0.3)} style={{ filter: 'drop-shadow(0 8px 10px rgba(22,32,36,0.2))' }}>
             <rect x={0} y={0} width={docW} height={docH} rx={6} fill={palette.card} />
@@ -1271,10 +1328,10 @@ const CountryElement: React.FC<{ element: MotionElement; state: ElementState; pa
     <WorldBox element={element} state={{ ...state, opacity: state.opacity }} dim={dim}>
       <div style={{ position: 'absolute', inset: 0, transform: `scale(${state.scale})`, transformOrigin: '50% 50%' }}>
         {shape ? (
-          <svg width={element.width} height={element.height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', filter: palette.look === 'clean' ? 'drop-shadow(0 10px 14px rgba(22,32,36,0.18))' : undefined }}>
+          <svg width={element.width} height={element.height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', filter: refinedLook(palette) ? 'drop-shadow(0 10px 14px rgba(22,32,36,0.18))' : undefined }}>
             <defs>
               <linearGradient id={`country-${element.id}`} x1="0" y1="0" x2="0.3" y2="1">
-                <stop offset="0" stopColor={element.fill ?? (palette.look === 'clean' ? palette.tone ?? palette.accent : palette.accent)} />
+                <stop offset="0" stopColor={element.fill ?? (refinedLook(palette) ? palette.tone ?? palette.accent : palette.accent)} />
                 <stop offset="1" stopColor={element.fill ?? palette.accent} />
               </linearGradient>
             </defs>
@@ -1288,7 +1345,7 @@ const CountryElement: React.FC<{ element: MotionElement; state: ElementState; pa
                 <path d={shape.d} fill={`url(#country-${element.id})`} clipPath={`url(#level-${element.id})`} />
               </>
             ) : (
-              <path d={shape.d} fill={`url(#country-${element.id})`} stroke={palette.look === 'clean' ? '#FFFFFF' : 'none'} strokeOpacity={0.5} strokeWidth={1.2} strokeLinejoin="round" />
+              <path d={shape.d} fill={`url(#country-${element.id})`} stroke={refinedLook(palette) ? '#FFFFFF' : 'none'} strokeOpacity={0.5} strokeWidth={1.2} strokeLinejoin="round" />
             )}
           </svg>
         ) : (
@@ -1544,7 +1601,7 @@ const BalanceElement: React.FC<{ element: MotionElement; state: ElementState; as
   const t = sceneSecond(element, state);
   const w = element.width;
   const h = element.height;
-  const clean = palette.look === 'clean';
+  const clean = refinedLook(palette);
   const tipU = progressFrom(element.tipAt, t, element.tipSeconds ?? 1.4);
   // A real beam swings a little past its rest angle, then settles back.
   const settleEnd = 1 - Math.exp(-5.2) * Math.cos(6.2);
@@ -1678,7 +1735,7 @@ const ChainElement: React.FC<{ element: MotionElement; state: ElementState; pale
         const previous = blocks[index - 1];
         return (
           <React.Fragment key={index}>
-            {index > 0 && previous && palette.look === 'clean' ? (
+            {index > 0 && previous && refinedLook(palette) ? (
               // The clean look: three muted dots step down from one statement to the next.
               <svg width={20} height={gap} style={{ position: 'absolute', left: element.width / 2 - 10, top: previous.top + previous.height, overflow: 'visible' }}>
                 {[0.28, 0.5, 0.72].map((f, dot) => (
@@ -1709,7 +1766,7 @@ const ChainElement: React.FC<{ element: MotionElement; state: ElementState; pale
                 fontSize: element.fontSize,
                 fontWeight: element.fontWeight,
                 lineHeight: `${lineHeight}px`,
-                color: element.color ?? (palette.look === 'clean' && element.font !== 'mono' ? palette.accent : palette.ink),
+                color: element.color ?? (refinedLook(palette) && element.font !== 'mono' ? palette.accent : palette.ink),
                 whiteSpace: 'pre',
                 opacity: typed > 0 ? 1 : 0,
               }}
@@ -1771,7 +1828,7 @@ const NodeElement: React.FC<{ element: MotionElement; state: ElementState; asset
   const builtIn = isBuiltInIcon(element.assetId ?? '');
   const markup = builtIn ? iconMarkup(element.assetId!, iconColors(palette)) : null;
   const src = builtIn ? null : assetSource(assets, element.assetId, palette);
-  const clean = palette.look === 'clean';
+  const clean = refinedLook(palette);
   const chip = clamp01((state.since - element.enterDuration * 0.6) / 0.35);
   const spot = smooth(progressFrom(element.spotAt, t, 0.8));
   const ring = Math.max(8, d * 0.06);
@@ -1894,7 +1951,7 @@ const wireGeometry = (element: MotionElement, elements: MotionElement[]) => {
 
 /** A coin carrying its currency sign: amber, lit from the top left, with a rim and a small shadow. */
 const Coin: React.FC<{ x: number; y: number; r: number; sign: string; palette: MotionPalette; opacity?: number; scale?: number }> = ({ x, y, r, sign, palette, opacity = 1, scale = 1 }) => {
-  const clean = palette.look === 'clean';
+  const clean = refinedLook(palette);
   const face = clean ? palette.highlight : palette.tone ?? palette.accent;
   return (
     <g transform={`translate(${x} ${y}) scale(${scale})`} opacity={opacity}>
@@ -1976,10 +2033,10 @@ const WireElement: React.FC<{ element: MotionElement; state: ElementState; eleme
           d={geometry.d}
           fill="none"
           stroke={color}
-          strokeWidth={palette.look === 'clean' ? sw * 1.25 : sw}
-          strokeLinecap={palette.look === 'clean' ? 'round' : 'butt'}
-          strokeDasharray={palette.look === 'clean' ? `0.01 ${sw * 3.1}` : `${sw * 2.4} ${sw * 2.2}`}
-          opacity={palette.look === 'clean' ? 0.75 : 1}
+          strokeWidth={refinedLook(palette) ? sw * 1.25 : sw}
+          strokeLinecap={refinedLook(palette) ? 'round' : 'butt'}
+          strokeDasharray={refinedLook(palette) ? `0.01 ${sw * 3.1}` : `${sw * 2.4} ${sw * 2.2}`}
+          opacity={refinedLook(palette) ? 0.75 : 1}
           mask={`url(#${maskId})`}
         />
         {coins}
@@ -2034,11 +2091,11 @@ const TrayElement: React.FC<{ element: MotionElement; state: ElementState; palet
             top: 0,
             width: trayW,
             height: trayH,
-            background: palette.look === 'clean' ? `linear-gradient(180deg, ${palette.pale ?? palette.card} 0%, ${palette.card} 100%)` : palette.pale ?? palette.card,
-            border: palette.look === 'clean' ? `2px solid ${palette.tone ?? palette.accent}55` : `3px solid ${palette.tone ?? palette.accent}`,
-            borderRadius: palette.look === 'clean' ? coin * 0.32 : 6,
+            background: refinedLook(palette) ? `linear-gradient(180deg, ${palette.pale ?? palette.card} 0%, ${palette.card} 100%)` : palette.pale ?? palette.card,
+            border: refinedLook(palette) ? `2px solid ${palette.tone ?? palette.accent}55` : `3px solid ${palette.tone ?? palette.accent}`,
+            borderRadius: refinedLook(palette) ? coin * 0.32 : 6,
             boxSizing: 'border-box',
-            boxShadow: palette.look === 'clean' ? `inset 0 ${coin * 0.08}px ${coin * 0.22}px rgba(22,32,36,0.14), ${softShadow(trayW * 0.6)}` : undefined,
+            boxShadow: refinedLook(palette) ? `inset 0 ${coin * 0.08}px ${coin * 0.22}px rgba(22,32,36,0.14), ${softShadow(trayW * 0.6)}` : undefined,
           }}
         />
         <svg width={element.width} height={element.height + coin} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
@@ -2150,7 +2207,7 @@ const StackElement: React.FC<{ element: MotionElement; state: ElementState; elem
   return (
     <WorldBox element={element} state={{ ...state, scale: 1, dy: 0 }} dim={dimAmount(element, t)}>
       <svg width={element.width} height={element.height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', transform: `translate(${offsetX}px, ${offsetY}px)` }}>
-        {palette.look === 'clean' ? <ellipse cx={element.width / 2} cy={element.height + layer * 0.15} rx={element.width * 0.52} ry={layer * 0.45} fill="rgba(22,32,36,0.14)" /> : null}
+        {refinedLook(palette) ? <ellipse cx={element.width / 2} cy={element.height + layer * 0.15} rx={element.width * 0.52} ry={layer * 0.45} fill="rgba(22,32,36,0.14)" /> : null}
         {Array.from({ length: count }, (_, row) => {
           // Built from the bottom up, unless it slid over whole from another stack.
           const p = source ? 1 : progressFrom(element.enterAt + (row / count) * element.enterDuration * 0.85, t, 0.28);
@@ -2170,7 +2227,7 @@ const StackElement: React.FC<{ element: MotionElement; state: ElementState; elem
                     <rect x={w - Math.max(4, w * 0.04)} width={Math.max(4, w * 0.04)} height={h} fill={lifted > 0.5 ? 'none' : tone} />
                     <line x1={w * 0.06} y1={h * 0.34} x2={w * 0.9} y2={h * 0.34} stroke={tone} strokeWidth={1} opacity={lifted > 0.5 ? 0.3 : 0.8} />
                     <line x1={w * 0.06} y1={h * 0.66} x2={w * 0.9} y2={h * 0.66} stroke={tone} strokeWidth={1} opacity={lifted > 0.5 ? 0.3 : 0.8} />
-                    <rect x={w * 0.44} width={w * 0.1} height={h} fill={lifted > 0.5 ? 'none' : palette.look === 'clean' ? palette.highlight : tone} opacity={0.9} />
+                    <rect x={w * 0.44} width={w * 0.1} height={h} fill={lifted > 0.5 ? 'none' : refinedLook(palette) ? palette.highlight : tone} opacity={0.9} />
                   </g>
                 );
               })}
@@ -2213,6 +2270,47 @@ const StampOverlay: React.FC<{ element: MotionElement; t: number; palette: Motio
 /* through them, words floating between, and a film finish on top      */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The global texture layer of the edit look, identical in every segment so they cut together in
+ * Resolve: fine grain that changes every frame, the odd speck of film dust, a faint exposure flicker
+ * and a vignette, laid over everything (photos included).
+ */
+const FilmTexture: React.FC<{ t: number; width: number; height: number }> = ({ t, width, height }) => {
+  const frame = Math.round(t * 30);
+  // A speck or two of dust, never the same place twice running; dark and light like real film.
+  const specks = Array.from({ length: 3 }, (_, index) => {
+    const seed = frame * 3.17 + index * 11.3;
+    if (seeded(seed) > 0.42) return null;
+    const x = seeded(seed + 1) * width;
+    const y = seeded(seed + 2) * height;
+    const size = 1.5 + seeded(seed + 3) * 3.5;
+    const light = seeded(seed + 4) > 0.5;
+    return <div key={index} style={{ position: 'absolute', left: x, top: y, width: size, height: size * (0.6 + seeded(seed + 5)), borderRadius: '45%', background: light ? 'rgba(255,252,240,0.55)' : 'rgba(0,0,0,0.6)' }} />;
+  });
+  // Now and then a thin hair crosses the frame for a few frames.
+  const hairSeed = Math.floor(frame / 9) * 7.7;
+  const hair = seeded(hairSeed) < 0.08 ? (
+    <svg width={width} height={height} style={{ position: 'absolute', inset: 0 }}>
+      <path
+        d={`M ${seeded(hairSeed + 1) * width} ${seeded(hairSeed + 2) * height} q ${40 + seeded(hairSeed + 3) * 60} ${-20 + seeded(hairSeed + 4) * 40} ${80 + seeded(hairSeed + 5) * 60} ${-10 + seeded(hairSeed + 6) * 30}`}
+        stroke="rgba(0,0,0,0.45)"
+        strokeWidth={1.1}
+        fill="none"
+      />
+    </svg>
+  ) : null;
+  const flicker = 0.02 + 0.025 * seeded(frame * 0.91 + 5);
+  return (
+    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+      <Grain frame={frame} width={width} height={height} id="global" />
+      <div style={{ position: 'absolute', inset: 0, background: '#000', opacity: flicker }} />
+      <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 48%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.38) 100%)' }} />
+      {specks}
+      {hair}
+    </div>
+  );
+};
+
 /** A small, repeatable random number from a seed (so every render of a frame looks the same). */
 const seeded = (seed: number) => {
   const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
@@ -2226,6 +2324,10 @@ const PARALLAX_GRADES: Record<string, string> = {
   sepia: 'sepia(0.55) contrast(1.06) saturate(0.85) brightness(0.95)',
   warm: 'sepia(0.22) saturate(1.05) contrast(1.06) brightness(0.98)',
   cold: 'saturate(0.7) hue-rotate(-8deg) contrast(1.08) brightness(0.94)',
+  // Old photographs: drained, lifted blacks, a little warmth, like a print that has aged.
+  archival: 'grayscale(0.55) sepia(0.18) contrast(0.96) brightness(1.02)',
+  // Barely touched: a hair of contrast so stills sit together in one edit.
+  neutral: 'contrast(1.04) saturate(0.94)',
   none: 'none',
 };
 
@@ -2253,10 +2355,141 @@ const parallaxMotion = (move: string, p: number, strength: number) => {
       return { zoom: 0.04 * strength, x: -0.05 * centred * strength, y: 0, turn: centred * 7 * strength };
     case 'drift':
       return { zoom: 0.05 * p * strength, x: -0.015 * centred * strength, y: -0.006 * centred * strength, turn: centred * 1.5 * strength };
+    case 'drift-left':
+      return { zoom: 0.06 * strength, x: 0.035 * centred * strength, y: 0, turn: 0 };
+    case 'drift-right':
+      return { zoom: 0.06 * strength, x: -0.035 * centred * strength, y: 0, turn: 0 };
+    case 'punch-in': {
+      // A fast push over the first moments, then a slow creep: the "reveal" punch editors cut on.
+      const snap = 1 - (1 - clamp01(p / 0.12)) ** 3;
+      return { zoom: (0.1 * snap + 0.05 * p) * strength, x: 0, y: 0, turn: 0 };
+    }
+    case 'hold':
+      return { zoom: 0.012 * p * strength, x: 0, y: 0, turn: 0 };
     case 'push-in':
     default:
       return { zoom: 0.11 * p * strength, x: 0, y: 0, turn: 0 };
   }
+};
+
+const ease3 = (q: number) => (q < 0.5 ? 4 * q * q * q : 1 - (-2 * q + 2) ** 3 / 2);
+const DIRECTION: Record<string, [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+
+/** What a cut does to a shot as it arrives (side 'in') or leaves (side 'out'), q running 0 → 1. */
+interface ShotFx {
+  opacity: number;
+  dx: number;
+  dy: number;
+  scale: number;
+  blur: number;
+  /** Motion blur along the direction of travel, in pixels. */
+  smear: number;
+  black: number;
+  flash: number;
+  burn: number;
+}
+const NO_FX: ShotFx = { opacity: 1, dx: 0, dy: 0, scale: 1, blur: 0, smear: 0, black: 0, flash: 0, burn: 0 };
+
+const shotFx = (kind: string, direction: string, side: 'in' | 'out', q: number, width: number, height: number): ShotFx => {
+  const fx = { ...NO_FX };
+  const [vx, vy] = DIRECTION[direction] ?? DIRECTION.left;
+  const travel = (amount: number) => {
+    fx.dx = vx * width * amount;
+    fx.dy = vy * height * amount;
+  };
+  const late = clamp01((q - 0.5) * 2);
+  const early = clamp01(q * 2);
+  switch (kind) {
+    case 'dissolve':
+      if (side === 'in') fx.opacity = smooth(q);
+      break;
+    case 'dip':
+      if (side === 'out') fx.black = smooth(early);
+      else {
+        fx.opacity = q < 0.5 ? 0 : 1;
+        fx.black = 1 - smooth(late);
+      }
+      break;
+    case 'whip': {
+      const e = ease3(q);
+      travel(side === 'out' ? e : e - 1);
+      fx.smear = Math.sin(Math.PI * q) * 90;
+      break;
+    }
+    case 'push':
+    case 'glide': {
+      const e = ease3(q);
+      travel(side === 'out' ? e : e - 1);
+      break;
+    }
+    case 'slide':
+      if (side === 'in') travel(ease3(q) - 1);
+      else {
+        // The shot underneath gives a little way and darkens as the new one covers it.
+        travel(ease3(q) * 0.22);
+        fx.black = ease3(q) * 0.45;
+      }
+      break;
+    case 'zoom':
+      if (side === 'out') {
+        fx.scale = 1 + 0.9 * ease3(q);
+        fx.blur = ease3(q) * 14;
+      } else {
+        fx.opacity = smooth(clamp01((q - 0.35) / 0.3));
+        fx.scale = 1.35 - 0.35 * ease3(q);
+        fx.blur = (1 - ease3(q)) * 14;
+      }
+      break;
+    case 'flash':
+      if (side === 'out') fx.flash = smooth(early);
+      else {
+        fx.opacity = q < 0.5 ? 0 : 1;
+        fx.flash = 1 - smooth(late);
+      }
+      break;
+    case 'burn':
+      if (side === 'out') fx.burn = smooth(early);
+      else {
+        fx.opacity = q < 0.5 ? 0 : 1;
+        fx.burn = 1 - smooth(late);
+      }
+      break;
+    default:
+      break;
+  }
+  return fx;
+};
+
+const joinFx = (a: ShotFx, b: ShotFx): ShotFx => ({
+  opacity: a.opacity * b.opacity,
+  dx: a.dx + b.dx,
+  dy: a.dy + b.dy,
+  scale: a.scale * b.scale,
+  blur: a.blur + b.blur,
+  smear: a.smear + b.smear,
+  black: Math.max(a.black, b.black),
+  flash: Math.max(a.flash, b.flash),
+  burn: Math.max(a.burn, b.burn),
+});
+
+/** A film burn: hot orange and white blooming from one edge, as when a reel runs off the gate. */
+const FilmBurn: React.FC<{ amount: number; seed: number }> = ({ amount, seed }) => {
+  if (amount <= 0.001) return null;
+  const x = 15 + seeded(seed) * 70;
+  return (
+    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          mixBlendMode: 'screen',
+          opacity: Math.min(1, amount * 1.4),
+          background: `radial-gradient(ellipse ${40 + amount * 120}% ${30 + amount * 110}% at ${x}% 100%, rgba(255,255,240,1) 0%, rgba(255,196,90,0.95) 22%, rgba(230,90,30,0.85) 45%, rgba(120,20,10,0.4) 70%, rgba(0,0,0,0) 100%)`,
+        }}
+      />
+      <div style={{ position: 'absolute', inset: 0, background: '#FFF6E6', opacity: clamp01((amount - 0.75) * 4) }} />
+    </div>
+  );
 };
 
 /** Film grain that changes every frame, as real grain does. */
@@ -2372,12 +2605,23 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
   const titleIn = smooth(progressFrom(element.enterAt + 0.5, t, 1.1));
   const captionIn = smooth(progressFrom(element.enterAt + 0.9, t, 0.8));
   const titleSize = Math.min(170, (width * 0.72) / Math.max(4, shot.title.length * 0.56));
+  const origin = `${((shot.focusX ?? 0.5) * 100).toFixed(1)}% ${((shot.focusY ?? 0.55) * 100).toFixed(1)}%`;
+  // The cut in from the shot before, and the cut out to the next.
+  const arrive = shot.transition && shot.transition.kind !== 'cut' && shot.transition.seconds > 0 ? shot.transition : null;
+  const leave = shot.outro && shot.outro.kind !== 'cut' && shot.outro.seconds > 0 && element.exitAt !== null ? shot.outro : null;
+  const fx = joinFx(
+    arrive ? shotFx(arrive.kind, arrive.direction, 'in', clamp01((t - element.enterAt) / arrive.seconds), width, height) : NO_FX,
+    leave ? shotFx(leave.kind, leave.direction, 'out', clamp01((t - (element.exitAt! - leave.seconds)) / leave.seconds), width, height) : NO_FX,
+  );
+  const smearId = `smear-${element.id}`;
+  const smearX = Math.abs(fx.dx) >= Math.abs(fx.dy);
+  const rootFilter = [fx.smear > 0.5 ? `url(#${smearId})` : '', fx.blur > 0.05 ? `blur(${fx.blur.toFixed(2)}px)` : ''].filter(Boolean).join(' ');
 
   const layerStyle = (depth: number): React.CSSProperties => {
     const scale = 1 + motion.zoom * depth;
     const dx = motion.x * width * depth;
     const dy = motion.y * height * depth;
-    return { transform: `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px) scale(${scale.toFixed(4)})`, transformOrigin: '50% 55%' };
+    return { transform: `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px) scale(${scale.toFixed(4)})`, transformOrigin: origin };
   };
 
   const picture = (assetId: string | null, name: string, cover: boolean) => {
@@ -2398,7 +2642,24 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
   };
 
   return (
-    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', opacity: state.opacity, background: '#111417' }}>
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        overflow: 'hidden',
+        opacity: state.opacity * fx.opacity,
+        background: '#0E0F10',
+        transform: fx.dx || fx.dy || fx.scale !== 1 ? `translate(${fx.dx.toFixed(1)}px, ${fx.dy.toFixed(1)}px) scale(${fx.scale.toFixed(4)})` : undefined,
+        filter: rootFilter || undefined,
+      }}
+    >
+      {fx.smear > 0.5 ? (
+        <svg width={0} height={0} style={{ position: 'absolute' }}>
+          <filter id={smearId} x="-10%" y="-10%" width="120%" height="120%">
+            <feGaussianBlur stdDeviation={smearX ? `${fx.smear.toFixed(1)} 0` : `0 ${fx.smear.toFixed(1)}`} />
+          </filter>
+        </svg>
+      ) : null}
       <div
         style={{
           position: 'absolute',
@@ -2480,6 +2741,9 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
       {/* Vignette, then grain over everything. */}
       <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 48%, rgba(0,0,0,0.52) 100%)', pointerEvents: 'none' }} />
       {shot.grain ? <Grain frame={frame} width={width} height={height} id={element.id} /> : null}
+      {fx.black > 0.001 ? <div style={{ position: 'absolute', inset: 0, background: '#000', opacity: fx.black }} /> : null}
+      {fx.flash > 0.001 ? <div style={{ position: 'absolute', inset: 0, background: '#FFF8EC', mixBlendMode: 'screen', opacity: fx.flash }} /> : null}
+      <FilmBurn amount={fx.burn} seed={element.id.length + element.enterAt} />
       {shot.caption ? (
         <div
           style={{
@@ -2693,6 +2957,7 @@ export const MotionView: React.FC<{ project: MotionProject }> = ({ project }) =>
       ) : null}
       <SceneLayer project={project} t={t} clipSeconds={clipSeconds} view={camera} fade={sceneOpacity} />
       <BackgroundLayer settings={background} width={canvas.width} height={canvas.height} parts={['vignette']} tone={tone} />
+      {content.palette.look === 'edit' ? <FilmTexture t={t} width={canvas.width} height={canvas.height} /> : null}
     </AbsoluteFill>
   );
 };

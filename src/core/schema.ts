@@ -1182,7 +1182,7 @@ export const motionElementSchema = z.object({
   subtext: z.string().default(''),
   note: z.string().default(''),
   textStyle: z
-    .enum(['plain', 'heading', 'tag', 'label', 'caption', 'number', 'highlight', 'underline', 'smallcaps', 'note', 'callout', 'ledger', 'kicker', 'section', 'footnote', 'box', 'mono'])
+    .enum(['plain', 'heading', 'tag', 'label', 'caption', 'number', 'highlight', 'underline', 'smallcaps', 'note', 'callout', 'ledger', 'kicker', 'section', 'footnote', 'box', 'mono', 'lower', 'dateline'])
     .default('plain'),
   font: z.enum(['sans', 'serif', 'condensed', 'mono']).default('sans'),
   fontSize: z.number().min(4).max(600).default(motionBase.fontSize),
@@ -1294,6 +1294,10 @@ export const motionElementSchema = z.object({
       shake: z.boolean().default(true),
       leak: z.boolean().default(false),
       fog: z.boolean().default(false),
+      transition: z.object({ kind: z.string(), seconds: z.number().min(0).max(10), direction: z.enum(['left', 'right', 'up', 'down']) }).optional(),
+      outro: z.object({ kind: z.string(), seconds: z.number().min(0).max(10), direction: z.enum(['left', 'right', 'up', 'down']) }).optional(),
+      focusX: z.number().min(0).max(1).optional(),
+      focusY: z.number().min(0).max(1).optional(),
     })
     .optional(),
 });
@@ -1324,7 +1328,7 @@ export const motionContentSchema = z.object({
       card: hexColor.default(motionDefaults.palette.card),
       highlight: hexColor.default(motionDefaults.palette.highlight),
       pen: hexColor.default(motionDefaults.palette.pen),
-      look: z.enum(['notes', 'clean']).optional(),
+      look: z.enum(['notes', 'clean', 'edit']).optional(),
       deep: hexColor.optional(),
       tone: hexColor.optional(),
       pale: hexColor.optional(),

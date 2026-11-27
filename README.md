@@ -85,7 +85,42 @@ the list (kind, category, series, label, start and let-go time, draw and let-go 
 to fade the rest, push-in, label side and colour). Times are in seconds so they match the
 narration, and are never stretched when the clip length changes.
 
-## Motion Graphics
+## Edit
+
+**Edit** (first tab, formerly Motion Graphics) turns typed beats into a finished 1080p, 30 fps MP4
+with no sound, ready to drop onto a Resolve timeline. Every edit uses one look: charcoal
+background (#1B1C1E), off-white text (#F2EFE8), and one green (#00D45A) for every highlight,
+heavy word, rule and stamp. A single texture layer (fine grain, a faint flicker, a vignette and
+the odd speck) sits over everything, so stills, text and graphics read as one piece of film.
+
+Stills are cut together with `shot` beats:
+
+```
+0:00   shot "Shenzhen 1980"
+0:00.4 dateline "Shenzhen" "1980"
+0:01.2 text "A fishing town of *30,000 people*." | at 50% 80%
+0:04   shot "Dock worker" | dissolve
+0:04.8 lower "Chen Wei" "Dock worker, Shekou port"
+0:08   shot "Party official" | whip left | punch in
+0:12   shot "Shenzhen 1980" | dip | pull out
+0:16   shot "Dock worker" | flash | focus 30% 40%
+0:19   shot "Party official" | burn | archival
+```
+
+- **Cuts:** `cut` (the default), `dissolve`, `dip` (through black), `whip left/right/up/down`,
+  `push …`, `slide …`, `glide …`, `zoom through`, `flash`, `burn`. Add a length such as
+  `dissolve 1.2s`.
+- **Moves:** each shot picks a different slow move from the last one unless you name it:
+  `push in`, `pull out`, `punch in`, `drift left`, `drift right`, `rise`, `sink`, `hold`.
+  `focus 30% 40%` sets where a push heads; `handheld` adds a slight shake.
+- **Grades:** `neutral` (default for shots), `archival`, `film`, `bw`, `sepia`, `warm`, `cold`.
+- **Lower thirds and datelines:** `lower "Name" "Description"` and `dateline "Place" "Year"`
+  stay fixed to the frame while the picture moves, and leave after a few seconds or at the next shot.
+- Text that came in during a shot leaves when the next shot cuts in.
+
+`style clean` or `style notes` still switch to the older explainer looks.
+
+## Motion Graphics (beats reference)
 
 **Motion Graphics** (first tab) builds explainer scenes from your own pictures, icons and vectors:
 pictures and sketches (white paper blends into the background), orange tags, underlined labels,

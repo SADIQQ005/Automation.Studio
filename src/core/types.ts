@@ -1655,7 +1655,9 @@ export type MotionTextStyle =
   | 'section'
   | 'footnote'
   | 'box'
-  | 'mono';
+  | 'mono'
+  | 'lower'
+  | 'dateline';
 
 export type MotionFont = 'sans' | 'serif' | 'condensed' | 'mono';
 
@@ -1954,6 +1956,21 @@ export interface MotionParallax {
   shake: boolean;
   leak: boolean;
   fog: boolean;
+  /** How this shot arrives from the one before it (a shot beat). */
+  transition?: MotionTransition;
+  /** How it leaves, set by the shot after it. */
+  outro?: MotionTransition;
+  /** Where the camera pushes towards, as parts of the frame (0.5, 0.5 is the middle). */
+  focusX?: number;
+  focusY?: number;
+}
+
+/** A cut between shots: cut, dissolve, dip, whip, push, slide, zoom, flash, burn or glide. */
+export interface MotionTransition {
+  kind: string;
+  seconds: number;
+  /** For whips, pushes, slides and glides: which way the picture travels. */
+  direction: 'left' | 'right' | 'up' | 'down';
 }
 
 /** Coins sent along a wire. */
@@ -1987,7 +2004,7 @@ export interface MotionPalette {
   /** Red-pen marks: underlines, margin notes, pen arrows, circles, section marks. */
   pen: string;
   /** "clean" draws icons as flat tonal shapes with fine lines, in the deep, tone and pale blues below. */
-  look?: 'notes' | 'clean';
+  look?: 'notes' | 'clean' | 'edit';
   /** Darkest tone: icon lines and shading. */
   deep?: string;
   /** Middle tone: icon bodies. */
@@ -2272,7 +2289,7 @@ export const COMPOSITION_LABEL: Record<CompositionType, string> = {
   timeline: 'Timeline Animation Studio',
   map: 'Map Animation Studio',
   vintage: 'Vintage Film Studio',
-  motion: 'Motion Graphics Studio',
+  motion: 'Edit Studio',
   screenshot: 'Clean Screenshot Studio',
   matchcut: 'Match Cut Studio',
 };

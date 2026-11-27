@@ -335,6 +335,12 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             avant garde/cooper, impact/poppins, helvetica/courier, bebas/montserrat.
           </div>
           <div>
+            <b>Shots (stills)</b> — <span className="font-mono">0:04 shot "Dock worker" | dissolve</span>. Cuts: <span className="font-mono">cut, dissolve, dip, whip left/right/up/down, push …, slide …, glide …, zoom through, flash, burn</span>, with an optional length like{' '}
+            <span className="font-mono">dissolve 1.2s</span>. Moves change by themselves from shot to shot; name one with <span className="font-mono">push in, pull out, punch in, drift left/right, rise, sink, hold</span>.{' '}
+            <span className="font-mono">focus 30% 40%</span> aims the push, <span className="font-mono">handheld</span> adds a slight shake, <span className="font-mono">archival</span> or{' '}
+            <span className="font-mono">bw</span> grades it. <span className="font-mono">lower "Name" "Who they are"</span> is a lower third; <span className="font-mono">dateline "Place" "Year"</span> a stamp top left.
+          </div>
+          <div>
             <b>Parallax shots</b> — <span className="font-mono">parallax "Background" + "Cut-out" right | push in | title "…" | caption "…"</span>; moves{' '}
             <span className="font-mono">push in, pull out, pan left/right, rise, sink, orbit, drift</span>; <span className="font-mono">grade film/bw/sepia/warm/cold</span>,{' '}
             <span className="font-mono">depth 1.5</span>, <span className="font-mono">fog</span>, <span className="font-mono">leak</span>. Cut-outs are PNGs with the background removed.
