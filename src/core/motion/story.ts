@@ -22,6 +22,7 @@ import { BUILT_IN_ICONS, findBuiltInIcon, isBuiltInIcon } from './icons';
 import { FONT_FACES, FONT_PAIRS, findFontFace, findFontPair } from '../fonts';
 import { findFlag } from '../infographic/flags';
 import { findCountry } from '../map/data';
+import { editChartProject, editMapProject, editTimelineProject } from './embeds';
 import { parseCounterTarget } from '../text/counter';
 
 /** Everything the story builds carries this prefix, so a rebuild replaces only its own work. */
@@ -353,7 +354,8 @@ const MARGIN_X = 250;
 const TEXT_LEFT = 310;
 
 /** A shot that fills the frame (one picture, a parallax, a split screen or a collage), as against an inset or bars. */
-const isFullShot = (element: MotionElement) => element.kind === 'parallax' && (!element.parallax?.layout || element.parallax.layout === 'split' || element.parallax.layout === 'grid');
+const FULL_LAYOUTS = new Set(['split', 'grid', 'map', 'chart', 'timeline']);
+const isFullShot = (element: MotionElement) => element.kind === 'parallax' && (!element.parallax?.layout || FULL_LAYOUTS.has(element.parallax.layout));
 
 /** Grade words a beat may use, and the names they stand for. */
 const GRADE_WORDS = 'film|bw|black and white|mono|sepia|warm|cold|cool|archival|neutral|faded|punchy|night|bleach|bleach bypass|emerald|green';
@@ -597,6 +599,31 @@ export function buildMotionStory(
 
   /** The last shot's camera move, so the next one can differ. */
   let lastShotMove: string | null = null;
+  /** Hands the frame from the shot on screen to a new one, with its cut; the old shot's words leave with it. */
+  const cutIn = (element: MotionElement, transition: MotionTransition | null, at: number) => {
+    const kind = transition ?? { kind: 'cut', seconds: 0, direction: 'left' as const };
+    element.enter = 'none';
+    element.exit = 'none';
+    element.enterDuration = 0.01;
+    element.exitDuration = 0.01;
+    element.parallax!.transition = kind;
+    currentScene = null;
+    const previous = [...drafts]
+      .reverse()
+      .find((draft) => isFullShot(draft.element) && draft.element.enterAt < at && (draft.element.exitAt === null || draft.element.exitAt > at));
+    if (!previous) return;
+    previous.element.exitAt = at + kind.seconds;
+    previous.element.parallax!.outro = kind;
+    for (const draft of drafts) {
+      const other = draft.element;
+      if (other === previous.element || isFullShot(other) || other.parallax?.layout === 'letterbox' || persistent.has(other.id)) continue;
+      if (other.enterAt >= previous.element.enterAt && (other.exitAt === null || other.exitAt > at)) other.exitAt = at + kind.seconds * 0.5;
+    }
+  };
+  /** Map, chart and timeline shots, built once every beat is read. */
+  const scenes: { element: MotionElement; where: string; map: string[]; build: (seconds: number) => void }[] = [];
+  /** The map shot that "> beats" add to. */
+  let currentScene: (typeof scenes)[number] | null = null;
   /** The grade every shot gets unless it names one; a "grade" beat changes it. */
   let shotGrade = 'neutral';
   /** The letterbox on screen at a moment, if any. */
@@ -629,6 +656,16 @@ export function buildMotionStory(
     const until = timeMatch[2] ? parseTime(timeMatch[2]) : null;
     const body = timeMatch[3].trim();
     const commandMatch = /^([a-z-]+)\s*(.*)$/i.exec(body);
+    // "> China | names" adds a map beat to the map shot on screen, timed from when that shot began.
+    if (body.startsWith('>')) {
+      if (!currentScene || currentScene.element.parallax?.layout !== 'map') {
+        problems.push(`${where}: a "> beat" belongs to a map shot; start one first with "map".`);
+        return;
+      }
+      const relative = Math.max(0, at - currentScene.element.enterAt);
+      currentScene.map.push(`${relative.toFixed(2)}s ${body.slice(1).trim()}${optionParts.length ? ` | ${optionParts.join(' | ')}` : ''}`);
+      return;
+    }
     const typedCommand = commandMatch ? commandMatch[1].toLowerCase() : '';
     const rest = commandMatch ? commandMatch[2].trim() : '';
     // "split" and "grid" with quoted pictures are a split screen and a collage; without, the older drawings.
@@ -667,9 +704,16 @@ export function buildMotionStory(
       command === 'splitscreen' || command === 'split-screen' || command === 'versus' ? 'split'
       : command === 'collage' || command === 'mosaic' || command === 'contact' ? 'grid'
       : command === 'inset' || command === 'pip' ? 'inset'
+      : command === 'map' || command === 'globe' ? 'map'
+      : command === 'chart' || command === 'graph' ? 'chart'
+      : command === 'timeline' || command === 'years' ? 'timeline'
       : undefined;
+    const isScene = layout === 'map' || layout === 'chart' || layout === 'timeline';
+    let seriesNames: string[] = [];
+    let sourceText = '';
+    let stopYear: string | null = null;
     // A shot fills the frame and hands over to the next shot with a cut; split screens and collages do too.
-    const isShot = command === 'shot' || command === 'still' || command === 'frame' || layout === 'split' || layout === 'grid';
+    const isShot = command === 'shot' || command === 'still' || command === 'frame' || layout === 'split' || layout === 'grid' || isScene;
     const isParallax = command === 'parallax' || command === 'depth' || command === 'scene3d' || isShot || layout === 'inset';
     let transition: MotionTransition | null = null;
     let focus: { x: number; y: number } | null = null;
@@ -689,6 +733,27 @@ export function buildMotionStory(
         if (focusMatch) {
           focus = { x: Number(focusMatch[1]) / 100, y: Number(focusMatch[2]) / 100 };
           continue;
+        }
+        if (isScene) {
+          const seriesMatch = /^series\s+(.+)$/i.exec(option.trim());
+          const sourceMatch = /^source\s+["“]?(.+?)["”]?$/i.exec(option.trim());
+          const stopMatch = /^(?:stop|end|land)(?:\s+(?:at|on))?\s+(\d{1,4})$/.exec(key);
+          if (seriesMatch) {
+            seriesNames = quoted(seriesMatch[1]);
+            continue;
+          }
+          if (sourceMatch) {
+            sourceText = sourceMatch[1];
+            continue;
+          }
+          if (stopMatch) {
+            stopYear = stopMatch[1];
+            continue;
+          }
+          if (['counter', 'strip', 'stack', 'cards'].includes(key)) {
+            flags.add(key);
+            continue;
+          }
         }
         const gradeMatch = new RegExp(`^(?:grade|look|colou?r grade)\\s+(${GRADE_WORDS}|none)$`).exec(key) ?? new RegExp(`^(${GRADE_WORDS})$`).exec(key);
         const strengthWord = /^(?:depth|strength)\s+(\d+(?:\.\d+)?)$/.exec(key);
@@ -1735,6 +1800,70 @@ export function buildMotionStory(
         target.element.spotAt = at;
         break;
       }
+      case 'map':
+      case 'globe':
+      case 'chart':
+      case 'graph':
+      case 'timeline':
+      case 'years': {
+        // A map, chart or timeline as a shot in the edit look; it cuts in and out like any other shot.
+        const element = newMotionElement('parallax', {
+          id: id(layout!),
+          name: alias ?? layout!,
+          width: W,
+          height: H,
+          parallax: { layers: [], move: 'hold', strength: 0, grade: 'none', title: '', caption: parallaxCaption ?? '', grain: false, dust: false, shake: false, leak: false, fog: false, layout },
+        });
+        element.x = W / 2;
+        element.y = H / 2;
+        element.enterAt = at;
+        element.exitAt = until;
+        cutIn(element, transition, at);
+        const title = parallaxTitle ?? '';
+        const entry: (typeof scenes)[number] = { element, where, map: [], build: () => undefined };
+        if (layout === 'map') {
+          // Anything after the word is the first map beat: map China | names.
+          if (rest) entry.map.push(`0s ${rest}`);
+          const globe = command === 'globe';
+          entry.build = (seconds) => {
+            const project = editMapProject(entry.map.join('\n'), seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) }, title, problems, where);
+            if (globe) project.content.style = { ...project.content.style, shape: 'globe' };
+            element.parallax!.scene = project;
+          };
+          currentScene = entry;
+        } else if (layout === 'chart') {
+          const typeMatch = /^(line|bar|bars|pie|column|columns)\b\s*/i.exec(rest);
+          const type = !typeMatch ? 'line' : /^pie/i.test(typeMatch[1]) ? 'pie' : /^line/i.test(typeMatch[1]) ? 'line' : 'bar';
+          const afterType = typeMatch ? rest.slice(typeMatch[0].length) : rest;
+          // Quoted words before the first value are the title and the unit.
+          const firstValue = afterType.search(/(?:["“][^"”]*["”]|\S+)=/);
+          const lead = firstValue >= 0 ? afterType.slice(0, firstValue) : afterType;
+          const [chartTitle = '', unit = ''] = quoted(lead);
+          const rows: { label: string; values: (number | null)[] }[] = [];
+          for (const match of afterType.matchAll(/(?:["“]([^"”]+)["”]|([^\s=]+))=([-\d.,/]+%?)/g)) {
+            const values = match[3].replace(/%$/, '').split('/').map((cell) => {
+              const value = Number(cell.replace(/,/g, ''));
+              return Number.isFinite(value) ? value : null;
+            });
+            rows.push({ label: match[1] ?? match[2], values });
+          }
+          if (rows.length < 2) problems.push(`${where}: a chart needs at least two values, e.g. chart line "GDP" "trillion $" 1980=0.19 1990=0.36 2000=1.2.`);
+          entry.build = (seconds) => {
+            element.parallax!.scene = editChartProject(type, title || chartTitle, unit, rows, seriesNames, seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) }, sourceText);
+          };
+        } else {
+          const entries: { year: string; caption: string | null }[] = [];
+          for (const match of rest.matchAll(/(\d{1,4})(?:\s+["“]([^"”]+)["”])?/g)) entries.push({ year: match[1], caption: match[2] ?? null });
+          if (entries.length < 2) problems.push(`${where}: a timeline needs at least two years, e.g. timeline 1978 "Reform" 1980 "Shenzhen" 1992.`);
+          const style = flags.has('counter') ? 'counter' : flags.has('strip') ? 'strip' : 'stack';
+          entry.build = (seconds) => {
+            element.parallax!.scene = editTimelineProject(entries, seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) }, title, style, stopYear);
+          };
+        }
+        scenes.push(entry);
+        drafts.push({ element, placement: { kind: 'at', x: W / 2, y: H / 2 }, scene, follows: null, sized: true });
+        break;
+      }
       case 'grade':
       case 'look': {
         // Sets the grade for every shot after it: grade archival.
@@ -1931,26 +2060,7 @@ export function buildMotionStory(
         }
         if (isShot) {
           lastShotMove = element.parallax!.move;
-          // The cut from the shot before: it stays until the transition is over, then leaves.
-          const kind = transition ?? { kind: 'cut', seconds: 0, direction: 'left' as const };
-          element.enter = 'none';
-          element.exit = 'none';
-          element.enterDuration = 0.01;
-          element.exitDuration = 0.01;
-          element.parallax!.transition = kind;
-          const previous = [...drafts]
-            .reverse()
-            .find((draft) => isFullShot(draft.element) && draft.element.enterAt < at && (draft.element.exitAt === null || draft.element.exitAt > at));
-          if (previous) {
-            previous.element.exitAt = at + kind.seconds;
-            previous.element.parallax!.outro = kind;
-            // Words that belonged to the last shot leave with it.
-            for (const draft of drafts) {
-              const other = draft.element;
-              if (other === previous.element || isFullShot(other) || other.parallax?.layout === 'letterbox' || persistent.has(other.id)) continue;
-              if (other.enterAt >= previous.element.enterAt && (other.exitAt === null || other.exitAt > at)) other.exitAt = at + kind.seconds * 0.5;
-            }
-          }
+          cutIn(element, transition, at);
         }
         drafts.push({ element, placement: { kind: 'at', x: W / 2, y: H / 2 }, scene, follows: null, sized: true });
         break;
@@ -2424,7 +2534,7 @@ export function buildMotionStory(
         break;
       }
       default:
-        problems.push(`${where}: "${command}" is not something the story knows. Try shot, split, grid, inset, letterbox, grade, lower, dateline, style, fonts, image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, meter, gauge, flag, pulse, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear; and for the clean look box, typed, chip, country, branches, fill, check, strike, person, cross, dim, chain, add, link, balance, load, tip, swap or replace.`);
+        problems.push(`${where}: "${command}" is not something the story knows. Try shot, split, grid, inset, letterbox, grade, map, chart, timeline, lower, dateline, style, fonts, image, title, kicker, section, tag, label, note, number, callout, caption, source, stat, meter, gauge, flag, pulse, pins, arrow, route, line, brace, circle, flow, focus, wide, hide or clear; and for the clean look box, typed, chip, country, branches, fill, check, strike, person, cross, dim, chain, add, link, balance, load, tip, swap or replace.`);
     }
 
     // Fonts for whatever this beat made: its own "| font …", else the story's current pair.
@@ -2516,6 +2626,11 @@ export function buildMotionStory(
   });
 
   resolveMoves(pendingMoves, drafts, W, H);
+  // Maps, charts and timelines are built now that each one's length is known.
+  for (const entry of scenes) {
+    const end = entry.element.exitAt ?? Math.max(entry.element.enterAt + 8, lastMotionSecond(drafts.map((draft) => draft.element)));
+    entry.build(Math.max(2, end - entry.element.enterAt));
+  }
   let elements = drafts.map((draft) => draft.element);
   // A stack built up behind a building is drawn just before it.
   for (const [stackId, targetId] of behindOf) {

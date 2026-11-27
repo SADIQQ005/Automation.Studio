@@ -124,3 +124,61 @@ describe('phase 2: panels, insets, bars, reveals and grades', () => {
     expect(b.parallax!.defocus).toBe(true);
   });
 });
+
+describe('phase 3: maps, charts and timelines as shots', () => {
+  const script = [
+    '0:00 shot "Shenzhen 1980"',
+    '0:04 map | dissolve',
+    '0:04.5 > China | names',
+    '0:07 > Shenzhen',
+    '0:10 chart line "China\'s economy" "trillion US$" 1980=0.19 1990=0.36 2000=1.21 | source "World Bank"',
+    '0:16 timeline 1978 "Reform" 1980 "Shenzhen zone" 1992 | stop 1980',
+    '0:22 chart bar "Two" "%" "New York"=3/4 Tokyo=5/6 | series "Then" "Now"',
+    '0:26 shot "Dock worker"',
+  ].join('\n');
+  const built = build(script);
+  const by = (layout: string) => built.elements.filter((element) => element.parallax?.layout === layout);
+
+  it('reads them without problems and cuts between them like shots', () => {
+    expect(built.problems).toEqual([]);
+    const [map] = by('map');
+    expect(map.parallax!.transition?.kind).toBe('dissolve');
+    expect(map.exitAt).toBe(10);
+    expect(built.elements[0].exitAt).toBeCloseTo(4.8);
+  });
+
+  it('builds the map from its > beats, timed from the map shot, in the edit colours', () => {
+    const map = by('map')[0].parallax!.scene as import('../types').MapProject;
+    expect(map.content.style.paletteId).toBe('edit-charcoal');
+    expect(map.content.style.colors.ocean).toBe('#161718');
+    expect(map.content.story!.steps.map((step) => step.at)).toEqual([0.5, 3]);
+    expect(map.content.highlights.length).toBeGreaterThan(0);
+    expect(map.canvas.durationInFrames).toBe(180);
+  });
+
+  it('builds charts from label=value pairs in green', () => {
+    const [line, bar] = by('chart').map((element) => element.parallax!.scene as import('../types').ChartProject);
+    expect(line.content.chartType).toBe('line');
+    expect(line.content.dataset.categories).toEqual(['1980', '1990', '2000']);
+    expect(line.content.dataset.series[0].values).toEqual([0.19, 0.36, 1.21]);
+    expect(line.content.dataset.unit).toBe('trillion US$');
+    expect(line.content.sourceText).toBe('World Bank');
+    expect(line.content.look!.colors[0]).toBe('#00D45A');
+    expect(line.background.color).toBe('#1B1C1E');
+    expect(bar.content.dataset.categories).toEqual(['New York', 'Tokyo']);
+    expect(bar.content.dataset.series.map((series) => series.name)).toEqual(['Then', 'Now']);
+    expect(bar.content.dataset.series[1].values).toEqual([4, 6]);
+  });
+
+  it('builds a timeline of green cards that stops where asked', () => {
+    const timeline = by('timeline')[0].parallax!.scene as import('../types').TimelineProject;
+    expect(timeline.content.entries.map((entry) => entry.label)).toEqual(['1978', '1980', '1992']);
+    expect(timeline.content.entries[0].caption).toBe('Reform');
+    expect(timeline.content.stopEntryId).toBe('year-1980');
+    expect(timeline.content.poster.card).toBe('#00D45A');
+  });
+
+  it('says when a > beat has no map to go to', () => {
+    expect(build('0:00 > China').problems[0]).toMatch(/map shot/);
+  });
+});

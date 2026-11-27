@@ -43,7 +43,42 @@ export interface MapPalette {
  * Starting points for the clean vector map. Every colour stays editable after
  * a palette is applied; editing one marks the style as custom.
  */
+/** The map in an edit: charcoal sea, dark land, green for everything that is pointed out. */
+export const EDIT_MAP_PALETTE: MapPalette = {
+  id: 'edit-charcoal',
+  name: 'Edit charcoal',
+  description: 'Charcoal sea, dark slate land, off-white names and the channel green for every highlight, route and marker. The look maps take inside an edit.',
+  colors: {
+    background: '#1B1C1E',
+    ocean: '#161718',
+    land: '#2F3134',
+    border: '#4A4D51',
+    coastline: '#5A5D61',
+    graticule: '#222325',
+    river: '#3B3E42',
+    label: '#F2EFE8',
+    labelHalo: '#161718',
+    landPalette: ['#2F3134', '#2B2D30', '#333539', '#292B2E', '#313337', '#2D2F32', '#35373B'],
+  },
+  accents: {
+    highlight: '#00D45A',
+    highlightOutline: '#00A947',
+    front: '#B7FFD2',
+    cycle: ['#00D45A', '#7FE3A6', '#1E9E55', '#D3EADB', '#F2EFE8', '#9C9E9A'],
+    marker: '#00D45A',
+    route: '#00D45A',
+    traveler: '#F2EFE8',
+    title: '#F2EFE8',
+    dataLow: '#1F3A2B',
+    dataMid: '#1E9E55',
+    dataHigh: '#00D45A',
+    noData: '#2F3134',
+  },
+  labelTag: { backgroundColor: '#00D45A', color: '#0F1110' },
+};
+
 export const MAP_PALETTES: MapPalette[] = [
+  EDIT_MAP_PALETTE,
   {
     id: 'editorial',
     name: 'Editorial light',

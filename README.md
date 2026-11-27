@@ -146,6 +146,30 @@ Stills are cut together with `shot` beats:
 - **Grades:** also `faded`, `punchy`, `night`, `bleach` (bleach bypass) and `emerald` (channel green).
   `grade X` on its own line sets the grade for every shot after it.
 
+**Maps, charts and timelines** are shots too: they cut in and out like any picture, in charcoal and
+green, under the same texture layer. (The separate Map, Chart and Timeline pages are gone from the
+menu; their drawing lives on inside these shots.)
+
+```
+0:04   map | dissolve                    # or: map China | names   (first beat on the same line)
+0:04.3 > China | names
+0:07   > Shenzhen
+0:09.5 > Shenzhen -> Hong Kong
+0:13   chart line "China's economy" "trillion US$" 1980=0.19 1990=0.36 2000=1.21 2010=6.09 2020=14.69 | source "World Bank"
+0:20   timeline 1978 "Reform begins" 1980 "Shenzhen zone" 1992 "Southern tour" 2001 "Joins the WTO" | dissolve
+0:27   chart bar "Share of world exports" "%" "1980"=1 "2000"=4 "2020"=15 | wipe left
+```
+
+- **Maps:** `map` starts a map shot; every line after it that starts with `>` is a map beat, timed
+  from the edit's clock. All the map beats work: countries, regions, cities, routes
+  (`A -> B`), `names`, `label: text`, `zoom 4`, `spread`, `invade | icon tanks`, `strike`,
+  `[FLAG:…]` and `[PORTRAIT:…]` badges, `area`, `range`, `measure`, `era 1938` and headlines.
+  `globe` instead of `map` draws a 3D globe. `| title "…"` adds a title.
+- **Charts:** `chart line|bar|pie "Title" "unit"` then `label=value` pairs. Several series:
+  `1980=0.19/0.30 1990=0.36/0.6 | series "China" "US"`. Quote labels with spaces. `| source "…"`.
+- **Timelines:** `timeline` then years, each with an optional quoted caption; the cards stack in
+  turn. `| stop 1992` lands on a year; `| strip` scrolls a year strip instead.
+
 `style clean` or `style notes` still switch to the older explainer looks.
 
 ## Motion Graphics (beats reference)

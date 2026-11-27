@@ -1,7 +1,10 @@
 import React from 'react';
 import { geoMercator, geoPath } from 'd3';
-import { AbsoluteFill, Img, useCurrentFrame } from 'remotion';
-import type { AssetRef, MotionElement, MotionPalette, MotionProject } from '../../core/types';
+import { AbsoluteFill, Img, Sequence, useCurrentFrame } from 'remotion';
+import { MapScene } from '../maps/MapScene';
+import { ChartScene } from '../charts/ChartScene';
+import { TimelineScene } from '../timeline/TimelineScene';
+import type { AssetRef, ChartProject, MapProject, MotionElement, MotionPalette, MotionProject, ThemeTypography, TimelineProject } from '../../core/types';
 import { parseProject } from '../../core/schema';
 import {
   arrowGeometry,
@@ -2801,6 +2804,49 @@ const InsetElement: React.FC<{ element: MotionElement; state: ElementState; asse
   );
 };
 
+/** The edit's fonts, so maps, charts and timelines inside it are set in the same type. */
+const EditTypeContext = React.createContext<ThemeTypography | null>(null);
+
+/** Keeps one broken map or chart from stopping the whole edit: it shows what went wrong in its place. */
+class SceneBoundary extends React.Component<{ children: React.ReactNode; label: string }, { error: string | null }> {
+  state = { error: null as string | null };
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 120, color: '#9C9E9A', fontFamily: 'var(--font-body)', fontSize: 30, textAlign: 'center', background: '#1B1C1E' }}>
+          The {this.props.label} could not be drawn: {this.state.error}
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+/** A map, chart or timeline playing as a shot: the scene from its own page, starting when the shot does. */
+const EmbeddedScene: React.FC<{ element: MotionElement; assets: AssetRef[] }> = ({ element, assets }) => {
+  const typography = React.useContext(EditTypeContext);
+  const shot = element.parallax!;
+  const scene = shot.scene;
+  if (!scene) return null;
+  const from = Math.round(element.enterAt * scene.canvas.fps);
+  const themed = typography ? { ...scene, theme: { ...scene.theme, typography } } : scene;
+  const withAssets = shot.layout === 'map' ? { ...themed, assets: [...(themed.assets ?? []), ...assets] } : themed;
+  return (
+    <Sequence from={from} layout="none">
+      <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+        <SceneBoundary label={shot.layout ?? 'scene'}>
+          {shot.layout === 'map' ? <MapScene project={withAssets as MapProject} /> : null}
+          {shot.layout === 'chart' ? <ChartScene project={withAssets as ChartProject} /> : null}
+          {shot.layout === 'timeline' ? <TimelineScene project={withAssets as TimelineProject} /> : null}
+        </SceneBoundary>
+      </div>
+    </Sequence>
+  );
+};
+
 const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; palette: MotionPalette }> = ({ element, state, assets, palette }) => {
   const { width, height } = React.useContext(CameraContext);
   const shot = element.parallax;
@@ -2892,6 +2938,7 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
           transform: `translate(${shakeX.toFixed(2)}px, ${shakeY.toFixed(2)}px) rotate(${shakeTurn.toFixed(3)}deg)`,
         }}
       >
+        {shot.scene ? <EmbeddedScene element={element} assets={assets} /> : null}
         {panelled ? (
           <Panels element={element} t={t} p={p} width={width} height={height} filter={filter} picture={picture} />
         ) : null}
@@ -3189,7 +3236,9 @@ export const MotionView: React.FC<{ project: MotionProject }> = ({ project }) =>
           <SceneLayer project={project} t={t} clipSeconds={clipSeconds} view={camera} fade={1} />
         </AbsoluteFill>
       ) : null}
-      <SceneLayer project={project} t={t} clipSeconds={clipSeconds} view={camera} fade={sceneOpacity} />
+      <EditTypeContext.Provider value={project.theme.typography}>
+        <SceneLayer project={project} t={t} clipSeconds={clipSeconds} view={camera} fade={sceneOpacity} />
+      </EditTypeContext.Provider>
       <BackgroundLayer settings={background} width={canvas.width} height={canvas.height} parts={['vignette']} tone={tone} />
       {content.palette.look === 'edit' ? <FilmTexture t={t} width={canvas.width} height={canvas.height} /> : null}
     </AbsoluteFill>

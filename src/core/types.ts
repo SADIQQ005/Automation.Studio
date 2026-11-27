@@ -1964,7 +1964,9 @@ export interface MotionParallax {
   focusX?: number;
   focusY?: number;
   /** Not a plain shot: a split screen, a collage grid, a picture-in-picture inset, or letterbox bars. */
-  layout?: 'split' | 'grid' | 'inset' | 'letterbox';
+  layout?: 'split' | 'grid' | 'inset' | 'letterbox' | 'map' | 'chart' | 'timeline';
+  /** Map, chart and timeline shots: the whole scene from that page, built from the beats in the edit look. */
+  scene?: MapProject | ChartProject | TimelineProject;
   /** Split screens: stacked top and bottom instead of side by side. */
   rows?: boolean;
   /** Insets: which corner, and whether a larger one. */

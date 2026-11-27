@@ -347,6 +347,12 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <span className="font-mono">neutral, archival, faded, punchy, night, bleach, emerald, bw, sepia</span>; <span className="font-mono">grade faded</span> on its own line sets it for every shot after.
           </div>
           <div>
+            <b>Maps, charts, timelines</b> — <span className="font-mono">map | dissolve</span> then lines like <span className="font-mono">0:05 &gt; China | names</span>,{' '}
+            <span className="font-mono">0:08 &gt; Shenzhen -&gt; Hong Kong</span> (any map beat: invade, strike, badges, areas, eras…);{' '}
+            <span className="font-mono">chart line "GDP" "trillion $" 1980=0.19 2000=1.2 2020=14.7</span> (also bar, pie; <span className="font-mono">| series "A" "B"</span> with 1980=1/2);{' '}
+            <span className="font-mono">timeline 1978 "Reform" 1980 "Shenzhen zone" 1992 | stop 1992</span>. They cut in and out like shots.
+          </div>
+          <div>
             <b>Parallax shots</b> — <span className="font-mono">parallax "Background" + "Cut-out" right | push in | title "…" | caption "…"</span>; moves{' '}
             <span className="font-mono">push in, pull out, pan left/right, rise, sink, orbit, drift</span>; <span className="font-mono">grade film/bw/sepia/warm/cold</span>,{' '}
             <span className="font-mono">depth 1.5</span>, <span className="font-mono">fog</span>, <span className="font-mono">leak</span>. Cut-outs are PNGs with the background removed.
