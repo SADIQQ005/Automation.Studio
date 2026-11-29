@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Copy, Image as ImageIcon, Play, Plus, Trash2, Upload } from 'lucide-react';
 import { useWorkspace } from '../core/store';
 import type {
@@ -17,8 +17,10 @@ import { anchorAt, anchorTo, defaultMotionPalette, motionId, newCameraKey, newMo
 import { importMotionAsset } from '../core/motion/importAsset';
 import { BUILT_IN_ICONS, DEFAULT_ICON_COLORS, iconDataUrl, isBuiltInIcon } from '../core/motion/icons';
 import { FLAG_COUNTRIES } from '../core/infographic/flags';
-import { buildMotionStory, withoutStoryElements } from '../core/motion/story';
+import { buildMotionStory, editMapEras, editMapSteps, withoutStoryElements } from '../core/motion/story';
+import { loadStoryEras } from '../core/map/eraFiles';
 import { EDIT_SAMPLES } from '../core/motion/samples';
+import { DropTarget, usePageDrop } from './FileDrop';
 import { lastMotionSecond } from '../core/motion/animate';
 import { cn } from '../core/utils';
 import {
@@ -160,6 +162,12 @@ const EXAMPLE_STORY = `0:00 section 3
 /* Assets                                                              */
 /* ------------------------------------------------------------------ */
 
+/** What the Edit page takes as pictures. */
+const PICTURE_ACCEPT = '.png,.jpg,.jpeg,.webp,.gif,.svg,image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
+
+/** Ask the story panel to build, from anywhere (the toolbar over the preview). */
+export const requestEditBuild = () => window.dispatchEvent(new CustomEvent('edit:build'));
+
 /** The pictures, icons and vectors this video uses; beats refer to them by name. */
 export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ project }) => {
   const { updateMotion } = useWorkspace();
@@ -169,7 +177,7 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
   const images = project.assets.filter((asset) => asset.kind === 'image');
   const used = new Set(project.content.elements.flatMap((element) => [element.assetId, element.iconAssetId]));
 
-  const importFiles = async (files: FileList | null) => {
+  const importFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     setBusy(true);
     const added: AssetRef[] = [];
@@ -187,28 +195,38 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
   const rename = (id: string, name: string) =>
     updateMotion((current) => ({ ...current, assets: current.assets.map((asset) => (asset.id === id ? { ...asset, name } : asset)) }));
 
+  // Pictures dropped anywhere on the Edit page land here.
+  const pageDrop = usePageDrop({ accept: PICTURE_ACCEPT, multiple: true, disabled: busy, label: 'Drop pictures anywhere to add them to this edit', onFiles: (files) => void importFiles(files) });
+
   return (
     <div>
+      {pageDrop}
       <p className="mb-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
-        Optional: upload your own images, icons and vectors (PNG, JPEG, WebP, GIF or SVG; several at once). Beats use them by name, so
-        <span className="font-mono"> factory.png</span> is <span className="font-mono">image factory</span>. Pictures on white paper blend into the
-        background automatically.
+        Drag pictures onto the page, or choose them (PNG, JPEG, WebP, GIF or SVG; several at once). Beats use them by name, so
+        <span className="font-mono"> factory.png</span> is <span className="font-mono">shot "factory"</span>.
       </p>
       <input
         ref={input}
         type="file"
         multiple
-        accept=".png,.jpg,.jpeg,.webp,.gif,.svg,image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+        accept={PICTURE_ACCEPT}
         className="hidden"
         onChange={(event) => {
           void importFiles(event.target.files);
           event.target.value = '';
         }}
       />
-      <button type="button" className={cn(button, 'mb-3 w-full')} disabled={busy} onClick={() => input.current?.click()}>
-        <Upload size={13} strokeWidth={2} />
-        {busy ? 'Importing…' : 'Upload pictures'}
-      </button>
+      <DropTarget accept={PICTURE_ACCEPT} multiple disabled={busy} label="Drop pictures to add them" onFiles={(files) => void importFiles(files)} className="mb-3">
+        <button
+          type="button"
+          className="flex w-full flex-col items-center justify-center gap-1 rounded-sm border border-dashed border-[var(--studio-border)] bg-[var(--studio-bg)] px-3 py-4 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)] disabled:opacity-60"
+          disabled={busy}
+          onClick={() => input.current?.click()}
+        >
+          <Upload size={16} strokeWidth={2} />
+          {busy ? 'Importing…' : 'Drop pictures here, or click to choose'}
+        </button>
+      </DropTarget>
       {problems.length ? (
         <Notice tone="error">
           {problems.map((problem) => (
@@ -257,8 +275,9 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
       </div>
       {images.length === 0 ? <p className="text-[11px] text-[var(--studio-ink-muted)]">No uploads — the built-in icons below need none.</p> : null}
 
-      <SubHeading>Built-in icons ({BUILT_IN_ICONS.length})</SubHeading>
-      <p className="mb-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+      <details className="mt-3">
+      <summary className="cursor-pointer text-[11px] uppercase tracking-[0.14em] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)]">Built-in icons ({BUILT_IN_ICONS.length})</summary>
+      <p className="mb-2 mt-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
         Drawn by the app in the scene's colours, so nothing has to be imported. Use them in beats by name or by a related word —
         <span className="font-mono"> image bank</span>, <span className="font-mono">image tariffs</span> (shield), <span className="font-mono">icon ev</span>.
       </p>
@@ -270,6 +289,7 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
           </div>
         ))}
       </div>
+      </details>
     </div>
   );
 };
@@ -284,9 +304,39 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
   const [problems, setProblems] = useState<string[]>([]);
   const [result, setResult] = useState<string | null>(null);
   const [fit, setFit] = useState(true);
-  const build = () => {
-    const built = buildMotionStory(script, project.assets, project.canvas, project.content);
-    setProblems(built.problems);
+  const [building, setBuilding] = useState(false);
+  const build = async () => {
+    setBuilding(true);
+    try {
+      await buildNow();
+    } finally {
+      setBuilding(false);
+    }
+  };
+  // The Build button over the preview asks for a build through this event.
+  const buildRef = useRef(build);
+  buildRef.current = build;
+  useEffect(() => {
+    const onBuild = () => {
+      if (script.trim()) void buildRef.current();
+    };
+    window.addEventListener('edit:build', onBuild);
+    return () => window.removeEventListener('edit:build', onBuild);
+  }, [script]);
+  const buildNow = async () => {
+    // Map shots with "era 1938" beats need that year's borders from the geojson folder: build once to
+    // see which eras the beats name, load the ones not already kept in the edit, then build with them.
+    const kept0 = editMapEras(project.content.elements);
+    let built = buildMotionStory(script, project.assets, project.canvas, project.content, { eras: kept0 });
+    const steps = editMapSteps(built.elements);
+    let eraNotes: string[] = [];
+    if (steps.some((step) => step.era && step.era !== 'off')) {
+      const load = await loadStoryEras(steps, kept0);
+      eraNotes = load.notes;
+      if (load.eras !== kept0) built = buildMotionStory(script, project.assets, project.canvas, project.content, { eras: load.eras });
+    }
+    // Once borders have loaded, the "no borders found" warnings from the first pass no longer apply.
+    setProblems([...eraNotes.filter((note) => !note.startsWith('Loaded ')), ...built.problems]);
     const kept = withoutStoryElements(project.content);
     updateMotion((current) => ({
       ...current,
@@ -296,7 +346,9 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
     // An "end" beat cuts the clip exactly there; otherwise it runs a moment past the last thing.
     const seconds = built.endSecond ?? Math.max(built.lastSecond, lastMotionSecond(kept.elements)) + 1.5;
     if (fit) setDurationKeepTiming(Math.ceil(seconds * project.canvas.fps));
-    setResult(`Built ${built.elements.length} elements and ${built.camera.length} camera moves${fit ? `; the clip now runs ${seconds.toFixed(1)}s` : ''}.`);
+    setResult(
+      [`Built ${built.elements.length} elements and ${built.camera.length} camera moves${fit ? `; the clip now runs ${seconds.toFixed(1)}s` : ''}.`, ...eraNotes.filter((note) => note.startsWith('Loaded '))].join(' '),
+    );
   };
 
   return (
@@ -306,7 +358,103 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
         (<span className="font-mono">0:00 style share-strips</span>), a second time (<span className="font-mono">0:04-0:09</span>) for when it leaves; <span className="font-mono">clear</span> empties the screen for
         the next scene.
       </p>
-      <details className="mb-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--studio-ink-muted)]">
+        <span>Load a sample:</span>
+        {EDIT_SAMPLES.map((sample) => (
+          <button
+            key={sample.id}
+            type="button"
+            title={sample.note}
+            className="text-[var(--studio-accent)] underline decoration-dotted"
+            onClick={() => {
+              // Never throws away beats without asking.
+              if (script.trim() && script.trim() !== sample.script.trim() && !window.confirm(`Replace your beats with the "${sample.name}" sample?`)) return;
+              setScript(sample.script);
+            }}
+          >
+            {sample.name}
+          </button>
+        ))}
+      </div>
+      <TextAreaField
+        label="Beats"
+        value={script}
+        rows={12}
+        onChange={setScript}
+        onKeyDown={(event) => {
+          // Ctrl or ⌘ + Enter builds without leaving the beats.
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            if (script.trim()) void build();
+          }
+        }}
+      />
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-sm px-3 py-2 text-[12px] font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          style={{ backgroundColor: 'var(--studio-accent)' }}
+          disabled={script.trim() === '' || building}
+          onClick={() => void build()}
+          title="Ctrl or ⌘ + Enter in the beats does the same"
+        >
+          <Play size={13} strokeWidth={2} />
+          {building ? 'Building…' : 'Build the edit'}
+          <span className="ml-1 font-mono text-[10px] opacity-75">⌘↵</span>
+        </button>
+        <button
+          type="button"
+          className={button}
+          title="Removes everything the beats made; elements you added by hand stay"
+          onClick={() => {
+            const kept = withoutStoryElements(project.content);
+            updateMotion((current) => ({ ...current, content: { ...current.content, ...kept } }));
+            setResult('Removed everything the story made.');
+            setProblems([]);
+          }}
+        >
+          <Trash2 size={13} strokeWidth={2} />
+          Clear
+        </button>
+      </div>
+      {problems.length ? (
+        <Notice tone="error">
+          {problems.map((problem) => (
+            <div key={problem}>{problem}</div>
+          ))}
+        </Notice>
+      ) : null}
+      {result ? <Notice tone="info">{result}</Notice> : null}
+      {script.trim() === '' ? (
+        <button type="button" className="-mt-2 mb-3 text-[11px] text-[var(--studio-accent)] underline decoration-dotted" onClick={() => setScript(EXAMPLE_STORY)}>
+          Fill in the older explainer example
+        </button>
+      ) : null}
+      <details className="mt-3">
+        <summary className="cursor-pointer text-[11px] uppercase tracking-[0.14em] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)]">Build settings</summary>
+        <div className="mt-2">
+      <ToggleRow label="Set the clip length from the story" checked={fit} onChange={setFit} />
+      <div className="grid grid-cols-2 gap-2">
+        <SelectField
+          label="Default entrance"
+          value={project.content.storyEnter}
+          options={ENTER_OPTIONS}
+          onChange={(value) => updateMotion((current) => ({ ...current, content: { ...current.content, storyEnter: value as MotionEnter } }))}
+        />
+        <NumberField
+          label="Entrance length (s)"
+          value={project.content.storyEnterSeconds}
+          min={0}
+          step={0.1}
+          onChange={(value) => updateMotion((current) => ({ ...current, content: { ...current.content, storyEnterSeconds: Math.max(0, finite(value, 0.6)) } }))}
+        />
+      </div>
+          <p className="mt-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+            Building replaces only what an earlier build made; elements you added by hand stay. Everything it makes appears under Elements to fine-tune.
+          </p>
+        </div>
+      </details>
+      <details className="mt-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
         <summary className="cursor-pointer font-semibold text-[var(--studio-ink)]">What the story understands</summary>
         <div className="mt-2 space-y-1.5">
           <div>
@@ -414,74 +562,6 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
           <div>Anything without a place is laid out for you: titles sit top left, pictures share a row across the page, words sit under the picture before them, notes go at the left edge beside it, callouts stack, stat cards and meters form a grid, and flags share a row.</div>
         </div>
       </details>
-      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--studio-ink-muted)]">
-        <span>Load a sample:</span>
-        {EDIT_SAMPLES.map((sample) => (
-          <button
-            key={sample.id}
-            type="button"
-            title={sample.note}
-            className="text-[var(--studio-accent)] underline decoration-dotted"
-            onClick={() => {
-              // Never throws away beats without asking.
-              if (script.trim() && script.trim() !== sample.script.trim() && !window.confirm(`Replace your beats with the "${sample.name}" sample?`)) return;
-              setScript(sample.script);
-            }}
-          >
-            {sample.name}
-          </button>
-        ))}
-      </div>
-      <TextAreaField label="Beats" value={script} rows={10} onChange={setScript} />
-      {script.trim() === '' ? (
-        <button type="button" className="-mt-2 mb-3 text-[11px] text-[var(--studio-accent)] underline decoration-dotted" onClick={() => setScript(EXAMPLE_STORY)}>
-          Fill in the older explainer example
-        </button>
-      ) : null}
-      <ToggleRow label="Set the clip length from the story" checked={fit} onChange={setFit} />
-      <div className="grid grid-cols-2 gap-2">
-        <SelectField
-          label="Default entrance"
-          value={project.content.storyEnter}
-          options={ENTER_OPTIONS}
-          onChange={(value) => updateMotion((current) => ({ ...current, content: { ...current.content, storyEnter: value as MotionEnter } }))}
-        />
-        <NumberField
-          label="Entrance length (s)"
-          value={project.content.storyEnterSeconds}
-          min={0}
-          step={0.1}
-          onChange={(value) => updateMotion((current) => ({ ...current, content: { ...current.content, storyEnterSeconds: Math.max(0, finite(value, 0.6)) } }))}
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" className={cn(button, 'border-[var(--studio-accent)]')} disabled={script.trim() === ''} onClick={build}>
-          <Play size={13} strokeWidth={2} />
-          Build the animation
-        </button>
-        <button
-          type="button"
-          className={button}
-          onClick={() => {
-            const kept = withoutStoryElements(project.content);
-            updateMotion((current) => ({ ...current, content: { ...current.content, ...kept } }));
-            setResult('Removed everything the story made.');
-          }}
-        >
-          Remove story items
-        </button>
-      </div>
-      <p className="mt-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
-        Building replaces only what an earlier build made; elements you added by hand stay. Everything it makes appears under Elements to fine-tune.
-      </p>
-      {problems.length ? (
-        <Notice tone="error">
-          {problems.map((problem) => (
-            <div key={problem}>{problem}</div>
-          ))}
-        </Notice>
-      ) : null}
-      {result ? <Notice tone="info">{result}</Notice> : null}
     </div>
   );
 };

@@ -25,6 +25,7 @@ import {
 import { mapAccentsFor, shade } from '../core/map/palettes';
 import { importMotionAsset, processImageData } from '../core/motion/importAsset';
 import { findFlag, flagDataUrl } from '../core/infographic/flags';
+import { DropTarget } from './FileDrop';
 import { cn } from '../core/utils';
 import { ColorField, Notice, NumberField, SegmentedControl, SelectField, SliderField, TextField, ToggleRow } from './primitives';
 import { ExitFields, ItemCard, PlaceFields, SubHeading, TimingFields, finite, moveItem, smallButton } from './MapEditor';
@@ -120,7 +121,7 @@ export const MapBadgeAssetsPanel: React.FC<{ project: MapProject }> = ({ project
   const logo = watermarkAsset(project.assets, watermark);
   const missing = report.filter((entry) => !entry.asset).length;
 
-  const importFiles = async (files: FileList | null, asLogo = false) => {
+  const importFiles = async (files: FileList | File[] | null, asLogo = false) => {
     if (!files || files.length === 0) return;
     setBusy(true);
     setReplaced(0);
@@ -253,10 +254,12 @@ export const MapBadgeAssetsPanel: React.FC<{ project: MapProject }> = ({ project
           event.target.value = '';
         }}
       />
-      <button type="button" className={cn(smallButton, 'mb-3 w-full')} disabled={busy} onClick={() => input.current?.click()}>
-        <Upload size={13} strokeWidth={2} />
-        {busy ? 'Importing…' : 'Upload badge pictures'}
-      </button>
+      <DropTarget accept={ACCEPT} multiple disabled={busy} onFiles={(files) => void importFiles(files)} label="Drop badge pictures (kind__name)" className="mb-3">
+        <button type="button" className={cn(smallButton, 'w-full')} disabled={busy} onClick={() => input.current?.click()}>
+          <Upload size={13} strokeWidth={2} />
+          {busy ? 'Importing…' : 'Upload badge pictures'}
+        </button>
+      </DropTarget>
       {replaced > 0 ? (
         <Notice>
           Replaced {replaced} older {replaced === 1 ? 'picture' : 'pictures'} with the same name.
@@ -430,10 +433,12 @@ export const MapBadgeAssetsPanel: React.FC<{ project: MapProject }> = ({ project
         <div className="min-w-0 flex-1 text-[11px] text-[var(--studio-ink-muted)]">
           {logo ? logo.name : 'None yet. An upload named logo__… is used on its own.'}
         </div>
-        <button type="button" className={smallButton} disabled={busy} onClick={() => logoInput.current?.click()}>
-          <Upload size={13} strokeWidth={2} />
-          {logo ? 'Replace' : 'Logo'}
-        </button>
+        <DropTarget accept={ACCEPT} disabled={busy} hint={false} onFiles={(files) => void importFiles(files, true)} label="Drop the logo">
+          <button type="button" className={smallButton} disabled={busy} onClick={() => logoInput.current?.click()}>
+            <Upload size={13} strokeWidth={2} />
+            {logo ? 'Replace' : 'Logo'}
+          </button>
+        </DropTarget>
         {logo ? (
           <button type="button" className="text-[var(--studio-ink-muted)] hover:text-[var(--studio-danger)]" aria-label="Remove the logo" onClick={() => remove(logo.id)}>
             <Trash2 size={13} strokeWidth={2} />

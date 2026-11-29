@@ -1,0 +1,29 @@
+# Gaddafi · Draft 1 · Sequence 03 (cold open, paragraphs 5–6) — times start at 0:00 for this sequence's own narration
+# Document source: Ronald Reagan, The President's News Conference, 9 April 1986 (American Presidency Project) — https://www.presidency.ucsb.edu/documents/the-presidents-news-conference-959
+
+0:00 grade film
+0:00 shot "Concrete drainage pipe" | dip | pull out | faded
+0:02.8 shot "Ornate palace hall" | dissolve | drift right | warm
+0:03.2 dateline "Tripoli" "February 2011"
+0:06 map | dissolve
+0:06.3 > Middle East | names | zoom 2.5 | no highlight
+0:07 > Libya | names | keep camera | [PORTRAIT:gaddafi-2011] at Tripoli
+0:10 shot "Gold chair closeup" | cut | push in | warm
+0:11.2 shot "Libyan army parade" | cut | pan right | archival
+0:12.6 shot "Oil pump jacks sunset" | cut | rise | warm
+0:14.8 shot "Gaddafi billboard Tripoli" | dissolve | push in
+0:20 shot "Gaddafi speech crowd" | dissolve | drift left | archival
+0:24 shot "Newspaper stack" | cut | punch in | bw
+0:27.2 shot "Oil refinery flare" | whip left | punch in
+0:30 map | cut
+0:30.3 > Libya | names | zoom 4 | [FLAG:united-states] | [FLAG:united-kingdom]
+0:32.8 shot "Gaddafi 1969" | dissolve | push in | archival
+0:33 typed "REVOLUTIONARY" | serif | at 50% 84%
+0:34.8 document "The American Presidency Project" "The President's News Conference" | by "Ronald Reagan" | date "April 9, 1986" | tilt right | cut
+0:35.2 > ...this mad dog of the Middle East has a goal of a world revolution...
+0:36.4 highlight "mad dog of the Middle East"
+0:38 shot "Blair Gaddafi 2004" | dissolve | hold | warm
+0:38.2 typed "PARTNER OF THE WEST" | serif | at 50% 84%
+0:40 map | dip
+0:40.3 > Sirte 31.21, 16.59 | names | zoom 9
+0:43.2 > Qasr Abu Hadi 31.06, 16.66 | names | keep camera | measure Sirte 31.21, 16.59 -> Qasr Abu Hadi 31.06, 16.66

@@ -281,3 +281,37 @@ describe('article shots', () => {
   });
 });
 
+describe('typed text', () => {
+  it('takes serif, bold and one line', () => {
+    const typed = build('0:08.3 typed "AROUND FIFTY VEHICLES" | serif | bold | one line | at 50% 84%').elements[0];
+    expect(typed.text).toBe('AROUND FIFTY VEHICLES');
+    expect(typed.font).toBe('serif');
+    expect(typed.fontWeight).toBe(800);
+    expect(typed.width).toBeLessThan(1920 * 0.95);
+    expect(typed.width).toBeGreaterThan(typed.fontSize * 21 * 0.7);
+  });
+
+  it('shrinks a long one-line phrase to fit the frame', () => {
+    const typed = build('0:00 typed "A VERY LONG LINE OF WORDS THAT WOULD NEVER FIT ACROSS THE FRAME AT FULL SIZE" | bold | one line').elements[0];
+    expect(typed.text).not.toContain('\n');
+    expect(typed.width).toBeLessThanOrEqual(1920 * 0.92 + typed.fontSize);
+  });
+});
+
+describe('map shots with historical borders', () => {
+  const geo = JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { NAME: 'German Reich' }, geometry: { type: 'Polygon', coordinates: [[[6, 47], [15, 47], [15, 55], [6, 55], [6, 47]]] } }] });
+
+  it('says the borders are missing until they are loaded, then builds the era into the map', async () => {
+    const { eraFromGeoJson } = await import('../map/shapes');
+    const { editMapSteps, editMapEras } = await import('./story');
+    const script = '0:00 map\n0:00.5 > Germany | era 1938';
+    const first = build(script);
+    expect(first.problems.join(' ')).toMatch(/No borders found/);
+    expect(editMapSteps(first.elements).some((step) => step.era === '1938')).toBe(true);
+    const era = eraFromGeoJson('world_1938.geojson', geo).era!;
+    const second = buildMotionStory(script, assets, canvas, defaults, { eras: [era] });
+    expect(second.problems).toEqual([]);
+    expect(editMapEras(second.elements).map((entry) => entry.name)).toContain('world_1938');
+  });
+});
+

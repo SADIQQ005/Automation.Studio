@@ -877,7 +877,7 @@ export const mapBadgeSchema = z.object({
   bare: z.boolean().optional(),
   entrance: badgeEntranceSchema.default('pop'),
   plateEntrance: z.enum(['slide', 'wipe', 'type']).default('slide'),
-  exit: z.enum(['shrink', 'fade', 'flip']).default('shrink'),
+  exit: z.enum(['shrink', 'fade', 'flip', 'break']).default('shrink'),
   timing: mapTimingSchema,
   exitFrame: exitFrameSchema,
   exitDuration: z.number().int().min(0).default(12),

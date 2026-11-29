@@ -1,0 +1,13 @@
+# Gaddafi · Draft 1 · Sequence 07 v4 (Chapter 1: school in Sirte) — times start at 0:00
+# The tent end is illustrative: about 20 miles (32 km) inland from Sirte, as the sources give the distance but not the place.
+
+0:00 grade sepia
+0:00 shot "AI empty old classroom" | dip | push in
+0:04.4 shot "AI Arabic slate writing" | cut | punch in | sepia
+0:07.2 shot "AI mosque floor sandals" | dissolve | drift right | warm
+0:12.4 shot "AI mosque lamp night" | dissolve | hold | night
+0:15.2 map | dissolve
+0:15.5 > Sirte 31.21, 16.59 | names | zoom 150 | 3d | [ICON:school] at Sirte
+0:16 > Family tent 30.92, 16.59 | no highlight | keep camera | measure "ABOUT 20 MILES" Sirte 31.21, 16.59 -> Family tent 30.92, 16.59 dotted flow over 4s
+0:21.6 shot "AI schoolyard shadows" | cut | handheld | sepia
+0:23.6 shot "AI boy desert silhouette" | dissolve | sink | warm

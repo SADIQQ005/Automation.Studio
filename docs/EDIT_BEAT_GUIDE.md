@@ -32,7 +32,7 @@ Lines starting with `#` are notes and are skipped. Output is always 1080p at 30 
 | `globe Place` | The same on a 3D globe. |
 | `chart line\|bar\|pie "Title" "unit" label=value …` | A chart drawn in green. |
 | `timeline 1978 "Caption" 1980 …` | Year cards dropping in, in green. |
-| `parallax "Background" + "Cut-out" right` | A 2.5D shot: cut-outs (PNG, no background) standing in front of a background. |
+| `parallax "Background" + "Cut-out" right` | A cut-out (PNG, no background) fixed on a background, with feathered edges; the two move as one picture. Add `\| separate` for the old 2.5D look where the cut-out floats and slides against the background. `right edge` / `left edge` push it against that side of the frame. |
 
 A new shot replaces the one on screen using its cut. Text that came in during the old shot leaves with it.
 
@@ -90,6 +90,7 @@ Other shot settings:
 | `inset "Name"` | Picture-in-picture, bottom right. Use `\| left`, `\| top left`, `\| top right` or `\| big` to change it. It leaves at the next shot. |
 | `letterbox` … `letterbox off` | Black bars over everything (2.39 by default; `letterbox 2` for 2:1). Lower thirds move inside them. |
 | `title "Words"`, `text "Words"` | Words on the shot. `\| at 50% 82%` places them; centred places centre the words. |
+| `typed "Words"` | Words typed out as they are said. `\| serif`, `\| sans` or `\| condensed` change the face; `\| bold` sets it heavy; `\| one line` keeps it on a single line (a long phrase steps down in size to fit). |
 | `end` or `end \| dip` | The edit stops here, so the MP4 is exactly that long. `dip` fades to black on the way. |
 
 Any beat can take a second time to leave early: `0:05-0:08 lower "…" "…"`. `keep` makes a lower third or dateline stay until the next shot.
@@ -111,7 +112,11 @@ Map beats use the edit's clock. Everything from the old Map page works after `>`
 - **Spread and invasion:**
   - `spread`, or `Poland | spread from Germany`.
   - `Berlin -> Poznan 52.41, 16.93 -> Warsaw | invade | icon tanks | for 8s`.
-- **Strike:** `Pyongyang -> Tokyo | strike`.
+- **Strike:** `Pyongyang -> Tokyo | strike` fires a missile along a route.
+  - On a place, `Sirte | strike | keep camera` needs no start: a jet crosses in from the edge of the frame with no track behind it, and its bomb lands on the beat's own time.
+  - A badge standing on the struck place (a portrait, a base) cracks in two as the bomb lands and the halves fall apart.
+  - A strike leans the map back like a table under a low camera, so the target reads in 3D. Add `zoom 9` or so to be close.
+- **3D tilt:** `3d` or `tilt 40` (0 to 65 degrees) leans any beat back; `flat` lays it down again. A beat with `keep camera` keeps the tilt it was given; other beats go flat.
 - **Badges:**
   - `[PORTRAIT:kim-il-sung] "KIM IL SUNG" at Pyongyang`, `[FLAG:north-korea]`, `[ICON:tank]`.
   - Links: `link a -> b`, `dashed a -> b`.
@@ -119,6 +124,8 @@ Map beats use the edit's clock. Everything from the old Map page works after `>`
   - `area "OCCUPIED" lat,lon; lat,lon; … hatched`, `box … to … "DMZ"`, `line "FRONT" … dashed`.
   - Lines of latitude: `parallel 38` goes after a bar, as in `> Korea | names | parallel 38`.
   - `range 50 km from Seoul`, `measure Taipei -> Xiamen`.
+  - `measure "ABOUT 20 MILES" A -> B dotted flow over 4s`: the line grows at an even pace over 4 s, a small light runs along it, and a dotted measure has no end bars (add `ends` to bring them back).
+  - `no line` on a route moves its travellers with no line under them.
 - **Old borders:** `era 1938`, `era off`, `historic "German Reich" hatched`.
 - **Headlines and cards:**
   - `headline "an entire" "industrial system"`.
@@ -126,6 +133,7 @@ Map beats use the edit's clock. Everything from the old Map page works after `>`
 - **Places not in the list:** if a place is missing, give its coordinates after the name: `Kaesong 37.97, 126.55`.
 
 In the edit, maps are charcoal with green highlights, routes, markers and badges, and off-white names.
+For terrain (shaded mountains and land), add a world relief picture with "relief" or "terrain" in its name, such as `world relief.jpg`: every map shot lays it under the land, toned to suit the charcoal look. It must be a whole-world 2:1 picture in PNG or JPEG (Natural Earth's shaded relief, exported from its TIF to JPEG, or NASA's Blue Marble).
 
 ## Charts
 
@@ -175,7 +183,8 @@ When the source is known, put its own words on screen:
   - `highlight "phrase"` sweeps any words in the headline or text at that beat's time.
   - Highlighted words turn dark on the green so they stay readable.
   - `!!words!!` are set heavy in green.
-- **Tilt:** `tilt up`, `tilt down`, `tilt left`, `tilt right` or `tilt flat`. The page leans that way and drifts slowly the same way while on screen.
+- **Tilt:** `tilt up`, `tilt down`, `tilt left`, `tilt right` or `tilt flat`. The page leans that way and makes one slow, small, even drift the same way while on screen.
+  - The words never move on the page: paragraphs fade in where they sit, and highlights never change how the lines break.
   - With no tilt named, articles take turns: up, left, down, right.
 - **The page:** off-white words on a black page over the charcoal frame by default.
   - `| paper` gives a cream newsprint page with dark ink and a fold.

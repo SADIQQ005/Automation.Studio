@@ -1,4 +1,4 @@
-import type { CanvasSettings, ChartProject, ChartType, MapProject, ThemeColors, ThemeSettings, TimelineProject } from '../types';
+import type { CanvasSettings, ChartProject, ChartType, MapEra, MapProject, ThemeColors, ThemeSettings, TimelineProject } from '../types';
 import { SAMPLE_MAP_PROJECT, SAMPLE_PROJECTS, SAMPLE_TIMELINE_PROJECT } from '../project';
 import { clearedMapContent } from '../map/defaults';
 import { EDIT_MAP_PALETTE, recolorMapContent } from '../map/palettes';
@@ -73,14 +73,34 @@ export function recolorForEdit<T>(value: T): T {
 }
 
 /** A map shot: map beats with their times counted from the start of the shot. */
-export function editMapProject(script: string, seconds: number, canvas: CanvasSettings, title: string, problems: string[], where: string): MapProject {
+export function editMapProject(
+  script: string,
+  seconds: number,
+  canvas: CanvasSettings,
+  title: string,
+  problems: string[],
+  where: string,
+  eras: MapEra[] = [],
+  /** A shaded-relief picture from the edit's pictures, laid under the land for terrain. */
+  reliefAssetId: string | null = null,
+): MapProject {
   const parsed = parseStoryScript(script);
   for (const problem of parsed.problems) problems.push(`${where} (map): ${problem}`);
   const base = SAMPLE_MAP_PROJECT;
   const blank = recolorMapContent(clearedMapContent(base.content), EDIT_MAP_PALETTE);
   const content = {
     ...blank,
-    style: { ...blank.style, paletteId: EDIT_MAP_PALETTE.id, colors: { ...EDIT_MAP_PALETTE.colors } },
+    // Historical borders for "era 1938" beats, loaded from the geojson folder before the build.
+    eras: [...(blank.eras ?? []), ...eras],
+    style: {
+      ...blank.style,
+      paletteId: EDIT_MAP_PALETTE.id,
+      colors: { ...EDIT_MAP_PALETTE.colors },
+      // With a relief picture the land gets shaded terrain, dimmed and drained so it sits in the charcoal look.
+      ...(reliefAssetId
+        ? { mode: 'relief' as const, reliefAssetId, reliefOpacity: 0.9, reliefBrightness: 0.6, reliefContrast: 1.15, reliefSaturation: 0.2, reliefLandTint: 0.4 }
+        : {}),
+    },
     text: { ...blank.text, title, subtitle: '', source: '', showTitle: !!title, showSubtitle: false, showSource: false, color: EDIT_INK, panel: false },
   };
   const story = { ...(content.story ?? base.content.story!), steps: parsed.steps, headlines: parsed.headlines };

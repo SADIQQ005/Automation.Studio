@@ -5,6 +5,7 @@ import { useWorkspace } from '../core/store';
 import { COMPOSITION_LABEL, SCHEMA_VERSION } from '../core/types';
 import { downloadProjectFile, deserializeProject } from '../core/persist';
 import { durationInSeconds, formatSeconds } from '../core/utils';
+import { DropTarget, usePageDrop } from './FileDrop';
 import { Notice, PanelSection } from './primitives';
 
 type TransferNotice = { tone: 'info' | 'error'; text: string } | null;
@@ -53,7 +54,9 @@ export const ProjectsView: React.FC = () => {
         text: `${file.name} could not be read: ${error instanceof Error ? error.message : String(error)}`,
       });
     }
-  };
+  };  // A project file dropped anywhere on this page opens it.
+  const projectDrop = usePageDrop({ accept: '.json,application/json', label: 'Drop a project file anywhere to open it', onFiles: (files) => void handleOpen(files[0]) });
+
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-y-auto bg-[var(--studio-bg)]">
@@ -136,17 +139,20 @@ export const ProjectsView: React.FC = () => {
             </tbody>
           </table>
 
+          {projectDrop}
           <div className="mt-4 flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => openInput.current?.click()}
-              className="flex items-center gap-1.5 rounded-sm border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)]"
-            >
-              <FolderOpen size={13} strokeWidth={2} />
-              Open project file…
-            </button>
+            <DropTarget accept=".json,application/json" onFiles={(files) => void handleOpen(files[0])} label="Drop to open this project" hint={false}>
+              <button
+                type="button"
+                onClick={() => openInput.current?.click()}
+                className="flex items-center gap-1.5 rounded-sm border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)]"
+              >
+                <FolderOpen size={13} strokeWidth={2} />
+                Open project file…
+              </button>
+            </DropTarget>
             <span className="text-[11px] text-[var(--studio-ink-muted)]">
-              Opens a <span className="font-mono">.automation.json</span> file saved earlier.
+              Opens a <span className="font-mono">.automation.json</span> file saved earlier — or drag one anywhere onto this page.
             </span>
           </div>
 

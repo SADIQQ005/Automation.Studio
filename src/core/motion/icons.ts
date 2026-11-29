@@ -726,6 +726,16 @@ const ICONS: Record<string, IconDef> = {
       r(82, 70, 36, 10, k.accent) +
       p('M88 142 Q100 192 112 142 Z', k.accent) + p('M94 142 Q100 170 106 142 Z', k.light),
   },
+  'aerial-bomb': {
+    label: 'Bomb (dropped from the air)',
+    aliases: ['aerial bomb', 'air bomb', 'bomb drop', 'dropped bomb', 'airburst bomb', 'guided bomb'],
+    draw: (k) =>
+      // Nose first, the way it falls: a rounded body narrowing to a tail with four fins.
+      p('M100 18 Q128 30 128 80 Q128 126 112 146 L88 146 Q72 126 72 80 Q72 30 100 18 Z', k.light) +
+      r(74, 70, 52, 9, k.accent) +
+      p('M88 140 L66 182 L100 168 L134 182 L112 140 Z', k.mid) +
+      l(100, 146, 100, 176, 'stroke-width="6" stroke-linecap="round"'),
+  },
   warhead: {
     label: 'Nuclear bomb',
     aliases: ['nuclear weapon', 'nuclear weapons', 'atomic bomb', 'nuke', 'nukes', 'bomb', 'bombs', 'nuclear device', 'warheads'],

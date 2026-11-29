@@ -1,0 +1,15 @@
+# Gaddafi · Draft 1 · Sequence 08 v2 (Chapter 1: Sabha, Cairo radio, Nasser) — times start at 0:00
+
+0:00 grade sepia
+0:00 map | dissolve
+0:00.3 > Sirte 31.21, 16.59 | names | zoom 10 | 3d
+0:03.2 > Sirte 31.21, 16.59 -> Sabha 27.04, 14.43 | names | zoom 10 | 3d | dotted | curved
+0:06 > Sabha 27.04, 14.43 | names | keep camera | [ICON:school] at Sabha | [FLAG:egypt] small
+0:09.2 shot "AI vintage radio glowing" | dissolve | push in | warm | leak
+0:13.2 parallax "AI Cairo 1950s skyline" + "Nasser cutout 1964" right near | dissolve | push in
+0:13.8 lower "Gamal Abdel Nasser" "President of Egypt"
+0:18.8 shot "Nasser addressing Hama 1960" | dissolve | drift left | archival
+0:20.8 shot "British tanks Port Said 1956" | cut | pan right | bw
+0:23.6 shot "AI teen silhouette radio" | dissolve | push in | sepia
+0:29.2 shot "Nasser official portrait 1964" | dissolve | push in | focus 50% 25% | warm
+0:29.5 typed "A HERO" | serif | at 50% 84%

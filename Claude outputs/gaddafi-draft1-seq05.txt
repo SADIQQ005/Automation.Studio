@@ -1,0 +1,21 @@
+# Gaddafi · Draft 1 · Sequence 05 (Chapter 1 opens: paragraphs 1–2) — times start at 0:00
+# Article source: Encyclopaedia Britannica, Muammar al-Qaddafi — https://www.britannica.com/biography/Muammar-al-Qaddafi
+
+0:00 grade sepia
+0:00 shot "AI desert tent dusk" | dip | push in | dust
+0:00.5 title "The boy from the *tent*"
+0:06.4 shot "Desert dunes dawn" | dissolve | pan left | warm
+0:06.7 dateline "Near Sirte" "c. 1942"
+0:08.4 map | dissolve
+0:08.7 > Libya | names | zoom 4 | era 1938
+0:11.6 > Libya | keep camera | label: ITALIAN LIBYA | [FLAG:italy]
+0:13.6 shot "WWII desert tanks" | dissolve | pan right | archival
+0:18 article "Encyclopaedia Britannica" "Muammar al-Qaddafi" | section "Biography" | tilt down | dissolve
+0:18.5 > The son of an itinerant Bedouin farmer, Qaddafi was born in a tent in the Libyan desert.
+0:19 highlight "born in a tent in the Libyan desert"
+0:22 shot "AI Bedouin camp" | dissolve | drift left | sepia
+0:22.4 typed "THE QADHADHFA" | serif | at 50% 84%
+0:24.8 shot "Blank old ledger" | dissolve | hold | focus pull
+0:26.4 shot "Ink pen old paper" | cut | push in | sepia
+0:27.6 typed "7 JUNE 1942" | serif | at 50% 84%
+0:31.6 shot "Desert wind sand" | dissolve | sink

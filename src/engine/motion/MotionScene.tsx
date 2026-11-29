@@ -501,7 +501,22 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
     const typed = plainText(text).length;
     return (
       <Frame element={element} state={state} height="auto">
-        <div style={{ ...base, fontFamily: 'var(--font-accent)', color, maxWidth: element.width, position: 'relative', lineHeight: 1.22 }}>
+        {/* The story sets the line breaks, so the words never re-wrap: a one-line phrase stays on one line. */}
+        <div
+          style={{
+            ...base,
+            // "| serif": an engraved display serif, spaced out a little, in one even colour.
+            ...(element.font === 'serif'
+              ? { fontFamily: "'Bodoni 72', 'Didot', 'Playfair Display', 'EB Garamond', Georgia, serif", letterSpacing: '0.08em' }
+              : element.font === 'mono'
+                ? { fontFamily: 'var(--font-accent)' }
+                : { fontFamily: font }),
+            color,
+            position: 'relative',
+            lineHeight: 1.22,
+            whiteSpace: 'pre',
+          }}
+        >
           <span style={{ opacity: 0 }}>{plainText(element.text)}</span>
           <span style={{ position: 'absolute', left: 0, right: 0, top: 0 }}>{rich(element.text, { limit: typed })}</span>
         </div>
@@ -2864,7 +2879,8 @@ const ArticlePage: React.FC<{ element: MotionElement; t: number; width: number; 
   const span = Math.max(3, (element.exitAt ?? element.enterAt + 8) - element.enterAt);
   const p = clamp01(local / span);
   const tilt = ARTICLE_TILT[page.tilt] ?? ARTICLE_TILT.up;
-  const glide = cameraPath(p) - 0.5;
+  // A slow, even drift the whole time the page is up: no speeding up or slowing down.
+  const glide = p - 0.5;
   // The page settles from slightly further back as the shot opens.
   const settle = ease3(clamp01(local / 1.1));
   const paper = page.paper;
@@ -2897,58 +2913,57 @@ const ArticlePage: React.FC<{ element: MotionElement; t: number; width: number; 
   };
   const runsFor = (text: string) =>
     articleRuns(text, page.highlights).flatMap((run, index) => {
-      if (run.highlightAt === null || local < run.highlightAt) {
+      if (run.highlightAt === null) {
         return [
           <span key={index} style={{ fontWeight: run.heavy ? 700 : undefined, color: run.heavy ? '#00D45A' : undefined }}>
             {run.text}
           </span>,
         ];
       }
-      // The marker moves word by word: each word fills as the pen passes it and turns dark once covered,
-      // with a slightly different height and line to each pass, as a hand would draw it.
-      const reach = stroke(run.highlightAt, run.text.length) * run.text.length;
-      const words = run.text.match(/\S+\s*/g) ?? [run.text];
+      // A highlighted stretch is set word by word from the moment the page appears, so the lines break
+      // the same way before, during and after the marker passes and nothing on the page shifts.
+      // The marker moves word by word: each word fills as the pen passes it and turns dark once covered.
+      const reach = local < run.highlightAt ? 0 : stroke(run.highlightAt, run.text.length) * run.text.length;
+      const parts = run.text.match(/\S+|\s+/g) ?? [run.text];
+      const weight = run.heavy ? 700 : undefined;
       let from = 0;
-      return words.map((word, w) => {
+      let w = 0;
+      return parts.map((part, partIndex) => {
         const start = from;
-        from += word.length;
-        const fill = clamp01((reach - start) / Math.max(1, word.trimEnd().length));
+        from += part.length;
+        if (/^\s+$/.test(part)) return <React.Fragment key={`${index}-s${partIndex}`}>{part}</React.Fragment>;
+        w += 1;
+        const fill = clamp01((reach - start) / Math.max(1, part.length));
         const wobble = seeded(index * 31 + w * 7 + Math.round(run.highlightAt! * 10));
-        const weight = run.heavy ? 700 : undefined;
-        if (fill <= 0) {
-          return (
-            <span key={`${index}-${w}`} style={{ fontWeight: weight }}>
-              {word}
-            </span>
-          );
-        }
-        // The green and the dark letters are one layer clipped at the marker's edge, so each letter
-        // changes colour exactly as the green reaches it and nothing goes dark on the black page.
         return (
-          <span key={`${index}-${w}`} style={{ fontWeight: weight, position: 'relative', display: 'inline-block', whiteSpace: 'pre', textIndent: 0 }}>
-            {word}
-            <span
-              aria-hidden
-              style={{
-                position: 'absolute',
-                left: w === 0 ? '-0.12em' : 0,
-                right: 0,
-                top: 0,
-                bottom: 0,
-                paddingLeft: w === 0 ? '0.12em' : 0,
-                whiteSpace: 'pre',
-                textIndent: 0,
-                color: '#0F1110',
-                backgroundImage: 'linear-gradient(#00D45A, #00D45A)',
-                backgroundRepeat: 'no-repeat',
-                backgroundPosition: `0 ${(53 + wobble * 3).toFixed(1)}%`,
-                backgroundSize: `100% ${(83 + wobble * 4).toFixed(1)}%`,
-                borderRadius: '0.06em',
-                clipPath: `inset(0 ${((1 - fill) * 100).toFixed(2)}% 0 0)`,
-              }}
-            >
-              {word}
-            </span>
+          <span key={`${index}-${partIndex}`} style={{ fontWeight: weight, color: run.heavy ? '#00D45A' : undefined, position: 'relative', display: 'inline-block', whiteSpace: 'pre', textIndent: 0 }}>
+            {part}
+            {fill > 0 ? (
+              // The green and the dark letters are one layer clipped at the marker's edge, so each letter
+              // changes colour exactly as the green reaches it and nothing goes dark on the black page.
+              <span
+                aria-hidden
+                style={{
+                  position: 'absolute',
+                  left: '-0.08em',
+                  right: '-0.08em',
+                  top: 0,
+                  bottom: 0,
+                  paddingLeft: '0.08em',
+                  whiteSpace: 'pre',
+                  textIndent: 0,
+                  color: '#0F1110',
+                  backgroundImage: 'linear-gradient(#00D45A, #00D45A)',
+                  backgroundRepeat: 'no-repeat',
+                  backgroundPosition: `0 ${(53 + wobble * 3).toFixed(1)}%`,
+                  backgroundSize: `100% ${(83 + wobble * 4).toFixed(1)}%`,
+                  borderRadius: '0.06em',
+                  clipPath: `inset(0 ${((1 - fill) * 100).toFixed(2)}% 0 0)`,
+                }}
+              >
+                {part}
+              </span>
+            ) : null}
           </span>
         );
       });
@@ -2968,9 +2983,9 @@ const ArticlePage: React.FC<{ element: MotionElement; t: number; width: number; 
           boxShadow: '0 40px 120px rgba(0,0,0,0.55)',
           transformOrigin: '50% 35%',
           transform: [
-            `translate(${(tilt.dx * glide * width * 0.07).toFixed(2)}px, ${(tilt.dy * glide * height * 0.12).toFixed(2)}px)`,
+            `translate(${(tilt.dx * glide * width * 0.022).toFixed(2)}px, ${(tilt.dy * glide * height * 0.035).toFixed(2)}px)`,
             `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) rotateZ(${tilt.rz}deg)`,
-            `scale(${(0.94 + 0.06 * settle + 0.05 * p).toFixed(4)})`,
+            `scale(${(0.985 + 0.015 * settle + 0.015 * p).toFixed(4)})`,
           ].join(' '),
           opacity: settle,
           color: ink,
@@ -3010,7 +3025,6 @@ const ArticlePage: React.FC<{ element: MotionElement; t: number; width: number; 
                   fontSize: bodySize,
                   lineHeight: 1.5,
                   opacity: paragraph.at <= 0 ? 1 : q,
-                  transform: paragraph.at <= 0 ? undefined : `translateY(${((1 - q) * 14).toFixed(1)}px)`,
                   textIndent: index === 0 ? undefined : '1.4em',
                 }}
               >
@@ -3080,6 +3094,10 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
   const frame = Math.round(t * 30);
   const hasCutouts = shot.layers.some((layer) => !layer.fill);
   const single = !hasCutouts;
+  // By default a cut-out is fixed on its background and moves with it as one picture; "separate" floats it.
+  const fixedCutouts = hasCutouts && !shot.separate;
+  const backgroundDepth = shot.layers.find((layer) => layer.fill)?.depth ?? 1;
+  const featherId = `feather-${element.id}`;
   // A slight hand-held drift: two slow waves, a pixel or three.
   const shakeX = shot.shake ? Math.sin(t * 1.3) * 2.2 + Math.sin(t * 2.9 + 1) * 1.1 : 0;
   const shakeY = shot.shake ? Math.cos(t * 1.1) * 1.8 + Math.sin(t * 3.4) * 0.9 : 0;
@@ -3143,6 +3161,18 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
         ...(fx.clip ? { clipPath: fx.clip } : {}),
       }}
     >
+      {hasCutouts ? (
+        <svg width={0} height={0} style={{ position: 'absolute' }}>
+          {/* Softens a cut-out's hard edge: the picture is kept only where a blurred copy of its outline is solid. */}
+          <filter id={featherId} x="-5%" y="-5%" width="110%" height="110%">
+            <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="soft" />
+            <feComponentTransfer in="soft" result="edge">
+              <feFuncA type="linear" slope="1.25" intercept="-0.12" />
+            </feComponentTransfer>
+            <feComposite in="SourceGraphic" in2="edge" operator="in" />
+          </filter>
+        </svg>
+      ) : null}
       {fx.smear > 0.5 ? (
         <svg width={0} height={0} style={{ position: 'absolute' }}>
           <filter id={smearId} x="-10%" y="-10%" width="120%" height="120%">
@@ -3170,7 +3200,18 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
               // Over-scanned so the edges never show as it moves; softly out of focus behind cut-outs.
               return (
                 <React.Fragment key={index}>
-                  <div style={{ position: 'absolute', left: '-8%', top: '-8%', width: '116%', height: '116%', ...style, filter: hasCutouts ? `blur(${(2.2 + p * 1.2).toFixed(2)}px) brightness(0.86)` : undefined }}>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: '-8%',
+                      top: '-8%',
+                      width: '116%',
+                      height: '116%',
+                      ...style,
+                      // A floating cut-out gets a soft background behind it; a fixed one shares a nearly sharp one.
+                      filter: fixedCutouts ? 'blur(0.6px) brightness(0.92)' : hasCutouts ? `blur(${(2.2 + p * 1.2).toFixed(2)}px) brightness(0.86)` : undefined,
+                    }}
+                  >
                     {picture(layer.assetId, layer.name, true)}
                   </div>
                   {/* The title floats here: in front of the background, behind the subject. */}
@@ -3210,17 +3251,22 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
               );
             }
             const h = layer.height * height;
+            // Fixed: the cut-out sits in the background's own (over-scanned) box under the same move, so the
+            // two never slide against each other.
+            const boxStyle: React.CSSProperties = fixedCutouts
+              ? { position: 'absolute', left: '-8%', top: '-8%', width: '116%', height: '116%', ...layerStyle(backgroundDepth) }
+              : { position: 'absolute', inset: 0, ...style };
             return (
-              <div key={index} style={{ position: 'absolute', inset: 0, ...style }}>
+              <div key={index} style={boxStyle}>
                 <div
                   style={{
                     position: 'absolute',
-                    left: layer.x * width - h * 0.5,
-                    bottom: -height * 0.02,
+                    left: layer.x * width - h * 0.5 + (fixedCutouts ? width * 0.08 : 0),
+                    bottom: -height * 0.02 + (fixedCutouts ? height * 0.08 : 0),
                     width: h,
                     height: h,
-                    // A soft shadow and a little lift keep a cut-out from looking pasted on.
-                    filter: 'drop-shadow(0 18px 28px rgba(0,0,0,0.45)) drop-shadow(0 0 1px rgba(0,0,0,0.6))',
+                    // Feathered edges, then a soft shadow, so a cut-out sits in the picture instead of looking pasted on.
+                    filter: `url(#${featherId}) drop-shadow(0 18px 28px rgba(0,0,0,0.45))`,
                   }}
                 >
                   {picture(layer.assetId, layer.name, false)}

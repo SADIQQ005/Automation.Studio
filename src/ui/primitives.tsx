@@ -113,7 +113,8 @@ export const TextAreaField: React.FC<{
   onChange: (value: string) => void;
   rows?: number;
   hint?: string;
-}> = ({ label, value, onChange, rows = 10, hint }) => (
+  onKeyDown?: React.KeyboardEventHandler<HTMLTextAreaElement>;
+}> = ({ label, value, onChange, rows = 10, hint, onKeyDown }) => (
   <FieldRow label={label}>
     <textarea
       className={cn(inputClass, 'resize-y font-mono text-[12px] leading-relaxed')}
@@ -121,6 +122,7 @@ export const TextAreaField: React.FC<{
       spellCheck={false}
       value={value}
       onChange={(event) => onChange(event.target.value)}
+      onKeyDown={onKeyDown}
     />
     {hint ? (
       <span className="mt-1 block text-[11px] leading-relaxed text-[var(--studio-ink-muted)]">

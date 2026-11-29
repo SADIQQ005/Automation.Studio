@@ -1,0 +1,15 @@
+# Gaddafi · Draft 1 · Sequence 04 (cold open, last paragraph — end of the intro) — times start at 0:00 for this sequence's own narration
+
+0:00 grade film
+0:00 shot "AI desert tent dusk" | dip | push in | warm | dust
+0:03.6 map | dissolve
+0:03.9 > Qasr Abu Hadi 31.06, 16.66 | names | zoom 6
+0:05 > Libya | names | zoom 4 | spread from Qasr Abu Hadi 31.06, 16.66 | for 3s
+0:06.4 typed "1969 — 2011" | serif | at 50% 84%
+0:09.6 shot "Gaddafi 1986" | dissolve | push in | bw
+0:12.8 shot "Putin Gaddafi tent Moscow 2008" | dissolve | drift right | warm
+0:14.8 map | whip right
+0:15.1 > Tripoli | names | zoom 9 | 3d
+0:15.9 > Tripoli | strike | keep camera
+0:18 shot "Concrete drainage pipe" | dip | push in | fog
+0:19.4 typed "IN A PIPE UNDER A ROAD" | serif | at 50% 84%

@@ -1,0 +1,12 @@
+# Gaddafi · Draft 1 · Sequence 06 (Chapter 1, paragraph 3: family and grandfather) — times start at 0:00
+
+0:00 grade sepia
+0:00 shot "AI boy desert silhouette" | dissolve | push in | warm
+0:03.2 shot "AI goat herd desert" | dissolve | drift right | warm
+0:08 shot "AI camel caravan dunes" | dissolve | pan right | warm
+0:11.6 shot "Italian landing Tripoli 1911" | dip | push in | bw
+0:12 dateline "Libya" "1911"
+0:15.2 shot "Italian infantry Tripoli 1911" | cut | pan left | bw
+0:18 shot "AI old photo frames" | dissolve | defocus | sepia
+0:22 shot "AI old rifle in sand" | dissolve | push in | sepia
+0:26.8 shot "Gaddafi 1969" | dissolve | push in | archival

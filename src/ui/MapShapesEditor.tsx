@@ -3,6 +3,7 @@ import { Upload } from 'lucide-react';
 import { useWorkspace } from '../core/store';
 import type { MapEra, MapProject, MapOverlayShape } from '../core/types';
 import { distanceKm, eraFromGeoJson, formatKm, shapeText } from '../core/map/shapes';
+import { DropTarget } from './FileDrop';
 import { cn } from '../core/utils';
 import { ColorField, Notice, NumberField, SegmentedControl, SliderField, TextField, ToggleRow } from './primitives';
 import { ExitFields, ItemCard, TimingFields, finite, moveItem, smallButton } from './MapEditor';
@@ -20,7 +21,7 @@ export const MapErasEditor: React.FC<{ project: MapProject }> = ({ project }) =>
   const set = (list: MapEra[]) => updateMapContent({ eras: list });
   const update = (id: string, patch: Partial<MapEra>) => set(eras.map((era) => (era.id === id ? { ...era, ...patch } : era)));
 
-  const importFiles = async (files: FileList | null) => {
+  const importFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     const added: MapEra[] = [];
     const notes: string[] = [];
@@ -49,10 +50,12 @@ export const MapErasEditor: React.FC<{ project: MapProject }> = ({ project }) =>
         one of its countries. Importing here is only needed for a file kept somewhere else.
       </Notice>
       <input ref={input} type="file" accept=".geojson,.json,application/geo+json,application/json" multiple className="hidden" onChange={(event) => void importFiles(event.target.files)} />
-      <button type="button" className={cn(smallButton, 'mb-3 w-full')} onClick={() => input.current?.click()}>
-        <Upload size={13} strokeWidth={2} />
-        Import GeoJSON borders
-      </button>
+      <DropTarget accept=".geojson,.json,application/geo+json,application/json" multiple onFiles={(files) => void importFiles(files)} label="Drop GeoJSON borders" className="mb-3">
+        <button type="button" className={cn(smallButton, 'w-full')} onClick={() => input.current?.click()}>
+          <Upload size={13} strokeWidth={2} />
+          Import GeoJSON borders
+        </button>
+      </DropTarget>
       {message ? <p className="mb-3 text-[11px] leading-relaxed text-[var(--studio-ink-muted)]">{message}</p> : null}
       {eras.map((era, index) => (
         <ItemCard

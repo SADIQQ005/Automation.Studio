@@ -1,0 +1,262 @@
+# Gaddafi · Draft 1 · Edit beats Part 1 (Cold open, Ch1, Ch2 · 0:00–7:32)
+# Paste the beat lines into Automation Studio > Edit. Visuals are loose: mood and metaphor shots carry context; real photos only for real people, documents and events.
+
+0:00 letterbox
+0:00 grade faded
+0:00 shot "Desert road heat haze" | dip | push in | dust
+0:00.9 dateline "Sirte, Libya" "20 October 2011"
+0:04 map | dissolve
+0:04.3 > Libya | names | zoom 4
+0:05 > Sirte 31.21, 16.59 | names | zoom 7 | [ICON:crowd]
+0:07.9 shot "Pickup convoy dust trail" | dissolve | drift right | handheld
+0:08.3 text "Around *fifty* vehicles" | at 50% 84%
+0:12 shot "Ruined street Sirte 2011" | cut | pan left
+0:15.6 shot "Car window silhouette" | dissolve | push in | defocus
+0:19.6 map | cut
+0:19.9 > Sirte 31.21, 16.59 | names | zoom 8 | keep camera
+0:21.6 > Misrata 32.38, 15.09 -> Sirte 31.21, 16.59 | strike | [ICON:fighter-jet] | keep camera
+0:24.4 shot "Burnt car silhouette" | flash | punch in | bleach
+0:26 shot "Running boots dust" | cut | handheld | drift left
+0:30 shot "Concrete drainage pipe" | dissolve | push in | fog
+0:34 shot "Pipe interior darkness" | cut | push in | night
+0:38.8 shot "Gaddafi 2011 portrait" | dissolve | hold | bw
+0:39.3 text "Ruled for !!forty-two!! years" | at 50% 84%
+0:40.4 shot "Dust in light beam" | dissolve | sink | defocus
+0:44.4 shot "Gunfire smoke silhouette" | whip right | handheld
+0:49.2 parallax "Libyan desert dusk" + "Gaddafi 1970s cutout" right near | dip | push in
+0:49.6 title "Muammar *Gaddafi*"
+0:51.2 letterbox off
+0:51.2 grade film
+0:51.2 shot "Bab al-Aziziya compound archive" | dissolve | pull out
+0:55.7 shot "Gold chair closeup" | cut | push in | warm
+1:01.2 shot "Ornate palace hall" | cut | drift right | warm
+1:02.6 shot "Libyan army parade archive" | cut | pan right | archival
+1:03.2 shot "Oil pump jacks sunset" | cut | rise | warm
+1:06 shot "Gaddafi billboard Tripoli" | dissolve | push in
+1:11.2 grid "Gaddafi 1969" "Gaddafi 1980s" "Gaddafi 2000s" "Gaddafi 2011" | dissolve
+1:14.8 shot "TV studio lights archive" | cut | drift left
+1:18.4 shot "Oil refinery flare" | whip left | punch in
+1:21.2 split "US flag waving" "Union Jack waving" | cut
+1:24 shot "Gaddafi speech crowd archive" | dissolve | drift left | archival
+1:26 shot "Newspaper stack" | cut | punch in | bw
+1:27.6 shot "Broken mirror shards" | cut | push in
+1:29.2 shot "Handshake closeup" | dissolve | hold | warm
+1:31.2 shot "Concrete drainage pipe" | dip | push in | faded
+1:34.4 shot "AI desert tent dusk" | dissolve | pull out | warm
+1:38.8 shot "Footprints in sand" | dissolve | rise
+1:39.1 text "From a *tent*... to a *country*" | at 50% 86%
+1:43 shot "Sand dune ridge" | dissolve | pan right
+1:48.4 shot "Globe spinning dark" | dissolve | orbit
+1:51.6 shot "Oil tanker at sea" | cut | drift right
+1:53.6 shot "F-111 jet takeoff" | whip right | punch in
+1:54.8 shot "Pipe interior darkness" | dissolve | push in | night
+2:00 shot "AI desert tent dusk" | dip | push in | sepia | dust
+2:00.4 dateline "Near Sirte" "c. 1942"
+2:04.4 shot "Starry desert night" | dissolve | rise | night
+2:08.4 map | dissolve
+2:08.7 > Libya | names | zoom 4 | label: ITALIAN LIBYA | [FLAG:italy]
+2:14 shot "WWII desert tanks archive" | dissolve | pan right | archival
+2:18 shot "AI Bedouin tent goats" | dissolve | push in | warm
+2:20.8 shot "Bedouin camp archive" | cut | drift left | sepia
+2:24 shot "Blank old ledger" | dissolve | hold | focus pull
+2:26.8 text "7 June 1942 *(best guess)*" | at 50% 84%
+2:28.6 shot "Ink pen old paper" | cut | push in | sepia
+2:34.4 shot "Child silhouette desert" | dissolve | push in
+2:38.4 shot "Goat herd desert" | cut | drift right | warm
+2:42.4 shot "Camel caravan dunes" | dissolve | pan right | warm
+2:48 shot "Italian troops Libya 1911 archive" | cut | push in | bw
+2:52.4 shot "Old photo frames" | dissolve | defocus | sepia
+2:56.8 shot "Old rifle in sand AI" | dissolve | push in | sepia
+3:01.2 shot "Desert wind sand" | dissolve | sink
+3:04.4 shot "Empty old classroom" | dip | push in
+3:08.8 shot "Arabic slate writing" | cut | punch in
+3:13.6 shot "Mosque floor sandals" | dissolve | drift right | warm
+3:17.2 shot "Mosque lamp night" | dissolve | hold | night
+3:20.4 shot "Footprints in sand" | dissolve | pan left
+3:20.9 text "About *twenty* miles, every weekend" | at 50% 84%
+3:24.4 shot "Schoolyard shadows" | cut | handheld
+3:30.4 map | dissolve
+3:30.7 > Sirte 31.21, 16.59 -> Sabha 27.04, 14.43 | names | zoom 5
+3:36.4 > Sabha 27.04, 14.43 | names | keep camera | [FLAG:egypt]
+3:40.8 shot "Vintage radio glowing" | dissolve | push in | warm | leak
+3:43.6 parallax "Cairo 1950s skyline" + "Nasser cutout" right near | dissolve | push in
+3:44.1 lower "Gamal Abdel Nasser" "President of Egypt"
+3:47.8 shot "Nasser speech crowd archive" | cut | pan left | archival
+3:51.6 shot "Suez crisis archive" | cut | pan right | archival
+3:54 shot "Teen silhouette radio AI" | dissolve | push in | sepia
+3:57.6 shot "Arab flags crowd archive" | cut | drift right | archival
+4:01.2 shot "Student protest archive" | whip left | handheld | archival
+4:05 shot "Leaflets on floor" | cut | push in
+4:05.6 > Sabha 27.04, 14.43 | names | keep camera | [FLAG:syria] | [FLAG:egypt]
+4:10.8 shot "Megaphone silhouette" | cut | punch in
+4:12 shot "Closed school gate" | cut | push in | cold
+4:16.4 shot "Suitcase dusty road" | dissolve | drift left
+4:22.8 map | dissolve
+4:23.1 > Sabha 27.04, 14.43 -> Misrata 32.38, 15.09 | names | zoom 5
+4:26.8 shot "Chalkboard dusty" | dissolve | hold | focus pull
+4:31.2 shot "Locked door shadow" | cut | push in | cold
+4:35.6 shot "Crowd dispersing smoke" | cut | handheld
+4:40.4 shot "Military boots marching" | cut | punch in
+4:42.4 shot "Libyan army archive" | flash | push in | archival
+4:42.7 text "The *army*" | at 50% 50%
+4:44.4 parallax "Tripoli 1960s archive" + "King Idris cutout" right near | dissolve | push in
+4:44.9 lower "King Idris" "King of Libya, 1951 to 1969"
+4:48.8 shot "Royal crest archive" | cut | drift left | archival
+4:53.2 map | dissolve
+4:53.5 > Libya | names | zoom 4 | [FLAG:united-kingdom] | [FLAG:united-states]
+4:54.8 > Wheelus Air Base 32.89, 13.28 | names | keep camera | [ICON:fighter-jet]
+4:59.6 shot "Young soldier silhouette" | dissolve | rise
+5:04.6 shot "Rifle drill archive" | cut | pan right | archival
+5:10 shot "Old university building" | cut | drift right | faded
+5:13.6 map | dissolve
+5:13.9 > Benghazi 32.12, 20.07 | names | zoom 6 | [ICON:troops]
+5:22.8 shot "AI whispered meeting silhouette" | dissolve | push in | night
+5:26.4 shot "Egypt Free Officers 1952 archive" | dissolve | pan right | bw
+5:26.9 title "The *Free Officers*"
+5:30.8 shot "Oath hands on book AI" | dissolve | push in | night
+5:35.2 shot "Candlelit table hands" | cut | push in | night
+5:38 shot "Gaddafi young officer archive" | dissolve | hold | archival
+5:40.8 shot "Old telephone switchboard" | cut | punch in | sepia
+5:41.2 text "Signals: the army's *communications*" | at 50% 84%
+5:42.2 shot "Graduation cap salute" | cut | push in | sepia
+5:45.6 shot "Radio headset closeup" | dissolve | push in | focus pull
+5:48.8 shot "London 1960s archive" | dissolve | drift right | archival
+5:49.3 dateline "Britain" "1966"
+5:55.2 split "Union Jack waving" "Old radio transmitter" | cut
+5:59.2 shot "Morse key closeup" | cut | punch in
+6:03.2 shot "Desk map pins AI" | dissolve | push in | night
+6:08 shot "Clock ticking closeup" | cut | punch in
+6:09.2 shot "Calendar pages" | dissolve | hold | faded
+6:14.4 shot "Desert sunset heat" | dip | rise | warm
+6:18.4 shot "Empty throne" | dissolve | push in | cold
+6:22.8 map | dip
+6:23.1 > Benghazi 32.12, 20.07 | names | zoom 6 | label: 1 SEPTEMBER 1969
+6:24 dateline "Benghazi" "1 September 1969"
+6:26.4 > Benghazi barracks 32.08, 20.12 -> Benghazi 32.12, 20.07 | invade | icon tanks | for 7s
+6:34.4 shot "Radio mast night" | dissolve | push in | night
+6:36.4 shot "Night city lights archive" | cut | drift left | night
+6:39.2 shot "Quiet street dawn" | dissolve | hold
+6:43.6 shot "Empty throne" | dissolve | pull out | bw
+6:43.9 text "The monarchy was !!over!!" | at 50% 84%
+6:46 parallax "Tripoli 1969 crowd archive" + "Gaddafi 1969 cutout" right near | flash | push in
+6:46.5 lower "Muammar Gaddafi" "Colonel, age twenty-seven"
+6:50.8 shot "Colonel insignia closeup" | cut | punch in | warm
+6:55.6 shot "US embassy archive" | dissolve | drift right | archival
+6:59.1 shot "Teleprinter paper" | cut | push in | sepia
+7:00.8 shot "Telex machine" | cut | punch in | sepia
+7:04.8 shot "Diplomat files desk" | dissolve | defocus | faded
+7:08.8 shot "Oil refinery flare" | dissolve | rise | warm
+7:15.6 shot "Empty throne" | dissolve | sink | faded
+7:18.8 shot "AI desert tent dusk" | dissolve | push in | sepia
+7:24.8 shot "Oil pump jacks sunset" | cut | pull out | warm
+7:25.3 text "One of Africa's *richest* oil countries" | at 50% 84%
+7:28.8 shot "Gaddafi 1970s portrait" | dissolve | push in | punchy
+
+## Assets (links and search keywords)
+| Visual | Source | Search keyword | Link / prompt |
+|---|---|---|---|
+| Desert road heat haze | Pexels / Storyblocks (stock mood) | Desert road heat haze | https://www.pexels.com/search/desert%20road%20heat%20haze/ |
+| Pickup convoy dust trail | Pexels / Storyblocks (stock mood) | Pickup convoy dust trail | https://www.pexels.com/search/pickup%20convoy%20dust%20trail/ |
+| Ruined street Sirte 2011 | Commons (real photo) | Sirte 2011 battle damage | https://commons.wikimedia.org/w/index.php?search=Sirte+2011+battle+damage&title=Special:MediaSearch&type=image |
+| Car window silhouette | Pexels / Storyblocks (stock mood) | Car window silhouette | https://www.pexels.com/search/car%20window%20silhouette/ |
+| Burnt car silhouette | Pexels / Storyblocks (stock mood) | Burnt car silhouette | https://www.pexels.com/search/burnt%20car%20silhouette/ |
+| Running boots dust | Pexels / Storyblocks (stock mood) | Running boots dust | https://www.pexels.com/search/running%20boots%20dust/ |
+| Concrete drainage pipe | Pexels / Storyblocks (stock mood) | Concrete drainage pipe | https://www.pexels.com/search/concrete%20drainage%20pipe/ |
+| Pipe interior darkness | Pexels / Storyblocks (stock mood) | Pipe interior darkness | https://www.pexels.com/search/pipe%20interior%20darkness/ |
+| Gaddafi 2011 portrait | Commons (real photo) | Muammar Gaddafi 2011 | https://commons.wikimedia.org/w/index.php?search=Muammar+Gaddafi+2011&title=Special:MediaSearch&type=image |
+| Dust in light beam | Pexels / Storyblocks (stock mood) | Dust in light beam | https://www.pexels.com/search/dust%20in%20light%20beam/ |
+| Gunfire smoke silhouette | Pexels / Storyblocks (stock mood) | Gunfire smoke silhouette | https://www.pexels.com/search/gunfire%20smoke%20silhouette/ |
+| Libyan desert dusk | Pexels / Storyblocks (stock mood) | Libyan desert dusk | https://www.pexels.com/search/libyan%20desert%20dusk/ |
+| Gaddafi 1970s cutout | Commons (real photo), cut out subject | Muammar Gaddafi 1970s | https://commons.wikimedia.org/w/index.php?search=Muammar+Gaddafi+1970s&title=Special:MediaSearch&type=image |
+| Bab al-Aziziya compound archive | Commons (real photo) | Bab al-Azizia | https://commons.wikimedia.org/w/index.php?search=Bab+al-Azizia&title=Special:MediaSearch&type=image |
+| Gold chair closeup | Pexels / Storyblocks (stock mood) | Gold chair | https://www.pexels.com/search/gold%20chair/ |
+| Ornate palace hall | Pexels / Storyblocks (stock mood) | Ornate palace hall | https://www.pexels.com/search/ornate%20palace%20hall/ |
+| Libyan army parade archive | Commons (real photo) | Libyan army parade | https://commons.wikimedia.org/w/index.php?search=Libyan+army+parade&title=Special:MediaSearch&type=image |
+| Oil pump jacks sunset | Pexels / Storyblocks (stock mood) | Oil pump jacks sunset | https://www.pexels.com/search/oil%20pump%20jacks%20sunset/ |
+| Gaddafi billboard Tripoli | Commons (real photo) | Gaddafi poster Tripoli | https://commons.wikimedia.org/w/index.php?search=Gaddafi+poster+Tripoli&title=Special:MediaSearch&type=image |
+| Gaddafi 1969 | Commons (real photo) | Gaddafi 1969 young colonel | https://commons.wikimedia.org/w/index.php?search=Gaddafi+1969+young+colonel&title=Special:MediaSearch&type=image |
+| Gaddafi 1980s | Commons (real photo) | Muammar Gaddafi 1980s | https://commons.wikimedia.org/w/index.php?search=Muammar+Gaddafi+1980s&title=Special:MediaSearch&type=image |
+| Gaddafi 2000s | Commons (real photo) | Muammar Gaddafi 2009 | https://commons.wikimedia.org/w/index.php?search=Muammar+Gaddafi+2009&title=Special:MediaSearch&type=image |
+| Gaddafi 2011 | Commons (real photo) | Muammar Gaddafi 2011 | https://commons.wikimedia.org/w/index.php?search=Muammar+Gaddafi+2011&title=Special:MediaSearch&type=image |
+| TV studio lights archive | Pexels / Storyblocks (stock mood) | TV studio lights | https://www.pexels.com/search/tv%20studio%20lights/ |
+| Oil refinery flare | Pexels / Storyblocks (stock mood) | Oil refinery flare | https://www.pexels.com/search/oil%20refinery%20flare/ |
+| US flag waving | Pexels / Storyblocks (stock mood) | US flag waving | https://www.pexels.com/search/us%20flag%20waving/ |
+| Union Jack waving | Pexels / Storyblocks (stock mood) | Union Jack waving | https://www.pexels.com/search/union%20jack%20waving/ |
+| Gaddafi speech crowd archive | Commons (real photo) | Gaddafi speech | https://commons.wikimedia.org/w/index.php?search=Gaddafi+speech&title=Special:MediaSearch&type=image |
+| Newspaper stack | Pexels / Storyblocks (stock mood) | Newspaper stack | https://www.pexels.com/search/newspaper%20stack/ |
+| Broken mirror shards | Pexels / Storyblocks (stock mood) | Broken mirror shards | https://www.pexels.com/search/broken%20mirror%20shards/ |
+| Handshake closeup | Pexels / Storyblocks (stock mood) | Handshake | https://www.pexels.com/search/handshake/ |
+| AI desert tent dusk | AI image (mood only) | desert tent dusk | — generate: "desert tent dusk, cinematic, muted earth tones, no text, no real faces" |
+| Footprints in sand | Pexels / Storyblocks (stock mood) | Footprints in sand | https://www.pexels.com/search/footprints%20in%20sand/ |
+| Sand dune ridge | Pexels / Storyblocks (stock mood) | Sand dune ridge | https://www.pexels.com/search/sand%20dune%20ridge/ |
+| Globe spinning dark | Pexels / Storyblocks (stock mood) | Globe spinning dark | https://www.pexels.com/search/globe%20spinning%20dark/ |
+| Oil tanker at sea | Pexels / Storyblocks (stock mood) | Oil tanker at sea | https://www.pexels.com/search/oil%20tanker%20at%20sea/ |
+| F-111 jet takeoff | DVIDS / US Air Force (public domain) | F-111 Aardvark takeoff | https://www.dvidshub.net/search/?q=F-111&filter%5Btype%5D=image |
+| Starry desert night | Pexels / Storyblocks (stock mood) | Starry desert night | https://www.pexels.com/search/starry%20desert%20night/ |
+| WWII desert tanks archive | Commons (real photo) | Western Desert campaign tanks | https://commons.wikimedia.org/w/index.php?search=Western+Desert+campaign+tanks&title=Special:MediaSearch&type=image |
+| AI Bedouin tent goats | AI image (mood only) | Bedouin tent goats | — generate: "bedouin tent goats, cinematic, muted earth tones, no text, no real faces" |
+| Bedouin camp archive | Pexels / Storyblocks (stock mood) | Bedouin camp | https://www.pexels.com/search/bedouin%20camp/ |
+| Blank old ledger | Pexels / Storyblocks (stock mood) | Blank old ledger | https://www.pexels.com/search/blank%20old%20ledger/ |
+| Ink pen old paper | Pexels / Storyblocks (stock mood) | Ink pen old paper | https://www.pexels.com/search/ink%20pen%20old%20paper/ |
+| Child silhouette desert | Pexels / Storyblocks (stock mood) | Child silhouette desert | https://www.pexels.com/search/child%20silhouette%20desert/ |
+| Goat herd desert | Pexels / Storyblocks (stock mood) | Goat herd desert | https://www.pexels.com/search/goat%20herd%20desert/ |
+| Camel caravan dunes | Pexels / Storyblocks (stock mood) | Camel caravan dunes | https://www.pexels.com/search/camel%20caravan%20dunes/ |
+| Italian troops Libya 1911 archive | Commons (real photo) | Italo-Turkish War Libya 1911 | https://commons.wikimedia.org/w/index.php?search=Italo-Turkish+War+Libya+1911&title=Special:MediaSearch&type=image |
+| Old photo frames | Pexels / Storyblocks (stock mood) | Old photo frames | https://www.pexels.com/search/old%20photo%20frames/ |
+| Old rifle in sand AI | AI image (mood only) | Old rifle in sand | — generate: "old rifle in sand, cinematic, muted earth tones, no text, no real faces" |
+| Desert wind sand | Pexels / Storyblocks (stock mood) | Desert wind sand | https://www.pexels.com/search/desert%20wind%20sand/ |
+| Empty old classroom | Pexels / Storyblocks (stock mood) | Empty old classroom | https://www.pexels.com/search/empty%20old%20classroom/ |
+| Arabic slate writing | Pexels / Storyblocks (stock mood) | Arabic slate writing | https://www.pexels.com/search/arabic%20slate%20writing/ |
+| Mosque floor sandals | Pexels / Storyblocks (stock mood) | Mosque floor sandals | https://www.pexels.com/search/mosque%20floor%20sandals/ |
+| Mosque lamp night | Pexels / Storyblocks (stock mood) | Mosque lamp night | https://www.pexels.com/search/mosque%20lamp%20night/ |
+| Schoolyard shadows | Pexels / Storyblocks (stock mood) | Schoolyard shadows | https://www.pexels.com/search/schoolyard%20shadows/ |
+| Vintage radio glowing | Pexels / Storyblocks (stock mood) | Vintage radio glowing | https://www.pexels.com/search/vintage%20radio%20glowing/ |
+| Cairo 1950s skyline | Commons (real photo) | Cairo 1950s | https://commons.wikimedia.org/w/index.php?search=Cairo+1950s&title=Special:MediaSearch&type=image |
+| Nasser cutout | Commons (real photo), cut out subject | Gamal Abdel Nasser portrait | https://commons.wikimedia.org/w/index.php?search=Gamal+Abdel+Nasser+portrait&title=Special:MediaSearch&type=image |
+| Nasser speech crowd archive | Commons (real photo) | Nasser speech crowd | https://commons.wikimedia.org/w/index.php?search=Nasser+speech+crowd&title=Special:MediaSearch&type=image |
+| Suez crisis archive | Commons (real photo) | Suez Crisis 1956 | https://commons.wikimedia.org/w/index.php?search=Suez+Crisis+1956&title=Special:MediaSearch&type=image |
+| Teen silhouette radio AI | AI image (mood only) | Teen silhouette radio | — generate: "teen silhouette radio, cinematic, muted earth tones, no text, no real faces" |
+| Arab flags crowd archive | Pexels / Storyblocks (stock mood) | Arab flags crowd | https://www.pexels.com/search/arab%20flags%20crowd/ |
+| Student protest archive | Pexels / Storyblocks (stock mood) | Student protest | https://www.pexels.com/search/student%20protest/ |
+| Leaflets on floor | Pexels / Storyblocks (stock mood) | Leaflets on floor | https://www.pexels.com/search/leaflets%20on%20floor/ |
+| Megaphone silhouette | Pexels / Storyblocks (stock mood) | Megaphone silhouette | https://www.pexels.com/search/megaphone%20silhouette/ |
+| Closed school gate | Pexels / Storyblocks (stock mood) | Closed school gate | https://www.pexels.com/search/closed%20school%20gate/ |
+| Suitcase dusty road | Pexels / Storyblocks (stock mood) | Suitcase dusty road | https://www.pexels.com/search/suitcase%20dusty%20road/ |
+| Chalkboard dusty | Pexels / Storyblocks (stock mood) | Chalkboard dusty | https://www.pexels.com/search/chalkboard%20dusty/ |
+| Locked door shadow | Pexels / Storyblocks (stock mood) | Locked door shadow | https://www.pexels.com/search/locked%20door%20shadow/ |
+| Crowd dispersing smoke | Pexels / Storyblocks (stock mood) | Crowd dispersing smoke | https://www.pexels.com/search/crowd%20dispersing%20smoke/ |
+| Military boots marching | Pexels / Storyblocks (stock mood) | Military boots marching | https://www.pexels.com/search/military%20boots%20marching/ |
+| Libyan army archive | Commons (real photo) | Libyan Army 1960s | https://commons.wikimedia.org/w/index.php?search=Libyan+Army+1960s&title=Special:MediaSearch&type=image |
+| Tripoli 1960s archive | Commons (real photo) | Tripoli Libya 1960s | https://commons.wikimedia.org/w/index.php?search=Tripoli+Libya+1960s&title=Special:MediaSearch&type=image |
+| King Idris cutout | Commons (real photo), cut out subject | King Idris of Libya | https://commons.wikimedia.org/w/index.php?search=King+Idris+of+Libya&title=Special:MediaSearch&type=image |
+| Royal crest archive | Commons (real photo) | Kingdom of Libya coat of arms | https://commons.wikimedia.org/w/index.php?search=Kingdom+of+Libya+coat+of+arms&title=Special:MediaSearch&type=image |
+| Young soldier silhouette | Pexels / Storyblocks (stock mood) | Young soldier silhouette | https://www.pexels.com/search/young%20soldier%20silhouette/ |
+| Rifle drill archive | Pexels / Storyblocks (stock mood) | Rifle drill | https://www.pexels.com/search/rifle%20drill/ |
+| Old university building | Pexels / Storyblocks (stock mood) | Old university building | https://www.pexels.com/search/old%20university%20building/ |
+| AI whispered meeting silhouette | AI image (mood only) | whispered meeting silhouette | — generate: "whispered meeting silhouette, cinematic, muted earth tones, no text, no real faces" |
+| Egypt Free Officers 1952 archive | Commons (real photo) | Free Officers Egypt 1952 | https://commons.wikimedia.org/w/index.php?search=Free+Officers+Egypt+1952&title=Special:MediaSearch&type=image |
+| Oath hands on book AI | AI image (mood only) | Oath hands on book | — generate: "oath hands on book, cinematic, muted earth tones, no text, no real faces" |
+| Candlelit table hands | Pexels / Storyblocks (stock mood) | Candlelit table hands | https://www.pexels.com/search/candlelit%20table%20hands/ |
+| Gaddafi young officer archive | Commons (real photo) | Gaddafi young officer 1960s | https://commons.wikimedia.org/w/index.php?search=Gaddafi+young+officer+1960s&title=Special:MediaSearch&type=image |
+| Old telephone switchboard | Pexels / Storyblocks (stock mood) | Old telephone switchboard | https://www.pexels.com/search/old%20telephone%20switchboard/ |
+| Graduation cap salute | Pexels / Storyblocks (stock mood) | Graduation cap salute | https://www.pexels.com/search/graduation%20cap%20salute/ |
+| Radio headset closeup | Pexels / Storyblocks (stock mood) | Radio headset | https://www.pexels.com/search/radio%20headset/ |
+| London 1960s archive | Commons (real photo) | London 1966 street | https://commons.wikimedia.org/w/index.php?search=London+1966+street&title=Special:MediaSearch&type=image |
+| Old radio transmitter | Pexels / Storyblocks (stock mood) | Old radio transmitter | https://www.pexels.com/search/old%20radio%20transmitter/ |
+| Morse key closeup | Pexels / Storyblocks (stock mood) | Morse key | https://www.pexels.com/search/morse%20key/ |
+| Desk map pins AI | AI image (mood only) | Desk map pins | — generate: "desk map pins, cinematic, muted earth tones, no text, no real faces" |
+| Clock ticking closeup | Pexels / Storyblocks (stock mood) | Clock ticking | https://www.pexels.com/search/clock%20ticking/ |
+| Calendar pages | Pexels / Storyblocks (stock mood) | Calendar pages | https://www.pexels.com/search/calendar%20pages/ |
+| Desert sunset heat | Pexels / Storyblocks (stock mood) | Desert sunset heat | https://www.pexels.com/search/desert%20sunset%20heat/ |
+| Empty throne | Pexels / Storyblocks (stock mood) | Empty throne | https://www.pexels.com/search/empty%20throne/ |
+| Radio mast night | Pexels / Storyblocks (stock mood) | Radio mast night | https://www.pexels.com/search/radio%20mast%20night/ |
+| Night city lights archive | Pexels / Storyblocks (stock mood) | Night city lights | https://www.pexels.com/search/night%20city%20lights/ |
+| Quiet street dawn | Pexels / Storyblocks (stock mood) | Quiet street dawn | https://www.pexels.com/search/quiet%20street%20dawn/ |
+| Tripoli 1969 crowd archive | Commons (real photo) | Libya 1969 revolution crowd | https://commons.wikimedia.org/w/index.php?search=Libya+1969+revolution+crowd&title=Special:MediaSearch&type=image |
+| Gaddafi 1969 cutout | Commons (real photo), cut out subject | Gaddafi 1969 | https://commons.wikimedia.org/w/index.php?search=Gaddafi+1969&title=Special:MediaSearch&type=image |
+| Colonel insignia closeup | Pexels / Storyblocks (stock mood) | Colonel insignia | https://www.pexels.com/search/colonel%20insignia/ |
+| US embassy archive | Commons (real photo) | US embassy Tripoli | https://commons.wikimedia.org/w/index.php?search=US+embassy+Tripoli&title=Special:MediaSearch&type=image |
+| Teleprinter paper | Pexels / Storyblocks (stock mood) | Teleprinter paper | https://www.pexels.com/search/teleprinter%20paper/ |
+| Telex machine | Pexels / Storyblocks (stock mood) | Telex machine | https://www.pexels.com/search/telex%20machine/ |
+| Diplomat files desk | Pexels / Storyblocks (stock mood) | Diplomat files desk | https://www.pexels.com/search/diplomat%20files%20desk/ |
+| Gaddafi 1970s portrait | Commons (real photo) | Muammar Gaddafi 1972 | https://commons.wikimedia.org/w/index.php?search=Muammar+Gaddafi+1972&title=Special:MediaSearch&type=image |

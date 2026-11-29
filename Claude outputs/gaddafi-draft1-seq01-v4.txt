@@ -1,0 +1,21 @@
+# Gaddafi · Draft 1 · Sequence 01 v4 (cold open, paragraphs 1–2 · 0:00–0:34)
+# Upload needed: gaddafi-2011 (portrait for the hexagon badge). Article source: Human Rights Watch, Death of a Dictator: Bloody Vengeance in Sirte, 16 Oct 2012 — https://www.hrw.org/report/2012/10/16/death-dictator/bloody-vengeance-sirte
+
+0:00 letterbox
+0:00 grade faded
+0:00 shot "Desert road heat haze" | dip | push in | dust
+0:00.9 dateline "Sirte, Libya" "20 October 2011"
+0:04 map | dissolve
+0:04.3 > Libya | names | zoom 4
+0:05 > Sirte 31.21, 16.59 | names | zoom 7 | [ICON:crowd]
+0:07.9 shot "Pickup convoy dust trail" | dissolve | drift right | handheld
+0:08.3 text "Around *fifty* vehicles" | at 50% 84%
+0:12 shot "Ruined street Sirte 2011" | cut | pan left
+0:15.6 shot "Car window silhouette" | dissolve | push in | defocus
+0:19.6 map | cut
+0:19.9 > Sirte 31.21, 16.59 | names | zoom 9 | 3d | [PORTRAIT:gaddafi-2011] at Sirte
+0:21.6 > Sirte 31.21, 16.59 | strike | keep camera
+0:25.2 article "Human Rights Watch" "Death of a Dictator: Bloody Vengeance in Sirte" | date "October 16, 2012" | section "Report" | tilt left | dissolve
+0:25.8 > ...tried to escape through the fields and two drainage pipes underneath a major road nearby.
+0:30 highlight "two drainage pipes underneath a major road"
+0:31.4 shot "Concrete drainage pipe" | dissolve | push in | fog

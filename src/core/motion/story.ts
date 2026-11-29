@@ -1,4 +1,4 @@
-import type {
+import type { MapStoryStep, MapEra,
   AssetRef,
   BackgroundSettings,
   MotionItem,
@@ -531,6 +531,8 @@ export function buildMotionStory(
   assets: AssetRef[],
   canvas: Pick<CanvasSettings, 'width' | 'height'>,
   defaults: Pick<MotionContent, 'storyEnter' | 'storyEnterSeconds'>,
+  /** Historical borders already loaded from the geojson folder, for map shots with "era" beats. */
+  options: { eras?: MapEra[] } = {},
 ): MotionStoryResult {
   const W = canvas.width;
   const H = canvas.height;
@@ -821,7 +823,7 @@ export function buildMotionStory(
         else if (strengthWord) depthStrength = Math.min(3, Number(strengthWord[1]));
         else if (titleMatch) parallaxTitle = titleMatch[1];
         else if (captionMatch) parallaxCaption = captionMatch[1];
-        else if (['no grain', 'no dust', 'no shake', 'leak', 'light leak', 'fog', 'smoke', 'haze', 'handheld', 'dust', 'still', 'focus pull', 'pull focus', 'rack focus', 'defocus', 'blur out', 'sweep', 'light sweep', 'shine', 'across', 'stacked', 'rows', 'left', 'right', 'top left', 'top right', 'bottom left', 'bottom right', 'big', 'small'].includes(key)) flags.add(key);
+        else if (['no grain', 'no dust', 'no shake', 'leak', 'light leak', 'fog', 'smoke', 'haze', 'handheld', 'dust', 'still', 'focus pull', 'pull focus', 'rack focus', 'defocus', 'blur out', 'sweep', 'light sweep', 'shine', 'across', 'stacked', 'rows', 'left', 'right', 'top left', 'top right', 'bottom left', 'bottom right', 'big', 'small', 'separate', 'layered'].includes(key)) flags.add(key);
         if (move || gradeMatch || strengthWord || titleMatch || captionMatch || flags.has(key)) continue;
       }
       const rel = /^(below|under|above|over|left of|right of)\s+(.+)$/.exec(key);
@@ -880,7 +882,7 @@ export function buildMotionStory(
       else if (badgeMatch) stampIcon = badgeMatch[1].trim();
       else if (ENTER_WORDS[key]) enter = ENTER_WORDS[key];
       else if (LOOP_WORDS[key] !== undefined) loop = LOOP_WORDS[key];
-      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'huge', 'giant', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route', 'ring', 'bar', 'beacon', 'round', 'pole', 'no value', 'still', 'rail', 'no name', 'steady', 'no label', 'typewriter'].includes(key)) flags.add(key);
+      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'huge', 'giant', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route', 'ring', 'bar', 'beacon', 'round', 'pole', 'no value', 'still', 'rail', 'no name', 'steady', 'no label', 'typewriter', 'one line', 'single line', 'nowrap', 'no wrap'].includes(key)) flags.add(key);
       else problems.push(`${where}: did not understand "${option}".`);
     }
 
@@ -1078,18 +1080,28 @@ export function buildMotionStory(
       case 'mono': {
         // Typewritten words, typed out as they are said.
         const [first = ''] = quoted(rest);
-        const fontSize = Math.round(TEXT_SIZES.mono * (flags.has('big') ? 1.3 : flags.has('small') ? 0.8 : 1));
-        const perLine = Math.max(10, Math.floor((sizeWidth ?? 640) / (fontSize * 0.6)));
-        const text = wrapWords(first, perLine);
+        const oneLine = ['one line', 'single line', 'nowrap', 'no wrap'].some((word) => flags.has(word));
+        const font = flags.has('serif') ? 'serif' : flags.has('sans') ? 'sans' : flags.has('condensed') ? 'condensed' : 'mono';
+        const bold = flags.has('bold');
+        // How wide a letter runs in this face: capitals and bold set wider than a typewriter's even letters.
+        const capitals = first === first.toUpperCase() && /[A-Z]/.test(first);
+        // The engraved serif is spaced out by 0.08em, so its letters run that much wider.
+        const letter = ((font === 'mono' ? 0.62 : capitals ? 0.74 : 0.56) + (font === 'serif' ? 0.08 : 0)) * (bold ? 1.08 : 1);
+        let fontSize = Math.round(TEXT_SIZES.mono * (flags.has('big') ? 1.3 : flags.has('small') ? 0.8 : 1) * (font === 'serif' ? 1.15 : 1));
+        // On one line, a long phrase steps its size down rather than running off the frame.
+        if (oneLine) fontSize = Math.min(fontSize, Math.floor((W * 0.9) / Math.max(1, first.length * letter)));
+        const perLine = Math.max(10, Math.floor((sizeWidth ?? 640) / (fontSize * letter)));
+        const text = oneLine ? first : wrapWords(first, perLine);
         const element = newMotionElement('text', {
           id: id('typed'),
           name: alias ?? first.slice(0, 40),
           text,
           textStyle: 'mono',
-          font: 'mono',
+          // "| serif" types the words in an engraved display serif instead of the machine letters.
+          font,
           fontSize,
-          fontWeight: 600,
-          width: sizeWidth ?? Math.round(Math.max(...text.split('\n').map((line) => line.length)) * fontSize * 0.62 + fontSize),
+          fontWeight: bold ? 800 : font === 'serif' ? 500 : 600,
+          width: Math.max(sizeWidth ?? 0, Math.round(Math.max(...text.split('\n').map((line) => line.length)) * fontSize * letter + fontSize)),
           align: 'center',
         });
         const typeSeconds = Math.max(0.6, Math.min(2.4, first.length * 0.04));
@@ -1897,7 +1909,9 @@ export function buildMotionStory(
           if (rest) entry.map.push(`0s ${rest}`);
           const globe = command === 'globe';
           entry.build = (seconds) => {
-            const project = editMapProject(entry.map.join('\n'), seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) }, title, problems, where);
+            // A picture named for relief or terrain ("world relief.jpg") gives every map shot shaded land.
+            const relief = assets.find((asset) => asset.kind === 'image' && /relief|terrain|blue ?marble/i.test(asset.name)) ?? null;
+            const project = editMapProject(entry.map.join('\n'), seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) }, title, problems, where, options.eras ?? [], relief?.id ?? null);
             if (globe) project.content.style = { ...project.content.style, shape: 'globe' };
             element.parallax!.scene = project;
           };
@@ -2138,7 +2152,7 @@ export function buildMotionStory(
         const layers: MotionParallaxLayer[] = segments.map((segment, index) => {
           const [quotedName] = quoted(segment);
           const words = segment.replace(/["“][^"”]*["”]/g, ' ').toLowerCase().split(/\s+/).filter(Boolean);
-          const name = (quotedName ?? segment.replace(/\s+(left|right|centre|center|middle|small|big|huge|near|far)\b/gi, '')).trim();
+          const name = (quotedName ?? segment.replace(/\s+(left|right|centre|center|middle|small|big|huge|near|far|edge)\b/gi, '')).trim();
           const asset = findAsset(assets, name);
           if (!asset) {
             missingPictures.push(name);
@@ -2149,7 +2163,9 @@ export function buildMotionStory(
             );
           }
           const fill = index === 0 || panelled;
-          const x = words.includes('left') ? 0.3 : words.includes('right') ? 0.7 : 0.5;
+          // "edge" pushes a cut-out against the frame's side, so a rough edge on that side runs off the frame.
+          const edge = words.includes('edge');
+          const x = words.includes('left') ? (edge ? 0.1 : 0.3) : words.includes('right') ? (edge ? 0.9 : 0.7) : 0.5;
           const height = words.includes('huge') ? 1.08 : words.includes('big') ? 0.98 : words.includes('small') ? 0.58 : words.includes('far') ? 0.5 : 0.84;
           const depth = fill ? (single && isShot ? 1 : 0.35) : words.includes('far') ? 0.7 : words.includes('near') ? 2.2 : cutDepths[Math.min(index - 1, cutDepths.length - 1)];
           return { assetId: asset?.id ?? null, name, depth, x, height, fill };
@@ -2183,6 +2199,7 @@ export function buildMotionStory(
             ...(flags.has('focus pull') || flags.has('pull focus') || flags.has('rack focus') ? { pull: true } : {}),
             ...(flags.has('defocus') || flags.has('blur out') ? { defocus: true } : {}),
             ...(flags.has('sweep') || flags.has('light sweep') || flags.has('shine') ? { sweep: true } : {}),
+            ...(flags.has('separate') || flags.has('layered') ? { separate: true } : {}),
           },
         });
         element.x = W / 2;
@@ -3108,4 +3125,21 @@ export function withoutStoryElements(content: Pick<MotionContent, 'elements' | '
     elements: content.elements.filter((element) => !element.id.startsWith(MOTION_STORY_PREFIX)),
     camera: content.camera.filter((key) => !key.id.startsWith(MOTION_STORY_PREFIX)),
   };
+}
+
+/** The map beats of every map shot an edit built, so the eras they name can be loaded before building again. */
+export function editMapSteps(elements: MotionElement[]) {
+  return elements.flatMap((element) =>
+    element.parallax?.layout === 'map' ? ((element.parallax.scene as { content?: { story?: { steps?: MapStoryStep[] } } } | undefined)?.content?.story?.steps ?? []) : [],
+  );
+}
+
+/** Era borders an edit already carries in its map shots, so they are not fetched again. */
+export function editMapEras(elements: MotionElement[]): MapEra[] {
+  const seen = new Map<string, MapEra>();
+  for (const element of elements) {
+    if (element.parallax?.layout !== 'map') continue;
+    for (const era of ((element.parallax.scene as { content?: { eras?: MapEra[] } } | undefined)?.content?.eras ?? [])) seen.set(era.name.toLowerCase(), era);
+  }
+  return [...seen.values()];
 }

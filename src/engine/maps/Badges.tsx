@@ -73,6 +73,8 @@ interface BadgeFrame {
   exit: number;
   /** How much the camera pulling back has shrunk it, 0.45 to 1. */
   shrink: number;
+  /** On a tilted map: the badge's place on the ground, below where it floats. */
+  ground: Point | null;
 }
 
 /** How much a badge shrinks when the camera is wider than where it was placed: with the map, but never below 45%. */
@@ -87,6 +89,7 @@ function badgeFrames(
   scale: number,
   screen: (lon: number, lat: number) => Point | null,
   zoom: number,
+  lift: number,
 ): BadgeFrame[] {
   const out: BadgeFrame[] = [];
   for (const badge of badges) {
@@ -99,7 +102,20 @@ function badgeFrames(
     // Pulling back wider, the badge and its nudge shrink with the map, so badges kept from a closer
     // shot stay where they were and do not swallow the wider view.
     const shrink = zoomShrink(badge.baseZoom, zoom);
-    out.push({ badge, x: at[0] + badge.offsetX * scale * shrink, y: at[1] + badge.offsetY * scale * shrink, width: badge.size * scale * shrink, raw, exit, shrink });
+    const width = badge.size * scale * shrink;
+    // On a tilted map the badge stands up off the ground and floats above its place, clear of whatever
+    // happens there (a jet's run, a strike's blast), on a thin line down to the spot.
+    const rise = lift > 0 ? lift * (width * 0.95 + 70 * scale) : 0;
+    out.push({
+      badge,
+      x: at[0] + badge.offsetX * scale * shrink,
+      y: at[1] + badge.offsetY * scale * shrink - rise,
+      width,
+      raw,
+      exit,
+      shrink,
+      ground: rise > 0 ? [at[0] + badge.offsetX * scale * shrink, at[1]] : null,
+    });
   }
   return out;
 }
@@ -113,12 +129,14 @@ export const BadgeLayer: React.FC<{
   idPrefix: string;
   /** The camera zoom on this frame. */
   zoom?: number;
-}> = ({ content, assets, frame, canvas, screen, idPrefix, zoom = 1 }) => {
+  /** How far the map is tilted, 0 (flat) to 1: badges stand up and float above their places. */
+  lift?: number;
+}> = ({ content, assets, frame, canvas, screen, idPrefix, zoom = 1, lift = 0 }) => {
   const badges = content.badges ?? [];
   const connectors = content.connectors ?? [];
   if (badges.length === 0) return null;
   const scale = canvas.height / 1080;
-  const frames = badgeFrames(badges, frame, scale, screen, zoom);
+  const frames = badgeFrames(badges, frame, scale, screen, zoom, lift);
   const byKey = new Map<string, BadgeFrame>();
   for (const entry of frames) {
     byKey.set(entry.badge.id, entry);
@@ -145,6 +163,15 @@ export const BadgeLayer: React.FC<{
           id={`${prefix}-cn-${safeId(connector.id)}`}
         />
       ))}
+      {/* The thin line from a floating badge down to its place on a tilted map. */}
+      {frames.map((entry) =>
+        !entry.ground || entry.raw <= 0 || entry.exit <= 0.001 ? null : (
+          <g key={`${entry.badge.id}-stem`} opacity={Math.min(clamp01(entry.raw * 3), entry.badge.exit === 'break' ? clamp01((entry.exit - 0.7) / 0.3) : entry.exit) * 0.8}>
+            <line x1={entry.x} y1={entry.y + badgeBottom(entry.width, entry.badge.sides)} x2={entry.ground[0]} y2={entry.ground[1]} stroke="#F2EFE8" strokeWidth={Math.max(1, 2 * scale)} strokeDasharray={`${3 * scale} ${5 * scale}`} />
+            <circle cx={entry.ground[0]} cy={entry.ground[1]} r={5 * scale} fill="#F2EFE8" />
+          </g>
+        ),
+      )}
       {frames.map((entry) =>
         entry.raw <= 0 || entry.exit <= 0.001 ? null : (
           <Badge
@@ -223,6 +250,9 @@ const Badge: React.FC<{
     } else if (badge.exit === 'flip') {
       scaleX *= Math.max(0.02, exit);
       opacity *= clamp01(exit * 2);
+    } else if (badge.exit === 'break') {
+      // The halves stay solid while they split, then fade as they fall.
+      opacity *= clamp01(exit * 1.8);
     } else opacity *= exit;
   }
 
@@ -343,20 +373,60 @@ const Badge: React.FC<{
         ) : null}
       </defs>
       {badge.halo ? <circle r={width * 1.05} fill={`url(#${haloId})`} opacity={inner} /> : null}
-      <g transform={`scale(${(scaleAll * scaleX).toFixed(4)} ${scaleAll.toFixed(4)})`}>
-        <g opacity={inner}>{body}</g>
-        {rim > 0 && !(badge.kind === 'icon' && badge.bare) ? (
-          <polygon
-            points={points}
-            fill="none"
-            stroke={badge.rimColor}
-            strokeWidth={rim}
-            strokeLinejoin="round"
-            strokeDasharray={rimDraw < 1 ? `${perimeter * rimDraw} ${perimeter}` : undefined}
-          />
-        ) : null}
-      </g>
+      {breakPieces(
+        badge.exit === 'break' && exit < 1 ? 1 - exit : 0,
+        width,
+        id,
+        <g transform={`scale(${(scaleAll * scaleX).toFixed(4)} ${scaleAll.toFixed(4)})`}>
+          <g opacity={inner}>{body}</g>
+          {rim > 0 && !(badge.kind === 'icon' && badge.bare) ? (
+            <polygon
+              points={points}
+              fill="none"
+              stroke={badge.rimColor}
+              strokeWidth={rim}
+              strokeLinejoin="round"
+              strokeDasharray={rimDraw < 1 ? `${perimeter * rimDraw} ${perimeter}` : undefined}
+            />
+          ) : null}
+        </g>,
+      )}
     </g>
+  );
+};
+
+/**
+ * A badge hit by a strike: a jagged crack runs down it and the two halves tip apart and fall.
+ * At 0 the badge is drawn whole.
+ */
+const breakPieces = (amount: number, width: number, id: string, whole: React.ReactElement): React.ReactNode => {
+  if (amount <= 0) return whole;
+  const w = width;
+  const crack = [[0.08, -0.7], [-0.07, -0.3], [0.06, -0.02], [-0.05, 0.3], [0.05, 0.7]].map(([cx, cy]) => `${(cx * w).toFixed(1)},${(cy * w).toFixed(1)}`);
+  const left = [`${-w},${-w}`, ...crack, `${-w},${w}`].join(' ');
+  const right = [`${w},${-w}`, ...crack, `${w},${w}`].join(' ');
+  const e = 1 - (1 - Math.min(1, amount)) ** 3;
+  // A short jolt as the bomb lands, then the halves part and drop.
+  const jolt = amount < 0.12 ? Math.sin(amount * 120) * w * 0.03 : 0;
+  const pieces = [
+    { key: 'l', clip: left, dx: -0.34 * w * e + jolt, dy: 0.28 * w * e * e, turn: -16 * e },
+    { key: 'r', clip: right, dx: 0.34 * w * e + jolt, dy: 0.36 * w * e * e, turn: 13 * e },
+  ];
+  return (
+    <>
+      <defs>
+        {pieces.map((piece) => (
+          <clipPath key={piece.key} id={`${id}-half-${piece.key}`}>
+            <polygon points={piece.clip} />
+          </clipPath>
+        ))}
+      </defs>
+      {pieces.map((piece) => (
+        <g key={piece.key} transform={`translate(${piece.dx.toFixed(2)} ${piece.dy.toFixed(2)}) rotate(${piece.turn.toFixed(2)})`}>
+          <g clipPath={`url(#${id}-half-${piece.key})`}>{whole}</g>
+        </g>
+      ))}
+    </>
   );
 };
 

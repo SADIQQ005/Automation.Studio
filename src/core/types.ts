@@ -684,6 +684,10 @@ export type MapShapeKind = 'area' | 'line' | 'ring' | 'measure';
 export interface MapOverlayShape {
   id: string;
   kind: MapShapeKind;
+  /** A small light running along a drawn line or measure, again and again. */
+  flow?: boolean;
+  /** The short bars across a measure's ends; undefined shows them except on a dotted measure. */
+  showEnds?: boolean;
   /** Shown only when set; a measure with no label shows its length. */
   label: string;
   /** Area outline, line path, ring centre, or the two ends of a measure. */
@@ -758,6 +762,12 @@ export interface MapShapeRequest {
   /** A historical country named with "historic". */
   historic?: string | null;
   showLength?: boolean;
+  /** "over 6s": how long the line takes to grow, at an even pace, so it can follow the narration. */
+  drawSeconds?: number | null;
+  /** "flow": a small light runs along the drawn line. */
+  flow?: boolean;
+  /** "ends" / "no ends": the short bars across each end of a measure (a dotted measure has none unless asked). */
+  ends?: boolean | null;
 }
 
 /* ---------------------------- Map badges --------------------------- */
@@ -772,7 +782,8 @@ export type MapBadgeEntrance = 'pop' | 'draw' | 'drop' | 'flip';
 export type MapPlateEntrance = 'slide' | 'wipe' | 'type';
 
 /** How a badge leaves: shrinks to its point, fades, or flips away. */
-export type MapBadgeExit = 'shrink' | 'fade' | 'flip';
+/** 'break': cracks in two and the halves fall apart (a badge hit by a strike). */
+export type MapBadgeExit = 'shrink' | 'fade' | 'flip' | 'break';
 
 /** The side a badge belongs to: its rim and tint use that side's colour for the whole video. */
 export type MapBadgeSide = 'a' | 'b' | 'c' | 'neutral';
@@ -1119,6 +1130,8 @@ export type MapRouteStyle = 'line' | 'advance' | 'retreat' | 'invade' | 'strike'
 export interface MapRoute {
   id: string;
   name: string;
+  /** A strike on a place: the jet comes in from off the map edge with no dotted track behind it. */
+  trackless?: boolean;
   from: MapPlace;
   to: MapPlace;
   /** Places the route passes through on the way, in order. */
@@ -1244,6 +1257,17 @@ export interface MapStoryStep {
   icon: string | null;
   /** A figure, meter, or flag card anchored to this beat's place. */
   callout?: MapCallout | null;
+  /**
+   * Leans the map back like a table seen from a low camera ("3d", "tilt 50"); 0 is flat ("flat").
+   * Null: a strike tilts, a beat that keeps the camera keeps the last tilt, any other beat goes flat.
+   */
+  pitch?: number | null;
+  /** "no line": a route's travellers move with no line drawn under them (a walker beside a dotted measure). */
+  routeLine?: boolean;
+  /** "dotted" / "dashed": how a route's line is drawn. */
+  routeDash?: 'dotted' | 'dashed' | null;
+  /** "curved": the route bows in a gentle arc instead of running straight. */
+  routeCurved?: boolean;
   /** Hexagon badges (people, organisations, flags, icons) this beat brings on. */
   badges?: MapBadgeRequest[];
   /** Lines between badges. */
@@ -1941,6 +1965,11 @@ export interface MotionParallaxLayer {
 /** A 2.5D shot: layers, a slow camera move through them, and the film finish on top. */
 export interface MotionParallax {
   layers: MotionParallaxLayer[];
+  /**
+   * "separate": cut-outs float at their own depth and slide against the background (the old 2.5D look).
+   * By default a cut-out is fixed on its background and the two move as one picture.
+   */
+  separate?: boolean;
   /** push-in, pull-out, pan-left, pan-right, rise, sink, orbit or drift. */
   move: string;
   /** How far the move goes (1 is the house amount). */

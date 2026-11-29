@@ -17,6 +17,7 @@ import { importMotionAsset } from '../core/motion/importAsset';
 import { parseAssetName, watermarkAsset } from '../core/map/badges';
 import { vintageAsset, vintageVideoFrames } from '../core/vintage/validate';
 import { renderStillFrame } from '../core/renderJob';
+import { DropTarget, usePageDrop } from './FileDrop';
 import { cn } from '../core/utils';
 import { IssueList } from './IssueList';
 import {
@@ -89,20 +90,27 @@ export const VintageMaterial: React.FC<{ project: VintageProject }> = ({ project
     }
   };
 
+  // An image or a video dropped anywhere on this page becomes the source to age.
+  const dropSource = (files: File[]) => { const file = files[0]; if (/^video\/|\.(mp4|m4v|mov|webm)$/i.test(file.type || file.name) || /\.(mp4|m4v|mov|webm)$/i.test(file.name)) void importVideo(file); else void importImage(file); };
+  const pageDrop = usePageDrop({ accept: 'image/png,image/jpeg,.png,.jpg,.jpeg,video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm', label: 'Drop an image or a video anywhere to age it', disabled: busy !== null, onFiles: dropSource });
+
   return (
     <div className="space-y-1">
+      {pageDrop}
       <input ref={imageInput} type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" className="hidden" onChange={(event) => { void importImage(event.target.files?.[0]); event.target.value = ''; }} />
       <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm" className="hidden" onChange={(event) => { void importVideo(event.target.files?.[0]); event.target.value = ''; }} />
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" className={button} disabled={busy !== null} onClick={() => imageInput.current?.click()}>
-          <Upload size={13} strokeWidth={2} />
-          Import image
-        </button>
-        <button type="button" className={button} disabled={busy !== null} onClick={() => videoInput.current?.click()}>
-          <Upload size={13} strokeWidth={2} />
-          Import video
-        </button>
-      </div>
+      <DropTarget accept="image/png,image/jpeg,.png,.jpg,.jpeg,video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm" disabled={busy !== null} onFiles={dropSource} label="Drop an image or a video">
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className={button} disabled={busy !== null} onClick={() => imageInput.current?.click()}>
+            <Upload size={13} strokeWidth={2} />
+            Import image
+          </button>
+          <button type="button" className={button} disabled={busy !== null} onClick={() => videoInput.current?.click()}>
+            <Upload size={13} strokeWidth={2} />
+            Import video
+          </button>
+        </div>
+      </DropTarget>
       {busy ? <Notice tone="pending">{busy}</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
 
