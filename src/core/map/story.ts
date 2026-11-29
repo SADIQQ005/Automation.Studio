@@ -2137,6 +2137,10 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             ...(style === 'line' ? { arrowHead: false } : {}),
             ...(step.routeDash && style === 'line' ? { dash: step.routeDash, showEndpoints: false } : {}),
             ...(step.routeCurved && style === 'line' ? { curve: 'arc' as const, arcHeight: 0.22 } : {}),
+            // "icon trucks" (plural) on a plain line: a convoy, in single file at unit size, that stays where it stops.
+            ...(style === 'line' && step.icon && (step.iconCount ?? 1) > 1
+              ? { convoy: true, traveler: false, flow: false, travelerCount: step.iconCount ?? 3, travelerSize: 22, travelerColor: UNIT_COLOR, holdTraveler: true }
+              : {}),
             // Lines from the story always stay on the visible map.
             stayOnMap: true,
             timing: { startFrame: routeStart, durationInFrames: routeDuration, easing: routeEasing },

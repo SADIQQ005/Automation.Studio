@@ -1844,6 +1844,29 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                     <circle cx={tip[0]} cy={tip[1]} r={route.travelerSize / 2} fill={route.travelerColor} stroke={colors.labelHalo} strokeWidth={2} />
                   )
                 ) : null}
+                {route.convoy && route.travelerIcon
+                  ? // A convoy: vehicles in single file, each a little behind the one ahead, as big as an army's units,
+                    // so the eye follows them out along the line; they stay where they stop.
+                    Array.from({ length: Math.max(1, route.travelerCount ?? 3) }, (_, k) => {
+                      const gap = 0.07;
+                      const at = Math.min(1, progress) - k * gap * Math.min(1, progress / (gap * 3));
+                      if (at <= 0.001) return null;
+                      const placed = view.revealRoute(route, index, at);
+                      if (!placed.tip) return null;
+                      return (
+                        <UnitIcons
+                          key={`convoy-${k}`}
+                          icon={route.travelerIcon!}
+                          at={placed.tip}
+                          angle={placed.angle}
+                          size={route.travelerSize * 2.6}
+                          count={1}
+                          color={route.travelerColor}
+                          heading={start && end ? Math.atan2(end[1] - start[1], end[0] - start[0]) : undefined}
+                        />
+                      );
+                    })
+                  : null}
                 {route.flow && arrived
                   ? // Goods keep moving along the finished line, fading in and out at the ends.
                     [0, 1, 2].map((k) => {

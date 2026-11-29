@@ -254,6 +254,27 @@ const DEFS: Record<string, Omit<FlagDefinition, 'iso2'>> = {
       polygon('27,17 33,17 32,20 35,22 32,22 30,26 28,22 25,22 28,20', '#C09300') +
       rect(29, 14, 2, 4, '#C09300', 'rx="1"'),
   },
+  SY: {
+    name: 'Syria',
+    aliases: ['syrian', 'syrian arab republic'],
+    // The independence flag: flown after Syria left the union with Egypt in 1961, and again since 2024.
+    draw: () =>
+      stripesH(['#007A3D', '#FFFFFF', '#000000']) +
+      star(18, 20, 3.4, '#CE1126') +
+      star(30, 20, 3.4, '#CE1126') +
+      star(42, 20, 3.4, '#CE1126'),
+  },
+  LY: {
+    name: 'Libya',
+    aliases: ['libyan', 'kingdom of libya'],
+    // Red, black (twice as tall) and green, with a white crescent and star: the 1951 flag, flown again since 2011.
+    draw: () =>
+      rect(0, 0, 60, 10, '#E70013') +
+      rect(0, 10, 60, 20, '#000000') +
+      rect(0, 30, 60, 10, '#239E46') +
+      crescent(28, 20, 6, '#FFFFFF', '#000000') +
+      star(33.5, 20, 2.6, '#FFFFFF'),
+  },
   SA: {
     name: 'Saudi Arabia',
     aliases: ['saudi', 'ksa', 'saudi arabian'],

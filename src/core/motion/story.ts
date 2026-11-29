@@ -823,7 +823,7 @@ export function buildMotionStory(
         else if (strengthWord) depthStrength = Math.min(3, Number(strengthWord[1]));
         else if (titleMatch) parallaxTitle = titleMatch[1];
         else if (captionMatch) parallaxCaption = captionMatch[1];
-        else if (['no grain', 'no dust', 'no shake', 'leak', 'light leak', 'fog', 'smoke', 'haze', 'handheld', 'dust', 'still', 'focus pull', 'pull focus', 'rack focus', 'defocus', 'blur out', 'sweep', 'light sweep', 'shine', 'across', 'stacked', 'rows', 'left', 'right', 'top left', 'top right', 'bottom left', 'bottom right', 'big', 'small', 'separate', 'layered'].includes(key)) flags.add(key);
+        else if (['no grain', 'no dust', 'no shake', 'leak', 'light leak', 'fog', 'smoke', 'haze', 'handheld', 'dust', 'still', 'focus pull', 'pull focus', 'rack focus', 'defocus', 'blur out', 'sweep', 'light sweep', 'shine', 'across', 'stacked', 'rows', 'left', 'right', 'top left', 'top right', 'bottom left', 'bottom right', 'big', 'small', 'separate', 'layered', 'backdrop', 'blurred', 'soft background'].includes(key)) flags.add(key);
         if (move || gradeMatch || strengthWord || titleMatch || captionMatch || flags.has(key)) continue;
       }
       const rel = /^(below|under|above|over|left of|right of)\s+(.+)$/.exec(key);
@@ -1104,9 +1104,11 @@ export function buildMotionStory(
           width: Math.max(sizeWidth ?? 0, Math.round(Math.max(...text.split('\n').map((line) => line.length)) * fontSize * letter + fontSize)),
           align: 'center',
         });
+        // Captions slide up into place by default; "| typewriter" brings back the letter-by-letter typing.
+        const typewriter = flags.has('typewriter');
         const typeSeconds = Math.max(0.6, Math.min(2.4, first.length * 0.04));
-        timing(element, 'type');
-        if (enterSeconds === null) element.enterDuration = typeSeconds;
+        timing(element, typewriter ? 'type' : 'rise');
+        if (enterSeconds === null && element.enter === 'type') element.enterDuration = typeSeconds;
         push(element, lastImage);
         break;
       }
@@ -2200,6 +2202,7 @@ export function buildMotionStory(
             ...(flags.has('defocus') || flags.has('blur out') ? { defocus: true } : {}),
             ...(flags.has('sweep') || flags.has('light sweep') || flags.has('shine') ? { sweep: true } : {}),
             ...(flags.has('separate') || flags.has('layered') ? { separate: true } : {}),
+            ...(flags.has('backdrop') || flags.has('blurred') || flags.has('soft background') ? { backdrop: true } : {}),
           },
         });
         element.x = W / 2;

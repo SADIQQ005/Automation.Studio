@@ -1130,6 +1130,8 @@ export type MapRouteStyle = 'line' | 'advance' | 'retreat' | 'invade' | 'strike'
 export interface MapRoute {
   id: string;
   name: string;
+  /** Several vehicles in single file along the line, each a little behind the one ahead, stopping where they arrive. */
+  convoy?: boolean;
   /** A strike on a place: the jet comes in from off the map edge with no dotted track behind it. */
   trackless?: boolean;
   from: MapPlace;
@@ -1970,6 +1972,8 @@ export interface MotionParallax {
    * By default a cut-out is fixed on its background and the two move as one picture.
    */
   separate?: boolean;
+  /** "backdrop": the picture eases soft and darker a moment after it opens, so words set over it stand out. */
+  backdrop?: boolean;
   /** push-in, pull-out, pan-left, pan-right, rise, sink, orbit or drift. */
   move: string;
   /** How far the move goes (1 is the house amount). */

@@ -726,6 +726,20 @@ const ICONS: Record<string, IconDef> = {
       r(82, 70, 36, 10, k.accent) +
       p('M88 142 Q100 192 112 142 Z', k.accent) + p('M94 142 Q100 170 106 142 Z', k.light),
   },
+  pickup: {
+    label: 'Pickup truck',
+    aliases: ['pickups', 'pickup truck', 'pickup trucks', 'technical', 'technicals', 'convoy', 'convoy vehicles', 'armed pickup'],
+    draw: (k) =>
+      // Side view, facing right: open load bed behind, cab in front, two wheels.
+      p('M22 92 L96 92 L96 120 L22 120 Z', k.mid) +
+      p('M96 120 L96 70 Q98 62 108 62 L140 62 Q150 62 156 72 L170 94 Q178 96 180 104 L180 120 Z', k.light) +
+      p('M110 70 L138 70 Q144 70 148 76 L160 94 L110 94 Z', k.ink) +
+      r(18, 118, 166, 8, k.ink, 'rx="3"') +
+      c(52, 130, 17, k.ink) + c(52, 130, 7, k.light) +
+      c(150, 130, 17, k.ink) + c(150, 130, 7, k.light) +
+      l(34, 92, 34, 78, 'stroke-width="6" stroke-linecap="round"') +
+      l(34, 78, 78, 72, 'stroke-width="6" stroke-linecap="round"'),
+  },
   'aerial-bomb': {
     label: 'Bomb (dropped from the air)',
     aliases: ['aerial bomb', 'air bomb', 'bomb drop', 'dropped bomb', 'airburst bomb', 'guided bomb'],

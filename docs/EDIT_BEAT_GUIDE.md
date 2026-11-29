@@ -72,6 +72,7 @@ Other shot settings:
 - `handheld`: a slight shake.
 - `focus pull`: starts soft and sharpens.
 - `defocus`: goes soft before the next shot.
+- `backdrop`: a moment after the shot opens it eases soft and darker while the camera keeps moving, so a `kicker` and `title` set over it stand out (chapter cards, big statements).
 - `sweep`: a band of light passes once.
 - `leak`, `fog`, `dust`: light leak, haze and floating dust.
 

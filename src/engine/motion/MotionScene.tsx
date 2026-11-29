@@ -510,7 +510,10 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
               ? { fontFamily: "'Bodoni 72', 'Didot', 'Playfair Display', 'EB Garamond', Georgia, serif", letterSpacing: '0.08em' }
               : element.font === 'mono'
                 ? { fontFamily: 'var(--font-accent)' }
-                : { fontFamily: font }),
+                : element.font === 'condensed'
+                  ? // Typed captions in short, heavy capitals, whatever the edit's display face is.
+                    { fontFamily: '"Montserrat Variable", "Montserrat", "Arial Black", sans-serif', letterSpacing: '0.03em', fontWeight: 800 }
+                  : { fontFamily: font }),
             color,
             position: 'relative',
             lineHeight: 1.22,
@@ -3119,7 +3122,10 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
   // Focus: a pull from soft to sharp at the start, or going soft before the end.
   const pullBlur = shot.pull ? (1 - smooth(clamp01((t - element.enterAt - 0.15) / 1.4))) * 16 : 0;
   const softBlur = shot.defocus && element.exitAt !== null ? smooth(clamp01((t - (element.exitAt - 1.3)) / 1.2)) * 14 : 0;
-  const focusBlur = pullBlur + softBlur;
+  // "backdrop": a moment after the shot opens it goes soft and darker, so words over it stand out,
+  // while the slow camera move keeps the picture alive underneath.
+  const backdropIn = shot.backdrop ? smooth(clamp01((t - element.enterAt - 0.3) / 1.0)) : 0;
+  const focusBlur = pullBlur + softBlur + backdropIn * 9;
   const rootFilter = [fx.smear > 0.5 ? `url(#${smearId})` : '', fx.blur + focusBlur > 0.05 ? `blur(${(fx.blur + focusBlur).toFixed(2)}px)` : ''].filter(Boolean).join(' ');
   const panelled = shot.layout === 'split' || shot.layout === 'grid';
 
@@ -3280,8 +3286,11 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
       </div>
       {shot.leak ? <LightLeak t={t} /> : null}
       {shot.sweep ? <LightSweep t={t} start={element.enterAt + 0.5} width={width} height={height} /> : null}
-      {/* Vignette, then grain over everything. */}
-      <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 48%, rgba(0,0,0,0.52) 100%)', pointerEvents: 'none' }} />
+      {backdropIn > 0.001 ? <div style={{ position: 'absolute', inset: 0, background: 'rgba(8,9,10,0.5)', opacity: backdropIn, pointerEvents: 'none' }} /> : null}
+      {/* Vignette, then grain over everything (a map shot stays clean: no vignette). */}
+      {shot.layout === 'map' ? null : (
+        <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 48%, rgba(0,0,0,0.52) 100%)', pointerEvents: 'none' }} />
+      )}
       {shot.grain ? <Grain frame={frame} width={width} height={height} id={element.id} /> : null}
       {fx.black > 0.001 ? <div style={{ position: 'absolute', inset: 0, background: '#000', opacity: fx.black }} /> : null}
       {fx.flash > 0.001 ? <div style={{ position: 'absolute', inset: 0, background: '#FFF8EC', mixBlendMode: 'screen', opacity: fx.flash }} /> : null}
@@ -3486,6 +3495,19 @@ export const MotionView: React.FC<{ project: MotionProject }> = ({ project }) =>
   const fadeIn = animation.fadeIn > 0 ? Math.min(1, t / animation.fadeIn) : 1;
   const fadeOut = animation.fadeOut > 0 ? Math.min(1, (clipSeconds - t) / animation.fadeOut) : 1;
   const sceneOpacity = Math.max(0, Math.min(fadeIn, fadeOut));
+  // Maps stay clean: while a map fills the frame the film grain, flicker, specks and vignette step aside
+  // (easing out and back in with the map's own cut), so the map reads crisp and flat.
+  const mapCover = content.palette.look === 'edit'
+    ? Math.max(
+        0,
+        ...content.elements
+          .filter((element) => element.parallax?.layout === 'map')
+          .map((element) => {
+            const state = elementStateAt(element, t, clipSeconds);
+            return state.hidden ? 0 : Math.max(0, Math.min(1, state.opacity));
+          }),
+      )
+    : 0;
 
   return (
     <AbsoluteFill style={{ backgroundColor: sceneBackground, overflow: 'hidden', ...fontVars(project.theme.typography), fontSynthesis: 'style' }}>
@@ -3506,8 +3528,12 @@ export const MotionView: React.FC<{ project: MotionProject }> = ({ project }) =>
       <EditTypeContext.Provider value={project.theme.typography}>
         <SceneLayer project={project} t={t} clipSeconds={clipSeconds} view={camera} fade={sceneOpacity} />
       </EditTypeContext.Provider>
-      <BackgroundLayer settings={background} width={canvas.width} height={canvas.height} parts={['vignette']} tone={tone} />
-      {content.palette.look === 'edit' ? <FilmTexture t={t} width={canvas.width} height={canvas.height} /> : null}
+      {mapCover < 0.999 ? (
+        <div style={{ position: 'absolute', inset: 0, opacity: 1 - mapCover, pointerEvents: 'none' }}>
+          <BackgroundLayer settings={background} width={canvas.width} height={canvas.height} parts={['vignette']} tone={tone} />
+          {content.palette.look === 'edit' ? <FilmTexture t={t} width={canvas.width} height={canvas.height} /> : null}
+        </div>
+      ) : null}
     </AbsoluteFill>
   );
 };
