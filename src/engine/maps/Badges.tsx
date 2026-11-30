@@ -75,6 +75,8 @@ interface BadgeFrame {
   shrink: number;
   /** On a tilted map: the badge's place on the ground, below where it floats. */
   ground: Point | null;
+  /** A moving badge: where it set off from and where it is now on the ground, for its dotted trail. */
+  trail: [Point, Point] | null;
 }
 
 /** How much a badge shrinks when the camera is wider than where it was placed: with the map, but never below 45%. */
@@ -94,8 +96,14 @@ function badgeFrames(
   const out: BadgeFrame[] = [];
   for (const badge of badges) {
     if (!badge.enabled) continue;
-    const at = screen(badge.place.lon, badge.place.lat);
+    // A moving badge (troops closing in) eases from its place to where it is going.
+    const moving = badge.moveTo && badge.moveStart != null;
+    const travel = moving ? easeInOutCubic(clamp01((frame - badge.moveStart!) / Math.max(1, badge.moveFrames ?? 84))) : 0;
+    const lon = moving ? badge.place.lon + (badge.moveTo!.lon - badge.place.lon) * travel : badge.place.lon;
+    const lat = moving ? badge.place.lat + (badge.moveTo!.lat - badge.place.lat) * travel : badge.place.lat;
+    const at = screen(lon, lat);
     if (!at) continue;
+    const origin = moving && travel > 0 ? screen(badge.place.lon, badge.place.lat) : null;
     const duration = Math.max(1, badge.timing.durationInFrames);
     const raw = clamp01((frame - badge.timing.startFrame) / duration);
     const exit = exitFactorAt(frame, badge.exitFrame, badge.exitDuration, badge.timing);
@@ -115,6 +123,7 @@ function badgeFrames(
       exit,
       shrink,
       ground: rise > 0 ? [at[0] + badge.offsetX * scale * shrink, at[1]] : null,
+      trail: origin ? [origin, at] : null,
     });
   }
   return out;
@@ -163,6 +172,23 @@ export const BadgeLayer: React.FC<{
           id={`${prefix}-cn-${safeId(connector.id)}`}
         />
       ))}
+      {/* The dotted trail a moving badge leaves on the ground behind it. */}
+      {frames.map((entry) =>
+        !entry.trail || entry.raw <= 0 || entry.exit <= 0.001 ? null : (
+          <line
+            key={`${entry.badge.id}-trail`}
+            x1={entry.trail[0][0]}
+            y1={entry.trail[0][1]}
+            x2={entry.trail[1][0]}
+            y2={entry.trail[1][1]}
+            stroke="#F2EFE8"
+            strokeWidth={Math.max(1.5, 3 * scale)}
+            strokeLinecap="round"
+            strokeDasharray={`0.1 ${9 * scale}`}
+            opacity={0.85 * entry.exit}
+          />
+        ),
+      )}
       {/* The thin line from a floating badge down to its place on a tilted map. */}
       {frames.map((entry) =>
         !entry.ground || entry.raw <= 0 || entry.exit <= 0.001 ? null : (

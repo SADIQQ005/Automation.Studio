@@ -1,4 +1,4 @@
-import type { MapStoryStep, MapEra,
+import type { MapStateLabel, MapStoryStep, MapEra,
   AssetRef,
   BackgroundSettings,
   MotionItem,
@@ -532,7 +532,7 @@ export function buildMotionStory(
   canvas: Pick<CanvasSettings, 'width' | 'height'>,
   defaults: Pick<MotionContent, 'storyEnter' | 'storyEnterSeconds'>,
   /** Historical borders already loaded from the geojson folder, for map shots with "era" beats. */
-  options: { eras?: MapEra[] } = {},
+  options: { eras?: MapEra[]; states?: MapStateLabel[] } = {},
 ): MotionStoryResult {
   const W = canvas.width;
   const H = canvas.height;
@@ -1911,9 +1911,7 @@ export function buildMotionStory(
           if (rest) entry.map.push(`0s ${rest}`);
           const globe = command === 'globe';
           entry.build = (seconds) => {
-            // A picture named for relief or terrain ("world relief.jpg") gives every map shot shaded land.
-            const relief = assets.find((asset) => asset.kind === 'image' && /relief|terrain|blue ?marble/i.test(asset.name)) ?? null;
-            const project = editMapProject(entry.map.join('\n'), seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) }, title, problems, where, options.eras ?? [], relief?.id ?? null);
+            const project = editMapProject(entry.map.join('\n'), seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) }, title, problems, where, options.eras ?? [], options.states ?? []);
             if (globe) project.content.style = { ...project.content.style, shape: 'globe' };
             element.parallax!.scene = project;
           };

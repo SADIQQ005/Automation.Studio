@@ -261,7 +261,8 @@ const BADGE_PLAIN = /^badge\s+(flag|icon)\s+([^\s"“]+)\s*(.*)$/i;
 function parseBadgeRest(kind: MapBadgeKind, slug: string, rest: string, where: string, problems: string[]): MapBadgeRequest {
   let text = rest.trim();
   const request: MapBadgeRequest = { kind, slug: normalizeSlug(slug), label: '', at: null, place: null, side: null, entrance: null, country: null };
-  const quoted = /^["“']([^"“”']*)["”']\s*(.*)$/u.exec(text);
+  // Double quotes may hold an apostrophe ("PEOPLE'S LIBERATION ARMY"); single quotes may not.
+  const quoted = /^["“]([^"“”]*)["”]\s*(.*)$/u.exec(text) ?? /^'([^']*)'\s*(.*)$/u.exec(text);
   if (quoted) {
     request.label = quoted[1].trim();
     text = quoted[2].trim();
@@ -299,9 +300,15 @@ function parseBadgeRest(kind: MapBadgeKind, slug: string, rest: string, where: s
   }
   const at = /^at\s+(.+)$/i.exec(text);
   if (at) {
-    request.at = at[1].trim();
+    // "at A -> B": the badge starts at A and moves to B (troops closing in on a target).
+    const [fromText, toText] = at[1].split(/\s*(?:->|→)\s*/);
+    request.at = fromText.trim();
     request.place = resolvePlaceOrPoint(request.at);
     if (!request.place) problems.push(`${where}: could not find "${request.at}" for the ${kind} badge.`);
+    if (toText) {
+      request.moveTo = resolvePlaceOrPoint(toText.trim());
+      if (!request.moveTo) problems.push(`${where}: could not find "${toText.trim()}" for where the ${kind} badge moves to.`);
+    }
     text = '';
   }
   if (text) problems.push(`${where}: did not understand "${text}" after the ${kind} badge.`);
@@ -331,7 +338,7 @@ function parseBadgeOption(option: string, where: string, problems: string[]): Ma
 const LINK_OPTION = /^(link|linked|connect|line|dashed|reported)\s+(.+?)\s*(?:->|→|=>)\s*(.+?)(?:\s+(dashed|solid))?$/i;
 
 const quotedOrRaw = (text: string) => {
-  const quoted = /^["“']([^"“”']*)["”']\s*(.*)$/u.exec(text.trim());
+  const quoted = /^["“]([^"“”]*)["”]\s*(.*)$/u.exec(text.trim()) ?? /^'([^']*)'\s*(.*)$/u.exec(text.trim());
   return quoted ? { value: quoted[1].trim(), rest: quoted[2].trim() } : { value: '', rest: text.trim() };
 };
 
@@ -800,7 +807,8 @@ export function parseStoryScript(text: string): StoryParseResult {
         });
       }
     }
-    if (step.spreadSeconds && step.reveal !== 'spread') problems.push(`${where}: "for ${step.spreadSeconds}s" sets how long an invasion takes; add "spread" or "invade" to the beat.`);
+    const movingBadges = (step.badges ?? []).some((badge) => badge.moveTo);
+    if (step.spreadSeconds && step.reveal !== 'spread' && !movingBadges) problems.push(`${where}: "for ${step.spreadSeconds}s" sets how long an invasion takes; add "spread" or "invade" to the beat.`);
     if (step.routeStyle && step.routeStyle !== 'strike' && step.kind !== 'route') problems.push(`${where}: "${step.routeStyle}" draws a route, so write it on a beat like Normandy -> Paris.`);
     // A route over the whole world draws in place rather than zooming in on it.
     // (An invasion, an army's move or a strike is a subject of its own: the camera always goes there.)
@@ -1850,8 +1858,15 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
         const offsetX = row >= 0 ? (row - (shared - 1) / 2) * size * 1.18 + (shared === 1 ? nudge : 0) : 0;
         const offsetY = row >= 0 && nudge > 0 ? -size * 0.18 : 0;
         const kept = carried(request, place);
+        // A badge that moves this beat ("at A -> B") travels on the narration, over "for Ns" or 2.8 s.
+        const moveFrames = Math.round((step.spreadSeconds ?? 2.8) * fps);
         if (kept && kept.size === size) {
           kept.exitFrame = overlayExit;
+          if (request.moveTo) {
+            kept.moveTo = request.moveTo;
+            kept.moveStart = start;
+            kept.moveFrames = moveFrames;
+          }
           return;
         }
         const startFrame = landing + b * stagger;
@@ -1891,9 +1906,10 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             timing: { startFrame, durationInFrames: badgeIn, easing: 'ease-out-cubic' },
             exitFrame: overlayExit,
             exitDuration: fadeOut,
+            ...(request.moveTo ? { moveTo: request.moveTo, moveStart: startFrame + badgeIn, moveFrames } : {}),
           }),
         );
-        stepEnd = Math.max(stepEnd, startFrame + badgeIn);
+        stepEnd = Math.max(stepEnd, startFrame + badgeIn + (request.moveTo ? moveFrames : 0));
       });
     }
 

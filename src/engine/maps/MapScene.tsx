@@ -71,6 +71,7 @@ import { mapAccentsFor, shade } from '../../core/map/palettes';
 import type { MapHeadline } from '../../core/types';
 import { BadgeLayer } from './Badges';
 import { measureText } from './measure';
+import type { MapStateLabel } from '../../core/types';
 import { PLATE_COLOR, defaultMapWatermark, watermarkAsset } from '../../core/map/badges';
 import { shapeGeometry, shapeLabelPoint, shapeOutline, shapeText } from '../../core/map/shapes';
 import { defaultLabelStyle } from '../../core/map/defaults';
@@ -498,6 +499,135 @@ const labelAnchor = (
     default:
       return { textAnchor: 'start', baseline: 'middle' };
   }
+};
+
+/**
+ * The map data also holds bases, buffer zones, glaciers and reefs as their own shapes; only real
+ * countries and territories get a name (Kosovo, Somaliland and Northern Cyprus have no code but do).
+ */
+const UNCODED_NAMED = new Set(['Kosovo', 'Somaliland', 'N. Cyprus']);
+const NEVER_NAMED = new Set(['Baikonur', 'Coral Sea Is.', 'Ashmore and Cartier Is.', 'U.S. Minor Outlying Is.', 'Heard I. and McDonald Is.']);
+const namedOnMap = (country: { name: string; iso3: string }) =>
+  !NEVER_NAMED.has(country.name) && (/^[A-Z]{3}$/.test(country.iso3) || UNCODED_NAMED.has(country.name));
+
+/**
+ * Quiet names on the map itself, the way a printed atlas carries them: every country in view in
+ * spaced capitals, and once the camera is in close, the states and provinces in smaller italics.
+ * Bigger countries name first and smaller ones join as the camera nears; names never overlap, and
+ * a country highlighted by a beat is left to its own label.
+ */
+/** Each country's lon/lat box, worked out once: a cheap first test before the exact border test. */
+const labelCountryBoxes = new Map<string, [number, number, number, number]>();
+const labelCountryBox = (id: string) => {
+  let box = labelCountryBoxes.get(id);
+  if (!box) {
+    const country = countryById(id);
+    box = [180, 90, -180, -90];
+    for (const polygon of country?.polygons ?? []) for (const [lon, lat] of polygon[0] ?? []) {
+      box = [Math.min(box[0], lon), Math.min(box[1], lat), Math.max(box[2], lon), Math.max(box[3], lat)];
+    }
+    labelCountryBoxes.set(id, box);
+  }
+  return box;
+};
+
+const BasemapLabels: React.FC<{
+  screen: (lon: number, lat: number) => Point | null;
+  /** Screen point back to lon/lat, for checking a name sits inside its borders (null on the globe). */
+  toLonLat: ((point: Point) => [number, number] | null) | null;
+  zoom: number;
+  width: number;
+  height: number;
+  countries: boolean;
+  states: MapStateLabel[] | null;
+  /** Countries with their own label from a beat: their basemap name is left out. */
+  skip: Set<string>;
+  /** Names already on the map as sites, markers or badge plates (lower case): the basemap does not say them twice. */
+  named?: Set<string>;
+  /** Countries filled by a highlight: names on them are set in dark ink to stand out on the colour. */
+  filled: Set<string>;
+  color: string;
+  inkOnFill: string;
+  fontFamily: string;
+}> = ({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, color, inkOnFill, fontFamily }) => {
+  const taken: [number, number, number, number][] = [];
+  const clearOfOthers = (box: [number, number, number, number]) =>
+    box[0] >= 8 && box[1] >= 8 && box[2] <= width - 8 && box[3] <= height - 8 && !taken.some((other) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]);
+  // The whole name must sit on the land it names: its ends, top, bottom and middle all inside the border.
+  // A name too long for its country at this zoom would spill over the border or look squeezed, so it waits.
+  const withinCountry = (id: string, box: [number, number, number, number]) => {
+    if (!toLonLat) return true;
+    const country = countryById(id);
+    if (!country) return false;
+    const [w, s, e, n] = labelCountryBox(id);
+    const cx = (box[0] + box[2]) / 2;
+    const cy = (box[1] + box[3]) / 2;
+    const points: Point[] = [[box[0], cy], [box[2], cy], [cx, box[1]], [cx, box[3]], [cx, cy]];
+    const shape = { type: 'MultiPolygon' as const, coordinates: country.polygons };
+    return points.every((point) => {
+      const at = toLonLat(point);
+      if (!at) return false;
+      if (at[0] < w - 0.5 || at[0] > e + 0.5 || at[1] < s - 0.5 || at[1] > n + 0.5) return false;
+      return geoContains(shape, at);
+    });
+  };
+  const out: React.ReactNode[] = [];
+  // States first once zoomed in, so a country's own name gives way to its provinces only where they meet.
+  const stateRank = zoom >= 5 ? 10 : zoom >= 3.5 ? 6 : zoom >= 2.4 ? 3 : -1;
+  if (states && stateRank >= 0) {
+    for (const state of [...states].sort((a, b) => a.rank - b.rank)) {
+      if (state.rank > stateRank || named?.has(state.name.toLowerCase())) continue;
+      const at = screen(state.lon, state.lat);
+      if (!at) continue;
+      const size = state.rank <= 2 ? 17 : 15;
+      const w = measureText(state.name, size, 400, fontFamily, 0.04);
+      const box: [number, number, number, number] = [at[0] - w / 2 - 4, at[1] - size * 0.7, at[0] + w / 2 + 4, at[1] + size * 0.7];
+      if (!clearOfOthers(box)) continue;
+      // The name must fit within the state's own outline box on screen...
+      if (state.bbox) {
+        const corners = [screen(state.bbox[0], state.bbox[1]), screen(state.bbox[2], state.bbox[3]), screen(state.bbox[0], state.bbox[3]), screen(state.bbox[2], state.bbox[1])].filter((p): p is Point => p !== null);
+        if (corners.length < 2) continue;
+        const xs = corners.map((p) => p[0]);
+        const ys = corners.map((p) => p[1]);
+        const spanX = Math.max(...xs) - Math.min(...xs);
+        const spanY = Math.max(...ys) - Math.min(...ys);
+        if (box[2] - box[0] > spanX * 0.8 || box[3] - box[1] > spanY * 0.7) continue;
+      }
+      // ...and stay on its country's land.
+      if (state.country && countryById(state.country) && !withinCountry(state.country, box)) continue;
+      taken.push(box);
+      const onFill = filled.has(state.country);
+      out.push(
+        <text key={`st-${state.country}-${state.name}`} x={at[0]} y={at[1]} textAnchor="middle" dominantBaseline="middle" fill={onFill ? inkOnFill : color} opacity={onFill ? 0.78 : 0.5} fontFamily={fontFamily} fontSize={size} fontStyle="italic" fontWeight={onFill ? 500 : 400} letterSpacing="0.04em">
+          {state.name}
+        </text>,
+      );
+    }
+  }
+  if (countries) {
+    // How small a country gets a name at this zoom: the whole world names only the big ones.
+    const rankLimit = zoom >= 6 ? 10 : zoom >= 3.5 ? 7 : zoom >= 2 ? 5 : zoom >= 1.4 ? 4 : 3;
+    const list = mapCountries()
+      .filter((country) => country.labelRank <= rankLimit && !skip.has(country.id) && !named?.has(country.name.toLowerCase()) && namedOnMap(country))
+      .sort((a, b) => a.labelRank - b.labelRank);
+    for (const country of list) {
+      const at = screen(country.labelPoint[0], country.labelPoint[1]);
+      if (!at) continue;
+      const size = country.labelRank <= 2 ? 22 : country.labelRank <= 4 ? 18 : 15;
+      const text = country.name.toLocaleUpperCase();
+      const w = measureText(text, size, 600, fontFamily, 0.16);
+      const box: [number, number, number, number] = [at[0] - w / 2 - 6, at[1] - size * 0.75, at[0] + w / 2 + 6, at[1] + size * 0.75];
+      if (!clearOfOthers(box) || !withinCountry(country.id, box)) continue;
+      taken.push(box);
+      const onFill = filled.has(country.id);
+      out.push(
+        <text key={`cn-${country.id}`} x={at[0]} y={at[1]} textAnchor="middle" dominantBaseline="middle" fill={onFill ? inkOnFill : color} opacity={onFill ? 0.85 : 0.62} fontFamily={fontFamily} fontSize={size} fontWeight={600} letterSpacing="0.16em">
+          {text}
+        </text>,
+      );
+    }
+  }
+  return <g>{out}</g>;
 };
 
 const MapLabel: React.FC<{
@@ -1468,6 +1598,30 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
 
         {/* Screen-space layers: sized in output pixels whatever the zoom. */}
         <g opacity={intro}>
+          {style.basemapLabels && (style.basemapLabels.countries || style.basemapLabels.states) ? (
+            <BasemapLabels
+              screen={screen}
+              toLonLat={
+                isGlobe || !projection.invert
+                  ? null
+                  : (point) => {
+                      const lonLat = projection.invert!([(point[0] - transform.tx) / transform.k, (point[1] - transform.ty) / transform.k]);
+                      return lonLat ? [((((lonLat[0] + 180) % 360) + 360) % 360) - 180, lonLat[1]] : null;
+                    }
+              }
+              zoom={view.zoom}
+              width={canvas.width}
+              height={canvas.height}
+              countries={style.basemapLabels.countries}
+              states={style.basemapLabels.states ? content.stateLabels ?? null : null}
+              skip={new Set(highlightStates.flatMap(({ highlight, countries }) => (highlight.labelMode === 'none' ? [] : countries.filter((entry) => entry.visible > 0.2).map((entry) => entry.id))))}
+              named={new Set([...content.markers.map((marker) => marker.place.label), ...(content.badges ?? []).map((badge) => badge.label ?? '')].map((name) => name.trim().toLowerCase()).filter(Boolean))}
+              filled={new Set(highlightStates.flatMap(({ highlight, countries }) => (highlight.fill ? countries.filter((entry) => entry.visible > 0.5).map((entry) => entry.id) : [])))}
+              color={colors.label}
+              inkOnFill="#0F1110"
+              fontFamily={bodyFont}
+            />
+          ) : null}
           {choropleth.enabled && choropleth.showValues
             ? fills.map((fill) => {
                 const country = countryById(fill.countryId);

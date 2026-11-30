@@ -1,4 +1,5 @@
-import type { MapEra, MapStoryStep } from '../types';
+import type { MapEra, MapStateLabel, MapStoryStep } from '../types';
+import { geoCentroid } from 'd3';
 import { eraFileName, eraFromGeoJson, eraYear, pickEraYear } from './shapes';
 
 /**
@@ -67,4 +68,47 @@ export async function loadStoryEras(steps: MapStoryStep[], eras: MapEra[], fetch
     }
   }
   return { eras: out, notes };
+}
+
+/**
+ * State and province names from the geojson folder: the first file whose name says admin 1, states
+ * or provinces (Natural Earth's ne_10m_admin_1_states_provinces.geojson, for one). Only each name's
+ * spot and rank are kept, not the borders, so they are light enough to save with every map shot.
+ */
+let stateCache: Promise<{ labels: MapStateLabel[]; note: string | null }> | null = null;
+export function loadStateLabels(fetcher: typeof fetch = fetch): Promise<{ labels: MapStateLabel[]; note: string | null }> {
+  stateCache ??= (async () => {
+    try {
+      const response = await fetcher(`${ERA_FOLDER_URL}index.json`);
+      if (!response.ok) return { labels: [], note: null };
+      const files = (await response.json()) as string[];
+      const file = files.find((name) => /admin_?1|states|provinces/i.test(name) && /\.(geo)?json$/i.test(name));
+      if (!file) return { labels: [], note: null };
+      const data = await (await fetcher(`${ERA_FOLDER_URL}${file}`)).json();
+      const labels: MapStateLabel[] = [];
+      for (const feature of data.features ?? []) {
+        const props = feature.properties ?? {};
+        const name = String(props.name_en ?? props.name ?? props.NAME ?? '').trim();
+        if (!name) continue;
+        let lon = Number(props.label_x ?? props.longitude ?? NaN);
+        let lat = Number(props.label_y ?? props.latitude ?? NaN);
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
+          if (!feature.geometry) continue;
+          [lon, lat] = geoCentroid(feature);
+        }
+        labels.push({
+          name,
+          lon: Math.round(lon * 100) / 100,
+          lat: Math.round(lat * 100) / 100,
+          rank: Number(props.labelrank ?? props.LABELRANK ?? 5),
+          country: String(props.adm0_a3 ?? props.admin ?? props.ADM0_A3 ?? ''),
+          ...(Array.isArray(props.bbox) && props.bbox.length === 4 ? { bbox: props.bbox.map(Number) as [number, number, number, number] } : {}),
+        });
+      }
+      return { labels, note: `State and province names from ${file} (${labels.length}).` };
+    } catch {
+      return { labels: [], note: 'The states file in the geojson folder could not be read.' };
+    }
+  })();
+  return stateCache;
 }

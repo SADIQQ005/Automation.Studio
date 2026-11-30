@@ -1,4 +1,4 @@
-import type { CanvasSettings, ChartProject, ChartType, MapEra, MapProject, ThemeColors, ThemeSettings, TimelineProject } from '../types';
+import type { CanvasSettings, ChartProject, ChartType, MapEra, MapProject, MapStateLabel, ThemeColors, ThemeSettings, TimelineProject } from '../types';
 import { SAMPLE_MAP_PROJECT, SAMPLE_PROJECTS, SAMPLE_TIMELINE_PROJECT } from '../project';
 import { clearedMapContent } from '../map/defaults';
 import { EDIT_MAP_PALETTE, recolorMapContent } from '../map/palettes';
@@ -57,7 +57,8 @@ const EDIT_MAP_SWAPS: Record<string, string> = {
   '#5A463C': '#232427',
   '#7A6458': '#3A3C3F',
   '#1A1A1A': EDIT_INK,
-  '#6B7044': EDIT_INK,
+  // Olive units become the cream of the old map's boats and tanks, so their dark linework still reads.
+  '#6B7044': '#D8CCAA',
 };
 
 /** Walks what a map build made and swaps those colours, leaving everything else as built. */
@@ -81,8 +82,8 @@ export function editMapProject(
   problems: string[],
   where: string,
   eras: MapEra[] = [],
-  /** A shaded-relief picture from the edit's pictures, laid under the land for terrain. */
-  reliefAssetId: string | null = null,
+  /** State and province names loaded from the geojson folder, shown once the camera is in close. */
+  stateLabels: MapStateLabel[] = [],
 ): MapProject {
   const parsed = parseStoryScript(script);
   for (const problem of parsed.problems) problems.push(`${where} (map): ${problem}`);
@@ -92,14 +93,13 @@ export function editMapProject(
     ...blank,
     // Historical borders for "era 1938" beats, loaded from the geojson folder before the build.
     eras: [...(blank.eras ?? []), ...eras],
+    stateLabels,
     style: {
       ...blank.style,
       paletteId: EDIT_MAP_PALETTE.id,
       colors: { ...EDIT_MAP_PALETTE.colors },
-      // With a relief picture the land gets shaded terrain, dimmed and drained so it sits in the charcoal look.
-      ...(reliefAssetId
-        ? { mode: 'relief' as const, reliefAssetId, reliefOpacity: 0.9, reliefBrightness: 0.6, reliefContrast: 1.15, reliefSaturation: 0.2, reliefLandTint: 0.4 }
-        : {}),
+      // Every country in view is named quietly on the map, and states and provinces once in close.
+      basemapLabels: { countries: true, states: stateLabels.length > 0 },
     },
     text: { ...blank.text, title, subtitle: '', source: '', showTitle: !!title, showSubtitle: false, showSource: false, color: EDIT_INK, panel: false },
   };

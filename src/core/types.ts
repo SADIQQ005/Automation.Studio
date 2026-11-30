@@ -841,6 +841,10 @@ export interface MapBadge {
   baseZoom?: number | null;
   /** An icon drawn on its own, with no hexagon (tanks, ships, aircraft, missiles). */
   bare?: boolean;
+  /** Where the badge moves to, from its place, starting at moveStart (frames) over moveFrames. */
+  moveTo?: MapPlace | null;
+  moveStart?: number;
+  moveFrames?: number;
   entrance: MapBadgeEntrance;
   plateEntrance: MapPlateEntrance;
   exit: MapBadgeExit;
@@ -896,6 +900,8 @@ export interface MapBadgeRequest {
   scale?: number | null;
   /** true "bare" draws an icon with no hexagon; false "hex" keeps one; null lets the icon decide. */
   bare?: boolean | null;
+  /** "at A -> B": the badge moves from A to B (troops closing in), leaving a dotted trail. */
+  moveTo?: MapPlace | null;
 }
 
 /** How an uploaded picture sits in a badge: the point kept in the middle and how far in. */
@@ -987,6 +993,8 @@ export interface MapStyle {
   graticuleStep: number;
   graticuleWidth: number;
   showRivers: boolean;
+  /** Quiet names on the map itself: every country in view, and states or provinces once zoomed in. */
+  basemapLabels?: { countries: boolean; states: boolean };
   riverWidth: number;
   /** Rivers up to this Natural Earth rank are drawn, 0 (major only) to 10 (all). */
   riverDetail: number;
@@ -1366,6 +1374,17 @@ export interface MapStory {
   labelBeats?: boolean;
 }
 
+/** One state or province name: where it sits and how important it is (lower ranks show first). */
+export interface MapStateLabel {
+  name: string;
+  lon: number;
+  lat: number;
+  rank: number;
+  country: string;
+  /** The state's outline box, west, south, east, north: a name only shows when it fits inside it. */
+  bbox?: [number, number, number, number];
+}
+
 export interface MapContent {
   style: MapStyle;
   camera: MapCamera;
@@ -1388,6 +1407,8 @@ export interface MapContent {
   shapes?: MapOverlayShape[];
   /** Historical border overlays imported from GeoJSON. */
   eras?: MapEra[];
+  /** Where state and province names sit, from a states file in the geojson folder (labels only, no borders). */
+  stateLabels?: MapStateLabel[];
   /** How each uploaded picture is framed in its badges, by asset id; set once, used by every badge. */
   assetFraming?: Record<string, MapAssetFraming>;
   /** The channel logo in a corner. */

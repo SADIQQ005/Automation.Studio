@@ -110,14 +110,29 @@ Map beats use the edit's clock. Everything from the old Map page works after `>`
 - **Places:** countries, regions (Europe, Middle East, BRICS…), cities, `world`.
 - **Routes:** `A -> B -> C`. Add `follow` to fly the camera along the route.
 - **Settings:** `names`, `label: text`, `zoom 4`, `keep camera`, `no highlight`, `colour 2`.
+- **How close:** `zoom 1` is the whole world, `zoom 6` a country, `zoom 40` a province, `zoom 150` a city and `zoom 300` to `400` a bay or a pair of islands (the angular, close-up coast).
 - **Spread and invasion:**
   - `spread`, or `Poland | spread from Germany`.
   - `Berlin -> Poznan 52.41, 16.93 -> Warsaw | invade | icon tanks | for 8s`.
 - **Strike:** `Pyongyang -> Tokyo | strike` fires a missile along a route.
   - On a place, `Sirte | strike | keep camera` needs no start: a jet crosses in from the edge of the frame with no track behind it, and its bomb lands on the beat's own time.
   - A badge standing on the struck place (a portrait, a base) cracks in two as the bomb lands and the halves fall apart.
-  - A strike leans the map back like a table under a low camera, so the target reads in 3D. Add `zoom 9` or so to be close.
+  - A strike leans the map back like a table under a low camera, so the target reads in 3D. Add `zoom 20` or more to be close.
 - **3D tilt:** `3d` or `tilt 40` (0 to 65 degrees) leans any beat back; `flat` lays it down again. A beat with `keep camera` keeps the tilt it was given; other beats go flat.
+- **Badges, sites and measures go after a bar**, never at the start of the line. The line starts with the place the camera is on:
+  ```
+  0:05   > Kinmen 24.45, 118.33 | zoom 300 | no highlight | site "KINMEN" at 24.44, 118.38
+  0:06.5 > Kinmen 24.45, 118.33 | keep camera | keep previous | no highlight | site "XIAMEN" at 24.48, 118.09
+  0:08   > Kinmen 24.45, 118.33 | keep camera | keep previous | no highlight | [ICON:ship] "LANDING BOATS" at 24.53, 118.24
+  0:09   > Kinmen 24.45, 118.33 | keep camera | keep previous | no highlight | [FLAG:china] "PEOPLE'S LIBERATION ARMY" at 24.60, 118.10
+  0:10.5 > Kinmen 24.45, 118.33 | keep camera | keep previous | no highlight | [ICON:troops] "9,000 SOLDIERS" at 24.56, 118.22
+  0:12   > Kinmen 24.45, 118.33 | keep camera | keep previous | no highlight | measure 24.47, 118.14 -> 24.44, 118.33 "ABOUT 10 KM"
+  ```
+  - The quoted words become the plate under the badge, or the site's name. One site per beat.
+  - `measure A -> B` shows the distance on its own; a quoted label replaces it ("ABOUT 10 KM"); `no label` hides it.
+  - A new badge on the same subject replaces the one before. Add `keep previous` to build up the shot instead, as above; `clear` takes everything off.
+  - `no highlight` stops the place itself getting a dot and name, when a site names it instead.
+  - Vehicles, ships, troops and weapons (`tank`, `ship`, `warship`, `troops`, `soldier`, `artillery`, `plane`…) stand on the map in cream with no hexagon. Add `hex` to put one in a hexagon.
 - **Badges:**
   - `[PORTRAIT:kim-il-sung] "KIM IL SUNG" at Pyongyang`, `[FLAG:north-korea]`, `[ICON:tank]`.
   - Links: `link a -> b`, `dashed a -> b`.
@@ -133,8 +148,9 @@ Map beats use the edit's clock. Everything from the old Map page works after `>`
   - `callout "4.2M" "GDP" "2025"`, `meter 72% "Renewables"`, `flag DE`.
 - **Places not in the list:** if a place is missing, give its coordinates after the name: `Kaesong 37.97, 126.55`.
 
-In the edit, maps are charcoal with green highlights, routes, markers and badges, and off-white names.
-For terrain (shaded mountains and land), add a world relief picture with "relief" or "terrain" in its name, such as `world relief.jpg`: every map shot lays it under the land, toned to suit the charcoal look. It must be a whole-world 2:1 picture in PNG or JPEG (Natural Earth's shaded relief, exported from its TIF to JPEG, or NASA's Blue Marble).
+In the edit, maps are charcoal with green highlights, routes, markers and badges, off-white names, and cream vehicles. Basemap names already given by a site or badge are not repeated.
+Every country in view is named on the map in quiet spaced capitals (bigger countries first, smaller ones as the camera comes in); a country a beat highlights keeps its own green tag instead.
+State and province names appear in small italics once the camera is in close. They come from a states file in the project's `geojson` folder: put Natural Earth's `ne_10m_admin_1_states_provinces.geojson` (or the 50m one) there and build again.
 
 ## Charts
 

@@ -575,6 +575,7 @@ export const mapStyleSchema = z.object({
   graticuleStep: z.number().min(2).max(90).default(styleDefaults.graticuleStep),
   graticuleWidth: z.number().min(0).max(20).default(styleDefaults.graticuleWidth),
   showRivers: z.boolean().default(false),
+      basemapLabels: z.object({ countries: z.boolean(), states: z.boolean() }).optional(),
   riverWidth: z.number().min(0).max(20).default(styleDefaults.riverWidth),
   riverDetail: z.number().min(0).max(10).default(styleDefaults.riverDetail),
   showAntarctica: z.boolean().default(false),
@@ -1012,7 +1013,8 @@ export const mapContentSchema = z.object({
   badges: z.array(mapBadgeSchema).default([]),
   connectors: z.array(mapConnectorSchema).default([]),
   shapes: z.array(mapShapeSchema).default([]),
-  eras: z.array(mapEraSchema).default([]),
+  stateLabels: z.array(z.object({ name: z.string(), lon: z.number(), lat: z.number(), rank: z.number(), country: z.string(), bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional() })).optional(),
+    eras: z.array(mapEraSchema).default([]),
   assetAliases: z.record(z.string(), z.array(z.string())).default({}),
   assetFraming: z
     .record(z.string(), z.object({ x: z.number().min(0).max(1).default(0.5), y: z.number().min(0).max(1).default(0.5), zoom: z.number().min(1).max(6).default(1) }))
