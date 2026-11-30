@@ -642,10 +642,16 @@ export function parseStoryScript(text: string): StoryParseResult {
       problems.push(...badgeProblems);
       const linkMatch = LINK_OPTION.exec(option.trim());
       // "marker" and "pin" are other words for a site: a point and a name for a place.
-      const siteMatch = /^(?:site|marker|pin|location)\s+(.+)$/i.exec(option.trim());
+      const siteMatch = /^(site|marker|pin|location|text|words)\s+(.+)$/i.exec(option.trim());
       const plateMatch = /^plate\s+(.+)$/i.exec(option.trim());
       const pulseAtMatch = /^(pulse|ring|burst)\s+at\s+(.+)$/i.exec(option.trim());
       const eraMatch = /^era\s+(.+)$/i.exec(option.trim());
+      // "fade after 5s": the beat's words (a site or map text) fade out that long after they come in.
+      const fadeAfterMatch = /^(?:fade|fade out|out|hide|gone)\s+after\s+(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?$/i.exec(option.trim());
+      if (fadeAfterMatch) {
+        step.fadeAfter = Number(fadeAfterMatch[1]);
+        continue;
+      }
       // "for 8s", "over 8 seconds", "takes 1:05": how long an invasion's spread takes (also at the end of "invade ...").
       const DURATION = /(?:^|\s)(?:for|over|takes|lasting)\s+((?:\d+:)?\d+(?:\.\d+)?)\s*(s|sec|secs|seconds?|m|min|mins|minutes?)?$/i;
       let optionText = option.trim();
@@ -677,16 +683,19 @@ export function parseStoryScript(text: string): StoryParseResult {
         const dashed = /^(dashed|reported)$/i.test(linkMatch[1]) || linkMatch[4]?.toLowerCase() === 'dashed';
         step.links = [...(step.links ?? []), { from: normalizeSlug(linkMatch[2]), to: normalizeSlug(linkMatch[3]), dash: dashed ? 'dashed' : 'solid' }];
       } else if (siteMatch) {
-        const sideWord = /\s+(left|right|top|bottom|above|below)$/i.exec(siteMatch[1]);
+        // "text "AROUND FIFTY VEHICLES" at …": map words with no point under them.
+        const textOnly = /^(text|words)$/i.test(siteMatch[1]);
+        const siteText = siteMatch[2];
+        const sideWord = /\s+(left|right|top|bottom|above|below)$/i.exec(siteText);
         const sideName = sideWord ? sideWord[1].toLowerCase() : null;
         const siteSide = sideName === 'above' ? 'top' : sideName === 'below' ? 'bottom' : (sideName as 'left' | 'right' | 'top' | 'bottom' | null);
-        const { value, rest } = quotedOrRaw(sideWord ? siteMatch[1].slice(0, sideWord.index) : siteMatch[1]);
+        const { value, rest } = quotedOrRaw(sideWord ? siteText.slice(0, sideWord.index) : siteText);
         const at = /^at\s+(.+)$/i.exec(rest);
         const label = value || rest.replace(/\s+at\s+.*$/i, '').trim();
         const where2 = at ? at[1].trim() : value ? null : label;
         const place = where2 ? resolvePlaceOrPoint(where2) : null;
         if (where2 && !place) problems.push(`${where}: could not find "${where2}" for the site.`);
-        step.site = { label, at: at ? at[1].trim() : null, place, ...(siteSide ? { side: siteSide } : {}) };
+        step.site = { label, at: at ? at[1].trim() : null, place, ...(siteSide ? { side: siteSide } : {}), ...(textOnly ? { textOnly: true } : {}) };
       } else if (pulseAtMatch) {
         step.pulse = pulseAtMatch[1].toLowerCase() === 'burst' ? 'burst' : 'ring';
         step.pulseAt = pulseAtMatch[2].trim();
@@ -771,7 +780,8 @@ export function parseStoryScript(text: string): StoryParseResult {
       } else if (['strike', 'strikes', 'missile strike', 'missile', 'missiles', 'hit', 'airstrike', 'air strike'].includes(key)) step.routeStyle = 'strike';
       else if (/^(?:3d|tilt|tilted|perspective|lean)(?:\s+(\d+(?:\.\d+)?))?$/.test(key)) {
         const degrees = /(\d+(?:\.\d+)?)$/.exec(key);
-        step.pitch = Math.max(0, Math.min(65, degrees ? Number(degrees[1]) : 52));
+        // Up to about 50 degrees the leaned map still reaches the top of the frame.
+        step.pitch = Math.max(0, Math.min(50, degrees ? Number(degrees[1]) : 38));
       } else if (['flat', 'no tilt', '2d', 'top down'].includes(key)) step.pitch = 0;
       else if (['no line', 'no track', 'icon only', 'no route line'].includes(key)) step.routeLine = false;
       else if (['dotted', 'dots', 'dotted line'].includes(key)) step.routeDash = 'dotted';
@@ -876,7 +886,7 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
         options.push(parts.join(' '));
       }
       for (const link of step.links ?? []) options.push(`${link.dash === 'dashed' ? 'dashed' : 'link'} ${link.from} -> ${link.to}`);
-      if (step.site) options.push(`site "${step.site.label.replace(/"/g, '')}"${step.site.at ? ` at ${step.site.at}` : ''}${step.site.side ? ` ${step.site.side}` : ''}`);
+      if (step.site) options.push(`${step.site.textOnly ? 'text' : 'site'} "${step.site.label.replace(/"/g, '')}"${step.site.at ? ` at ${step.site.at}` : ''}${step.site.side ? ` ${step.site.side}` : ''}`);
       if (step.pulse) options.push(`${step.pulse === 'burst' ? 'burst' : 'pulse'}${step.pulseAt ? ` at ${step.pulseAt}` : ''}`);
       if (step.plate) options.push(`plate "${step.plate.replace(/"/g, '')}"`);
       if (step.routeStyle && step.routeStyle !== 'line') options.push(step.routeStyle);
@@ -884,6 +894,7 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
       if (step.era) options.push(`era ${step.era}`);
       if (step.clearPrevious) options.push('clear');
       if (step.keepPrevious) options.push('keep previous');
+      if (step.fadeAfter) options.push(`fade after ${step.fadeAfter}s`);
       return `${time} ${storyStepTarget(step)}${options.length ? ` | ${options.join(' | ')}` : ''}`;
     })
     .map((line, index) => ({ at: steps[index].at, line }));
@@ -1701,8 +1712,10 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           {
             id: `${STORY_PREFIX}mk-${index}`,
             color: step.colorIndex !== null ? color : accents.marker,
-            size: 18,
+            // A town reads like a wall map: a small dot and its name in italics beside it, printed on the land.
+            size: 13,
             pulse: true,
+            label: defaultLabelStyle({ size: 24, weight: 500, uppercase: false, italic: true, halo: true, position: 'right', offsetX: 2 }),
             showLabel: (labelsOn || Boolean(step.label)) && !namedPlaces.some((entry) => Math.abs(entry.lat - step.place!.lat) < 0.05 && Math.abs(entry.lon - step.place!.lon) < 0.05 && entry.until > start),
             icon: step.icon ?? null,
             timing: { startFrame: landing, durationInFrames: Math.max(6, Math.round(reveal * 0.7)), easing: 'ease-out-cubic' },
@@ -1749,7 +1762,10 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     const subjectEnd = subjectExit(index, overlayPoints, null);
     const overlayExit = subjectEnd === null ? null : Math.max(landing + reveal + 1, subjectEnd);
     const siteEnd = step.site ? subjectExit(index, overlayPoints, null, true) : null;
-    const siteExit = siteEnd === null ? null : Math.max(landing + reveal + 1, siteEnd);
+    const siteExitAuto = siteEnd === null ? null : Math.max(landing + reveal + 1, siteEnd);
+    // "fade after 5s" takes the words off early, however long the shot stays.
+    const siteFade = step.fadeAfter ? landing + Math.round(step.fadeAfter * fps) : null;
+    const siteExit = siteFade === null ? siteExitAuto : siteExitAuto === null ? siteFade : Math.min(siteExitAuto, siteFade);
     const pulseExit = next ? Math.max(landing + reveal + 1, nextStart) : exitFrame;
 
     // An era switch: the borders of another year come in as the camera lands, today's fade.
@@ -1949,12 +1965,13 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             { ...place, label: step.site.label },
             {
               id: `${STORY_PREFIX}st-${index}`,
-              shape: 'star',
+              // "text" is the words alone: no star under them, the words centred on the spot.
+              shape: step.site.textOnly ? 'none' : 'star',
               color: '#1A1A1A',
-              size: 18,
+              size: step.site.textOnly ? 1 : 18,
               pulse: false,
               showLabel: Boolean(step.site.label),
-              label: defaultLabelStyle({ size: 22, weight: 700, color: '#1A1A1A', uppercase: true, halo: false, position: step.site.side ?? 'right', offsetX: step.site.side === 'left' ? -2 : step.site.side ? 0 : 2 }),
+              label: defaultLabelStyle({ size: 22, weight: 700, color: '#1A1A1A', uppercase: true, halo: false, position: step.site.side ?? (step.site.textOnly ? 'center' : 'right'), offsetX: step.site.side === 'left' ? -2 : step.site.side || step.site.textOnly ? 0 : 2 }),
               timing: { startFrame: landing, durationInFrames: Math.max(6, Math.round(reveal * 0.6)), easing: 'ease-out-cubic' },
               exitFrame: siteExit,
               exitDuration: fadeOut,

@@ -927,6 +927,8 @@ export interface MapSiteRequest {
   place: MapPlace | null;
   /** Which side of the point the name sits on (right by default): "marker "XIAMEN" at Xiamen left". */
   side?: 'left' | 'right' | 'top' | 'bottom' | null;
+  /** "text": the words alone in the map's label style, with no star or point under them. */
+  textOnly?: boolean;
 }
 
 export type MapRouteCurve = 'great-circle' | 'arc' | 'straight';
@@ -1046,6 +1048,8 @@ export interface MapLabelStyle {
   offsetY: number;
   uppercase: boolean;
   halo: boolean;
+  /** Set in italics, like a town's name printed on a wall map. */
+  italic?: boolean;
 }
 
 export interface MapHighlight {
@@ -1313,6 +1317,8 @@ export interface MapStoryStep {
   clearPrevious?: boolean;
   /** Leaves earlier beats' badges on even though this beat brings its own. */
   keepPrevious?: boolean;
+  /** Seconds after it comes in that the beat's site or map text fades out ("fade after 5s"). */
+  fadeAfter?: number;
 }
 
 /**

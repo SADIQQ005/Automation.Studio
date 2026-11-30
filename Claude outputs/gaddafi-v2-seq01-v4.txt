@@ -1,0 +1,21 @@
+# Gaddafi · Sequence 01 v4 (approved v2 + fighters close in on the convoy after the strike) · times start at 0:00
+# Article source: Human Rights Watch, Death of a Dictator: Bloody Vengeance in Sirte, 16 Oct 2012 — https://www.hrw.org/report/2012/10/16/death-dictator/bloody-vengeance-sirte
+
+0:00 letterbox
+0:00 grade faded
+0:00 shot "Desert road heat haze" | dip | push in | dust
+0:00.9 dateline "SIRTE, LIBYA" "20 OCTOBER 2011"
+0:04 map | dissolve
+0:04.3 > Libya | names | zoom 4
+0:05.2 > Sirte 31.21, 16.59 | names | zoom 40 | 3d
+0:06.4 > Sirte 31.21, 16.59 -> Convoy 31.19, 16.50 | no labels | icon pickups | dotted | keep camera
+0:06.8-0:11.6 typed "AROUND FIFTY VEHICLES" | condensed | one line | at 50% 86%
+0:12 > Sirte 31.21, 16.59 | keep camera | [PORTRAIT:libyan-fighters-sirte-2011] at 31.16, 16.10 | [PORTRAIT:libyan-fighters-sirte-2011] at 30.80, 16.60 | [PORTRAIT:libyan-fighters-sirte-2011] at 31.12, 17.10
+0:15.6 > Convoy 31.19, 16.50 | no labels | keep camera | [PORTRAIT:gaddafi-2011] at 31.19, 16.50
+0:19.6 > Convoy 31.19, 16.50 | no labels | zoom 70 | 3d
+0:21.6 > Convoy 31.19, 16.50 | no labels | strike | keep camera
+0:22.4 > Convoy 31.19, 16.50 | no labels | keep camera | for 2.6s | [PORTRAIT:libyan-fighters-sirte-2011] at 31.16, 16.10 -> 31.24, 16.45 | [PORTRAIT:libyan-fighters-sirte-2011] at 30.80, 16.60 -> 31.13, 16.50 | [PORTRAIT:libyan-fighters-sirte-2011] at 31.12, 17.10 -> 31.23, 16.56
+0:25.2 article "Human Rights Watch" "Death of a Dictator: Bloody Vengeance in Sirte" | date "October 16, 2012" | section "Report" | tilt left | dissolve
+0:25.8 > ...tried to escape through the fields and two drainage pipes underneath a major road nearby.
+0:30 highlight "two drainage pipes underneath a major road"
+0:31.4 shot "Concrete drainage pipe" | dissolve | push in | fog

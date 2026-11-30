@@ -3067,10 +3067,14 @@ const EmbeddedScene: React.FC<{ element: MotionElement; assets: AssetRef[] }> = 
   const typography = React.useContext(EditTypeContext);
   const shot = element.parallax!;
   const scene = shot.scene;
-  if (!scene) return null;
+  // The same project object from frame to frame, so the scene can keep its checks and layouts.
+  const withAssets = React.useMemo(() => {
+    if (!scene) return null;
+    const themed = typography ? { ...scene, theme: { ...scene.theme, typography } } : scene;
+    return shot.layout === 'map' ? { ...themed, assets: [...(themed.assets ?? []), ...assets] } : themed;
+  }, [scene, typography, assets, shot.layout]);
+  if (!scene || !withAssets) return null;
   const from = Math.round(element.enterAt * scene.canvas.fps);
-  const themed = typography ? { ...scene, theme: { ...scene.theme, typography } } : scene;
-  const withAssets = shot.layout === 'map' ? { ...themed, assets: [...(themed.assets ?? []), ...assets] } : themed;
   return (
     <Sequence from={from} layout="none">
       <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
@@ -3539,7 +3543,9 @@ export const MotionView: React.FC<{ project: MotionProject }> = ({ project }) =>
 };
 
 export const MotionScene: React.FC<{ project: MotionProject }> = ({ project }) => {
-  const parsed = parseProject(project);
+  // Checked once per project: checking on every frame also handed every scene a fresh copy of the
+  // project each frame, so maps and labels worked everything out again from scratch on every frame.
+  const parsed = React.useMemo(() => parseProject(project), [project]);
   if (!parsed.ok || parsed.project.compositionType !== 'motion') {
     throw new Error(`This motion graphics project does not match the project schema: ${parsed.ok ? 'wrong type' : parsed.problems.join('; ')}`);
   }

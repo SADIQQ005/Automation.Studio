@@ -129,6 +129,10 @@ Map beats use the edit's clock. Everything from the old Map page works after `>`
   0:12   > Kinmen 24.45, 118.33 | keep camera | keep previous | no highlight | measure 24.47, 118.14 -> 24.44, 118.33 "ABOUT 10 KM"
   ```
   - The quoted words become the plate under the badge, or the site's name. One site per beat.
+  - `text "AROUND FIFTY VEHICLES" at 31.16, 16.53` puts words on the map in the same label style as a site, with no star or point under them (add `left`, `right`, `top` or `bottom` to set the side).
+  - `fade after 4.5s` takes a beat's site or map text off that long after it comes in, while the shot carries on.
+  - Zoomed in on a highlighted country, its name is printed big across the open land, lying on the map like a wall map; it fades in as the camera arrives and stays put while the camera holds.
+  - On a tilted map, badges float above their place with no line down to the ground.
   - `measure A -> B` shows the distance on its own; a quoted label replaces it ("ABOUT 10 KM"); `no label` hides it.
   - A new badge on the same subject replaces the one before. Add `keep previous` to build up the shot instead, as above; `clear` takes everything off.
   - `no highlight` stops the place itself getting a dot and name, when a site names it instead.

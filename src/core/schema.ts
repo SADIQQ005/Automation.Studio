@@ -621,6 +621,7 @@ export const mapLabelStyleSchema = z.object({
   offsetY: z.number().default(0),
   uppercase: z.boolean().default(false),
   halo: z.boolean().default(true),
+  italic: z.boolean().optional(),
 });
 
 const labelDefault = (overrides: Parameters<typeof defaultLabelStyle>[0] = {}) =>
@@ -959,6 +960,7 @@ export const mapStoryStepSchema = z.object({
   plate: z.string().nullable().optional(),
   clearPrevious: z.boolean().optional(),
   keepPrevious: z.boolean().optional(),
+  fadeAfter: z.number().positive().optional(),
   via: z.array(mapPlaceSchema).optional(),
   routeStyle: z.enum(['line', 'advance', 'retreat', 'invade', 'strike']).nullable().optional(),
   invade: z.array(z.string()).nullable().optional(),

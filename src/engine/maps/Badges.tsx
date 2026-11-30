@@ -111,9 +111,9 @@ function badgeFrames(
     // shot stay where they were and do not swallow the wider view.
     const shrink = zoomShrink(badge.baseZoom, zoom);
     const width = badge.size * scale * shrink;
-    // On a tilted map the badge stands up off the ground and floats above its place, clear of whatever
-    // happens there (a jet's run, a strike's blast), on a thin line down to the spot.
-    const rise = lift > 0 ? lift * (width * 0.95 + 70 * scale) : 0;
+    // On a tilted map the badge stands upright on the ground at its place, like a token on a table,
+    // its foot on the spot and a soft shadow under it.
+    const rise = lift > 0 ? lift * width * 0.5 : 0;
     out.push({
       badge,
       x: at[0] + badge.offsetX * scale * shrink,
@@ -189,13 +189,19 @@ export const BadgeLayer: React.FC<{
           />
         ),
       )}
-      {/* The thin line from a floating badge down to its place on a tilted map. */}
+      {/* A badge standing on a tilted map casts a soft shadow on the ground behind it. */}
       {frames.map((entry) =>
         !entry.ground || entry.raw <= 0 || entry.exit <= 0.001 ? null : (
-          <g key={`${entry.badge.id}-stem`} opacity={Math.min(clamp01(entry.raw * 3), entry.badge.exit === 'break' ? clamp01((entry.exit - 0.7) / 0.3) : entry.exit) * 0.8}>
-            <line x1={entry.x} y1={entry.y + badgeBottom(entry.width, entry.badge.sides)} x2={entry.ground[0]} y2={entry.ground[1]} stroke="#F2EFE8" strokeWidth={Math.max(1, 2 * scale)} strokeDasharray={`${3 * scale} ${5 * scale}`} />
-            <circle cx={entry.ground[0]} cy={entry.ground[1]} r={5 * scale} fill="#F2EFE8" />
-          </g>
+          <ellipse
+            key={`${entry.badge.id}-shadow`}
+            cx={entry.ground[0] + entry.width * 0.18}
+            cy={entry.ground[1] - entry.width * 0.04}
+            rx={entry.width * 0.55}
+            ry={entry.width * 0.16}
+            fill="rgba(0,0,0,0.42)"
+            style={{ filter: `blur(${(4 * scale).toFixed(1)}px)` }}
+            opacity={Math.min(clamp01(entry.raw * 2), entry.badge.exit === 'break' ? clamp01((entry.exit - 0.6) / 0.4) : entry.exit)}
+          />
         ),
       )}
       {frames.map((entry) =>

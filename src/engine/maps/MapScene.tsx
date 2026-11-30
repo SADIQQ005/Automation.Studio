@@ -1,7 +1,7 @@
 import { typographyVars } from '../../core/fonts';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AbsoluteFill, continueRender, delayRender, useCurrentFrame } from 'remotion';
-import { geoContains, geoDistance, geoPath } from 'd3';
+import { geoDistance, geoPath } from 'd3';
 import type { GeoProjection } from 'd3';
 import type {
   AssetRef,
@@ -100,6 +100,9 @@ interface MapGeometry {
   /** Borders and coastline cut into map tiles, so the browser only draws the tiles in view. */
   borders: string[];
   coast: string[];
+  /** The same lines in much smaller tiles, for close-ups: a tile only partly in view is still stroked whole. */
+  bordersFine: string[];
+  coastFine: string[];
 }
 
 /**
@@ -215,7 +218,24 @@ function buildGeometry(
       };
     });
   const lines = level;
-  const tiled = (list: LonLat[][]) => tileLines(list).map((tile) => path({ type: 'MultiLineString', coordinates: tile })).filter(Boolean);
+  const tiled = (list: LonLat[][], cell = 10, points = 160) => tileLines(list, cell, points).map((tile) => path({ type: 'MultiLineString', coordinates: tile })).filter(Boolean);
+  const borderLines = (fine: boolean) => tiled(
+    lines.borders
+      .filter(
+        (border, index) =>
+          (showAntarctica || !border.countries.includes(ANTARCTICA)) && inView(caps?.borders[index]),
+      )
+      .map((border) => border.line),
+    fine ? 4 : 10,
+    fine ? 60 : 160,
+  );
+  const coastLines = (fine: boolean) => tiled(
+    lines.coast
+      .filter((line, index) => (showAntarctica || line.countryId !== ANTARCTICA) && inView(caps?.coast[index]))
+      .map((line) => line.line),
+    fine ? 4 : 10,
+    fine ? 60 : 160,
+  );
   const borders = tiled(
     lines.borders
       .filter(
@@ -236,7 +256,19 @@ function buildGeometry(
     landPath: countries.map((country) => country.d).join(''),
     borders,
     coast,
+    // The globe is rebuilt every frame and is never close in, so only the flat map gets fine tiles.
+    bordersFine: view ? borders : borderLines(true),
+    coastFine: view ? coast : coastLines(true),
   };
+}
+
+/**
+ * All land, one path per country. A single path joining every country has to be drawn whole on
+ * every frame, even zoomed in on one town, which made each frame of a zoom several times slower;
+ * separate paths off screen are skipped by the browser.
+ */
+function landPaths(geometry: MapGeometry): React.ReactNode {
+  return geometry.countries.map((country) => <path key={country.id} d={country.d} />);
 }
 
 /** Each country's longitude/latitude box, for picking the land near a shape. */
@@ -298,6 +330,18 @@ interface EraFillPaths {
   /** A drawn area: fill stops exactly at its edge. */
   exact?: boolean;
 }
+
+/** Two #rrggbb colours mixed, a of the way from the first to the second; null if either is another form. */
+function mixHex(from: string, to: string, a: number): string {
+  const p = /^#([0-9a-f]{6})$/i.exec(from);
+  const q = /^#([0-9a-f]{6})$/i.exec(to);
+  if (!p || !q) return from;
+  const x = parseInt(p[1], 16);
+  const y = parseInt(q[1], 16);
+  const channel = (shift: number) => Math.round(((x >> shift) & 255) * (1 - a) + ((y >> shift) & 255) * a);
+  return `#${[16, 8, 0].map((shift) => channel(shift).toString(16).padStart(2, '0')).join('')}`;
+}
+const isHex = (color: string) => /^#[0-9a-f]{6}$/i.test(color);
 
 function landFill(style: MapStyle, country: CountryShape): string {
   const palette = style.colors.landPalette;
@@ -516,6 +560,42 @@ const namedOnMap = (country: { name: string; iso3: string }) =>
  * Bigger countries name first and smaller ones join as the camera nears; names never overlap, and
  * a country highlighted by a beat is left to its own label.
  */
+/**
+ * Is a lon/lat on a country's land? A flat even-odd test on each polygon, after a box check: far quicker than
+ * the spherical test, which matters because labels ask it many times on every frame of a zoom.
+ */
+const landShapes = new Map<string, { box: [number, number, number, number]; rings: [number, number][][] }[]>();
+function onCountryLand(id: string, polygons: [number, number][][][], lon: number, lat: number): boolean {
+  let shapes = landShapes.get(id);
+  if (!shapes) {
+    shapes = polygons.map((rings) => {
+      const box: [number, number, number, number] = [180, 90, -180, -90];
+      for (const [x, y] of rings[0] ?? []) {
+        if (x < box[0]) box[0] = x;
+        if (y < box[1]) box[1] = y;
+        if (x > box[2]) box[2] = x;
+        if (y > box[3]) box[3] = y;
+      }
+      return { box, rings: rings as [number, number][][] };
+    });
+    landShapes.set(id, shapes);
+  }
+  for (const shape of shapes) {
+    const b = shape.box;
+    if (lon < b[0] || lon > b[2] || lat < b[1] || lat > b[3]) continue;
+    let inside = false;
+    for (const ring of shape.rings) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i];
+        const [xj, yj] = ring[j];
+        if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+
 /** Each country's lon/lat box, worked out once: a cheap first test before the exact border test. */
 const labelCountryBoxes = new Map<string, [number, number, number, number]>();
 const labelCountryBox = (id: string) => {
@@ -529,6 +609,16 @@ const labelCountryBox = (id: string) => {
     labelCountryBoxes.set(id, box);
   }
   return box;
+};
+
+const sortedStateCache = new WeakMap<MapStateLabel[], MapStateLabel[]>();
+const sortedStates = (states: MapStateLabel[]) => {
+  let sorted = sortedStateCache.get(states);
+  if (!sorted) {
+    sorted = [...states].sort((a, b) => a.rank - b.rank);
+    sortedStateCache.set(states, sorted);
+  }
+  return sorted;
 };
 
 const BasemapLabels: React.FC<{
@@ -549,8 +639,80 @@ const BasemapLabels: React.FC<{
   color: string;
   inkOnFill: string;
   fontFamily: string;
-}> = ({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, color, inkOnFill, fontFamily }) => {
-  const taken: [number, number, number, number][] = [];
+  /** Big names on highlighted countries, as boxes on the flat map: the other names keep clear of them. */
+  reserved?: { key: string; box: [number, number, number, number] }[];
+}> = ({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, color, inkOnFill, fontFamily, reserved = [] }) => {
+  // Which names show, and how big, is worked out again only when the view has moved or zoomed a little;
+  // in between, the same names are drawn where their places now are. A big country name keeps its size
+  // relative to the map (it is printed on the land), so it grows smoothly with the zoom and never steps.
+  const memo = useRef<{ key: string; items: BasemapLabelItem[]; sticky: Map<string, number> } | null>(null);
+  const origin = screen(0, 0);
+  const key = `${Math.round(Math.log(zoom) / Math.log(1.03))}|${origin ? Math.round(origin[0] / 24) : 'x'}|${origin ? Math.round(origin[1] / 24) : 'y'}|${countries}|${states?.length ?? 0}|${[...skip].join(',')}|${[...filled].join(',')}|${[...(named ?? [])].join(',')}|${reserved.map((item) => item.key).join(',')}`;
+  if (!memo.current || memo.current.key !== key) {
+    const sticky = memo.current?.sticky ?? new Map<string, number>();
+    memo.current = { key, items: decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, sticky, fontFamily, reserved: reserved.map((item) => item.box) }), sticky };
+  }
+  return (
+    <g>
+      {memo.current.items.map((item) => {
+        const at = screen(item.lon, item.lat);
+        if (!at) return null;
+        const size = item.scales ? item.size * zoom : item.size;
+        return (
+          <text
+            key={item.key}
+            x={at[0]}
+            y={at[1]}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fill={item.onFill ? inkOnFill : color}
+            opacity={item.opacity}
+            fontFamily={fontFamily}
+            fontSize={size}
+            fontStyle={item.italic ? 'italic' : undefined}
+            fontWeight={item.weight}
+            letterSpacing={item.spacing}
+          >
+            {item.text}
+          </text>
+        );
+      })}
+    </g>
+  );
+};
+
+interface BasemapLabelItem {
+  key: string;
+  lon: number;
+  lat: number;
+  text: string;
+  /** Pixels, or pixels per unit of zoom when the name scales with the map. */
+  size: number;
+  scales: boolean;
+  onFill: boolean;
+  opacity: number;
+  weight: number;
+  spacing: string;
+  italic: boolean;
+}
+
+function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, sticky, fontFamily, reserved }: {
+  screen: (lon: number, lat: number) => Point | null;
+  toLonLat: ((point: Point) => [number, number] | null) | null;
+  zoom: number;
+  width: number;
+  height: number;
+  countries: boolean;
+  states: MapStateLabel[] | null;
+  skip: Set<string>;
+  named?: Set<string>;
+  filled: Set<string>;
+  /** Each big name's size per unit of zoom when last shown: it keeps it while it still fits. */
+  sticky: Map<string, number>;
+  fontFamily: string;
+  reserved: [number, number, number, number][];
+}): BasemapLabelItem[] {
+  const taken: [number, number, number, number][] = [...reserved];
   const clearOfOthers = (box: [number, number, number, number]) =>
     box[0] >= 8 && box[1] >= 8 && box[2] <= width - 8 && box[3] <= height - 8 && !taken.some((other) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]);
   // The whole name must sit on the land it names: its ends, top, bottom and middle all inside the border.
@@ -563,22 +725,34 @@ const BasemapLabels: React.FC<{
     const cx = (box[0] + box[2]) / 2;
     const cy = (box[1] + box[3]) / 2;
     const points: Point[] = [[box[0], cy], [box[2], cy], [cx, box[1]], [cx, box[3]], [cx, cy]];
-    const shape = { type: 'MultiPolygon' as const, coordinates: country.polygons };
     return points.every((point) => {
       const at = toLonLat(point);
       if (!at) return false;
       if (at[0] < w - 0.5 || at[0] > e + 0.5 || at[1] < s - 0.5 || at[1] > n + 0.5) return false;
-      return geoContains(shape, at);
+      return onCountryLand(id, country.polygons as [number, number][][][], at[0], at[1]);
     });
   };
-  const out: React.ReactNode[] = [];
+  const out: BasemapLabelItem[] = [];
   // States first once zoomed in, so a country's own name gives way to its provinces only where they meet.
   const stateRank = zoom >= 5 ? 10 : zoom >= 3.5 ? 6 : zoom >= 2.4 ? 3 : -1;
   if (states && stateRank >= 0) {
-    for (const state of [...states].sort((a, b) => a.rank - b.rank)) {
+    // The part of the world in view, in longitude and latitude: provinces outside it are passed over before
+    // any projecting or measuring (thousands of them, on every decision during a zoom).
+    const corners = toLonLat ? ([[0, 0], [width, 0], [0, height], [width, height], [width / 2, 0], [width / 2, height]] as Point[]).map((p) => toLonLat(p)) : [];
+    const inView = corners.length && corners.every(Boolean)
+      ? (() => {
+          const lons = corners.map((c) => c![0]);
+          const lats = corners.map((c) => c![1]);
+          const [w, e, sLat, nLat] = [Math.min(...lons) - 1, Math.max(...lons) + 1, Math.min(...lats) - 1, Math.max(...lats) + 1];
+          return e - w < 300 ? (lon: number, lat: number) => lon >= w && lon <= e && lat >= sLat && lat <= nLat : () => true;
+        })()
+      : () => true;
+    for (const state of sortedStates(states)) {
+      if (!inView(state.lon, state.lat)) continue;
       if (state.rank > stateRank || named?.has(state.name.toLowerCase())) continue;
       const at = screen(state.lon, state.lat);
-      if (!at) continue;
+      // Off screen: skip before any measuring, as most of the world's provinces are on every frame.
+      if (!at || at[0] < -40 || at[0] > width + 40 || at[1] < -40 || at[1] > height + 40) continue;
       const size = state.rank <= 2 ? 17 : 15;
       const w = measureText(state.name, size, 400, fontFamily, 0.04);
       const box: [number, number, number, number] = [at[0] - w / 2 - 4, at[1] - size * 0.7, at[0] + w / 2 + 4, at[1] + size * 0.7];
@@ -597,11 +771,7 @@ const BasemapLabels: React.FC<{
       if (state.country && countryById(state.country) && !withinCountry(state.country, box)) continue;
       taken.push(box);
       const onFill = filled.has(state.country);
-      out.push(
-        <text key={`st-${state.country}-${state.name}`} x={at[0]} y={at[1]} textAnchor="middle" dominantBaseline="middle" fill={onFill ? inkOnFill : color} opacity={onFill ? 0.78 : 0.5} fontFamily={fontFamily} fontSize={size} fontStyle="italic" fontWeight={onFill ? 500 : 400} letterSpacing="0.04em">
-          {state.name}
-        </text>,
-      );
+      out.push({ key: `st-${state.country}-${state.name}`, lon: state.lon, lat: state.lat, text: state.name, size, scales: false, onFill, opacity: onFill ? 0.78 : 0.5, weight: onFill ? 500 : 400, spacing: '0.04em', italic: true });
     }
   }
   if (countries) {
@@ -613,22 +783,39 @@ const BasemapLabels: React.FC<{
     for (const country of list) {
       const at = screen(country.labelPoint[0], country.labelPoint[1]);
       if (!at) continue;
-      const size = country.labelRank <= 2 ? 22 : country.labelRank <= 4 ? 18 : 15;
+      const base = country.labelRank <= 2 ? 22 : country.labelRank <= 4 ? 18 : 15;
       const text = country.name.toLocaleUpperCase();
-      const w = measureText(text, size, 600, fontFamily, 0.16);
-      const box: [number, number, number, number] = [at[0] - w / 2 - 6, at[1] - size * 0.75, at[0] + w / 2 + 6, at[1] + size * 0.75];
-      if (!clearOfOthers(box) || !withinCountry(country.id, box)) continue;
+      // Once a country fills much of the frame its name is printed big across its land, like a wall map;
+      // from far out it stays a quiet small name. It tries the big size first and steps down to fit.
+      const [west, , east] = labelCountryBox(country.id);
+      const left = screen(west, country.labelPoint[1]);
+      const right = screen(east, country.labelPoint[1]);
+      const span = left && right ? Math.abs(right[0] - left[0]) : 0;
+      const big = Math.min(150, (span * 0.62) / Math.max(1, text.length * 0.92));
+      const kept = sticky.get(country.id);
+      const sizes = big > base * 1.6 ? [...(kept && kept * zoom > base * 1.6 && kept * zoom <= 150 ? [kept * zoom] : []), big, big * 0.72, big * 0.5, base] : [base];
+      let placed: { size: number; box: [number, number, number, number] } | null = null;
+      for (const size of sizes) {
+        const spacing = size > base * 1.6 ? 0.22 : 0.16;
+        const w = measureText(text, size, size > base * 1.6 ? 800 : 600, fontFamily, spacing);
+        const box: [number, number, number, number] = [at[0] - w / 2 - 6, at[1] - size * 0.62, at[0] + w / 2 + 6, at[1] + size * 0.62];
+        if (clearOfOthers(box) && withinCountry(country.id, box)) {
+          placed = { size, box };
+          break;
+        }
+      }
+      if (!placed) continue;
+      const { size, box } = placed;
+      const large = size > base * 1.6;
       taken.push(box);
       const onFill = filled.has(country.id);
-      out.push(
-        <text key={`cn-${country.id}`} x={at[0]} y={at[1]} textAnchor="middle" dominantBaseline="middle" fill={onFill ? inkOnFill : color} opacity={onFill ? 0.85 : 0.62} fontFamily={fontFamily} fontSize={size} fontWeight={600} letterSpacing="0.16em">
-          {text}
-        </text>,
-      );
+      if (large) sticky.set(country.id, size / zoom);
+      else sticky.delete(country.id);
+      out.push({ key: `cn-${country.id}`, lon: country.labelPoint[0], lat: country.labelPoint[1], text, size: large ? size / zoom : size, scales: large, onFill, opacity: onFill ? 0.85 : large ? 0.42 : 0.62, weight: large ? 800 : 600, spacing: large ? '0.22em' : '0.16em', italic: false });
     }
   }
-  return <g>{out}</g>;
-};
+  return out;
+}
 
 const MapLabel: React.FC<{
   at: Point;
@@ -662,6 +849,7 @@ const MapLabel: React.FC<{
         fontFamily={fontFamily}
         fontSize={style.size}
         fontWeight={style.weight}
+        fontStyle={style.italic ? 'italic' : undefined}
         fill={style.color ?? fallbackColor}
         stroke={style.halo ? haloColor : 'none'}
         strokeWidth={style.halo ? Math.max(2, style.size * 0.16) : 0}
@@ -781,20 +969,20 @@ const MapIcon: React.FC<{ icon: string; at: [number, number] | number[]; size: n
 
 export const MapScene: React.FC<{ project: MapProject }> = ({ project }) => {
   const frame = useCurrentFrame();
-  const parsed = parseMap(project);
-  if (!parsed.ok) {
-    throw new Error(`This map cannot be rendered: ${parsed.problems.join('; ')}`);
-  }
-  const issues = validateMap({
-    content: project.content,
-    animation: project.animation,
-    canvas: project.canvas,
-    assets: project.assets,
-  });
-  const errors = issues.filter((issue) => issue.severity === 'error');
-  if (errors.length > 0) {
-    throw new Error(`This map cannot be rendered: ${errors.map((issue) => issue.message).join(' ')}`);
-  }
+  // Checked once per project, not on every frame.
+  const problem = useMemo(() => {
+    const parsed = parseMap(project);
+    if (!parsed.ok) return `This map cannot be rendered: ${parsed.problems.join('; ')}`;
+    const issues = validateMap({
+      content: project.content,
+      animation: project.animation,
+      canvas: project.canvas,
+      assets: project.assets,
+    });
+    const errors = issues.filter((issue) => issue.severity === 'error');
+    return errors.length > 0 ? `This map cannot be rendered: ${errors.map((issue) => issue.message).join(' ')}` : null;
+  }, [project]);
+  if (problem) throw new Error(problem);
 
   return <MapView project={project} frame={frame} />;
 };
@@ -933,6 +1121,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   // on the frame being drawn), so playback does not redo the search on every frame.
   const labelPicks = useMemo(() => new Map<string, { chosen: [number, number]; floats: boolean }>(), [content, canvas.width, canvas.height]);
   const shapePicks = useMemo(() => new Map<number, Map<string, Point>>(), [content, canvas.width, canvas.height]);
+  const wallPicks = useMemo(() => new Map<string, { pick: WallPick | null; last: number }>(), [content, canvas.width, canvas.height]);
   const { geometry, transform, screen } = view;
   const { projection } = geometry;
   const isGlobe = view.globe !== null;
@@ -1128,6 +1317,10 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   const reliefMode = style.mode === 'relief' && relief !== null;
   const landOpacity = reliefMode ? style.reliefLandTint : style.landOpacity;
   const strokeProps = { vectorEffect: 'non-scaling-stroke' as const, fill: 'none', strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
+  // Borders and coastlines take their width divided by the zoom instead of a non-scaling stroke: the
+  // browser then skips every tile off screen, where a non-scaling stroke made it work through them all.
+  // Plain joins: at a pixel wide nobody sees the difference, and round ones cost a quarter of the drawing.
+  const mapStroke = { fill: 'none', strokeLinejoin: 'miter' as const, strokeLinecap: 'butt' as const };
 
   // Era overlays: the borders of another year, with today's fading while one shows.
   const eraStates = (content.eras ?? [])
@@ -1221,6 +1414,326 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
     }
     return taken;
   };
+  /**
+   * Zoomed in on a highlighted country, its name is printed big and spaced across the open part of
+   * its land, like a wall map. The spot and size are chosen for the view the camera is heading to,
+   * clear of the badges, places and units shown there, then stay printed on the land: the name moves
+   * and scales with the map and never slides or jumps. When the camera moves on, the old name fades
+   * as the new view's name fades in.
+   */
+  /**
+   * The views the camera stops at. Beats that keep the camera add keys that hold the same view; they are
+   * one stop, so a big name chosen for it stays put through the whole hold. `from` is when the camera
+   * arrives, `leaves` when it sets off for the next stop, `until` when it gets there.
+   */
+  const stopsMemo = useRef<{ content: unknown; stops: { from: number; leaves: number; until: number }[] } | null>(null);
+  const cameraStops = (): { from: number; leaves: number; until: number }[] => {
+    if (!view.screenAt) return [];
+    if (stopsMemo.current?.content === content) return stopsMemo.current.stops;
+    const stops = findCameraStops();
+    stopsMemo.current = { content, stops };
+    return stops;
+  };
+  const findCameraStops = (): { from: number; leaves: number; until: number }[] => {
+    if (!view.screenAt) return [];
+    const keys = sortedCameraKeyframes(content.camera).map((keyframe) => keyframe.frame);
+    const sameView = (a: number, b: number) => {
+      const p = view.screenAt!(a).transform;
+      const q = view.screenAt!(b).transform;
+      return Math.abs(p.k - q.k) < 1e-6 * p.k && Math.abs(p.tx - q.tx) < 0.5 && Math.abs(p.ty - q.ty) < 0.5;
+    };
+    const stops: { from: number; leaves: number; until: number }[] = [];
+    for (const at of keys) {
+      const last = stops[stops.length - 1];
+      if (last && sameView(last.from, at)) last.leaves = at;
+      else {
+        if (last) last.until = at;
+        stops.push({ from: at, leaves: at, until: Infinity });
+      }
+    }
+    return stops;
+  };
+  const wallItems = (): (WallPick & { key: string; id: string; weight: number })[] => {
+    const items: (WallPick & { key: string; id: string; weight: number })[] = [];
+    if (view.globe || !view.screenAt || !projection.invert) return items;
+    const filledIds = [...new Set(highlightStates.flatMap(({ highlight, countries }) => (highlight.fill ? countries.filter((entry) => entry.visible > 0.01).map((entry) => entry.id) : [])))];
+    if (filledIds.length === 0) return items;
+    const stops = cameraStops();
+    if (stops.length === 0) return items;
+    // The stop the camera is heading for (or holding), and the one it is leaving.
+    // The first stop the camera has not yet left: it is either holding there or on its way to it.
+    let next = stops.findIndex((stop) => frame <= stop.leaves);
+    if (next < 0) next = stops.length - 1;
+    const arriving = frame < stops[next].from;
+    const target = stops[next].from;
+    const leaving = next > 0 && arriving ? stops[next - 1].from : null;
+    const leftAt = next > 0 ? stops[next - 1].leaves : 0;
+    const move = leaving === null ? 1 : Math.min(1, Math.max(0, (frame - leftAt) / Math.max(1, target - leftAt)));
+    const ease = (t: number) => t * t * (3 - 2 * t);
+    // The name for the view the camera is heading to is printed on the land from the moment the move
+    // begins, so it is already there and grows with the zoom. Only a different name from the view being
+    // left hands over to it, quickly, at the start of the move.
+    const handover = ease(Math.min(1, move / 0.3));
+    const views: { at: number; weight: number }[] = [{ at: target, weight: leaving === null ? 1 : handover }];
+    if (leaving !== null) views.push({ at: leaving, weight: 1 - handover });
+    for (const id of filledIds) {
+      const country = countryById(id);
+      if (!country) continue;
+      const fill = Math.max(...highlightStates.map(({ highlight, countries }) => (highlight.fill ? countries.find((entry) => entry.id === id)?.visible ?? 0 : 0)));
+      // A camera key that only holds the same view (a beat that keeps the camera) is no move at all.
+      const picks = views.map((entry) => ({ ...entry, pick: stopPick(country, stops.findIndex((stop) => stop.from === entry.at)) }));
+      if (picks.length === 2 && picks[0].pick && picks[1].pick && picks[0].pick.lon === picks[1].pick.lon && picks[0].pick.lat === picks[1].pick.lat && Math.abs(picks[0].pick.size / (picks[0].pick.k * picks[0].pick.mag) - picks[1].pick.size / (picks[1].pick.k * picks[1].pick.mag)) < 1e-6) {
+        picks.splice(1, 1);
+        picks[0].weight = 1;
+      }
+      // Nothing printed in the view being left: the new name needs no handover.
+      if (picks.length === 2 && !picks[1].pick) picks[0].weight = 1;
+      for (const { at, weight, pick } of picks) {
+        if (weight <= 0.01 || !pick) continue;
+        items.push({ ...pick, key: `wall-${id}-${at}`, id, weight: weight * fill });
+      }
+    }
+    return items;
+  };
+  const wallNames = (): React.ReactNode => {
+    const out: React.ReactNode[] = [];
+    for (const item of walls) {
+      const spot = screen(item.lon, item.lat);
+      if (!spot) continue;
+      // Printed on the land itself: it leans back with the map, and grows and shrinks with the zoom.
+      const size = item.size * (view.transform.k / Math.max(1e-6, item.k));
+      if (size < 8) continue;
+      out.push(
+        <text
+          key={item.key}
+          x={spot[0]}
+          y={spot[1]}
+          textAnchor="middle"
+          dominantBaseline="middle"
+          fill="#0F1110"
+          opacity={0.55 * item.weight}
+          fontFamily={WALL_FONT}
+          fontSize={size}
+          fontWeight={WALL_WEIGHT}
+          stroke="#0F1110"
+          strokeWidth={size * WALL_STROKE}
+          strokeLinejoin="round"
+          paintOrder="stroke"
+          letterSpacing={`${WALL_SPACING}em`}
+        >
+          {item.text}
+        </text>,
+      );
+    }
+    return out.length ? <g>{out}</g> : null;
+  };
+  type WallBox = [number, number, number, number];
+  /**
+   * One camera stop as the big name sees it: whether the camera is in close enough on the country, and
+   * whether the name, printed at a spot of the flat map at a size, reads there (whole width in the frame,
+   * the top well inside it, clear of other words, on the country's land).
+   */
+  const wallView = (country: NonNullable<ReturnType<typeof countryById>>, at: number, until: number) => {
+    const settled = view.screenAt!(at);
+    const t = settled.transform;
+    const W = canvas.width;
+    const H = canvas.height;
+    // The lean the map has while it holds this view: once a tilt has eased in, before the camera leaves.
+    const holdEnd = Number.isFinite(until) ? until : at + canvas.fps * 3;
+    const lean = mapPitchAt(content.story?.steps ?? [], Math.min(at / canvas.fps + 1.6, Math.max(at, holdEnd - 1) / canvas.fps));
+    const seen = (p: Point): Point => (lean > 0.05 ? tiltPoint(p, lean, canvas) : p);
+    const toLonLat = (point: Point): [number, number] | null => {
+      const lonLat = projection.invert!([(point[0] - t.tx) / t.k, (point[1] - t.ty) / t.k]);
+      return lonLat ? [((((lonLat[0] + 180) % 360) + 360) % 360) - 180, lonLat[1]] : null;
+    };
+    const seenBox = (box: WallBox): WallBox => {
+      const corners = [seen([box[0], box[1]]), seen([box[2], box[1]]), seen([box[0], box[3]]), seen([box[2], box[3]])];
+      const xs = corners.map((p) => p[0]);
+      const ys = corners.map((p) => p[1]);
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    };
+    const overlaps = (box: WallBox, list: WallBox[]) => list.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1]);
+    // Only once the camera is in on the country: it spans a good part of the frame.
+    const [west, south, east, north] = labelCountryBox(country.id);
+    const a = settled.screen(west, (south + north) / 2);
+    const b = settled.screen(east, (south + north) / 2);
+    const close = (a && b ? Math.abs(b[0] - a[0]) : 0) >= W * 0.32;
+    // Other words on the map in that view, as they are seen: the name never sits on them.
+    const words: WallBox[] = [];
+    for (const marker of content.markers) {
+      if (!marker.enabled || !marker.place.label) continue;
+      if (marker.timing.startFrame > until || (marker.exitFrame !== null && marker.exitFrame + marker.exitDuration < at)) continue;
+      const p = settled.screen(marker.place.lon, marker.place.lat);
+      if (!p) continue;
+      const tw = measureText(marker.label.uppercase ? marker.place.label.toUpperCase() : marker.place.label, marker.label.size, marker.label.weight, bodyFont, 0.06);
+      const gap = marker.size / 2 + LABEL_GAP + 24;
+      const th = marker.label.size * 0.8 + 24;
+      const position = marker.label.position;
+      const x0 = position === 'right' ? p[0] - marker.size : position === 'left' ? p[0] - gap - tw : p[0] - tw / 2 - 24;
+      const x1 = position === 'right' ? p[0] + gap + tw : position === 'left' ? p[0] + marker.size : p[0] + tw / 2 + 24;
+      const y0 = position === 'bottom' ? p[1] - marker.size : position === 'top' ? p[1] - gap - th * 2 : p[1] - th;
+      const y1 = position === 'bottom' ? p[1] + gap + th * 2 : position === 'top' ? p[1] + marker.size : p[1] + th;
+      words.push(seenBox([x0, y0, x1, y1]));
+    }
+    // Badges and units in that view, as they are seen: the name keeps clear of them where it can.
+    const things = occupiedDuring(at, until, settled.screen).map(seenBox);
+    for (const badge of content.badges ?? []) {
+      if (!badge.enabled) continue;
+      if (badge.timing.startFrame > until || (badge.exitFrame !== null && badge.exitFrame + badge.exitDuration < at)) continue;
+      for (const place of [badge.place, badge.moveTo ?? null]) {
+        const p = place ? settled.screen(place.lon, place.lat) : null;
+        if (!p) continue;
+        const v = seen(p);
+        const half = badge.size * 0.7;
+        things.push([v[0] - half, v[1] - badge.size * 1.6, v[0] + half, v[1] + half]);
+        if (badge.label) {
+          const w = measureText(badge.label.toUpperCase(), 22, 700, bodyFont, 0.06) / 2 + 30;
+          words.push([v[0] - w, v[1] - 10, v[0] + w, v[1] + badge.size * 1.2]);
+        }
+      }
+    }
+    for (const route of content.routes) {
+      if (!route.enabled) continue;
+      for (const place of [route.from, route.to]) {
+        const p = place ? settled.screen(place.lon, place.lat) : null;
+        if (!p) continue;
+        const v = seen(p);
+        things.push([v[0] - 90, v[1] - 60, v[0] + 90, v[1] + 60]);
+      }
+    }
+    const text = country.name.toLocaleUpperCase();
+    const onLand = (point: Point) => {
+      const lonLat = toLonLat(point);
+      return !!lonLat && onCountryLand(country.id, country.polygons as [number, number][][][], lonLat[0], lonLat[1]);
+    };
+    const fits = (x: number, y: number, size: number): WallBox | null => {
+      const w = measureText(text, size, WALL_WEIGHT, WALL_FONT, WALL_SPACING);
+      const h = size * 0.74;
+      const box: WallBox = [x - w / 2 - 16, y - h / 2 - 10, x + w / 2 + 16, y + h / 2 + 10];
+      const view4 = [seen([box[0], box[1]]), seen([box[2], box[1]]), seen([box[0], box[3]]), seen([box[2], box[3]])];
+      if (view4.some(([px]) => px < W * 0.02 || px > W * 0.98)) return null;
+      const top = Math.min(view4[0][1], view4[1][1]);
+      const bottom = Math.max(view4[2][1], view4[3][1]);
+      if (top < H * 0.12 || top > H * 0.86 || bottom - H > (bottom - top) * 0.3) return null;
+      if (overlaps(seenBox(box), words)) return null;
+      // Only the part of the name in the frame needs land under it.
+      for (let i = 0; i <= 8; i++) {
+        for (const py of [box[1], y, box[3]]) {
+          const probe: Point = [box[0] + ((box[2] - box[0]) * i) / 8, py];
+          if (seen(probe)[1] <= H && !onLand(probe)) return null;
+        }
+      }
+      return box;
+    };
+    const blocked = (box: WallBox) => overlaps(seenBox(box), things);
+    return { at, k: t.k, W, H, close, text, seen, toLonLat, screen: settled.screen, fits, blocked };
+  };
+  /**
+   * The big name for a run of camera stops on the same country, from stop `first`: one spot and one size,
+   * chosen so the same printed name reads in every stop of the run. Through the zooms between them it only
+   * grows and shrinks with the map; it never jumps, changes size on its own or swaps for another. Where no
+   * single spot reads in every stop, the run is as long as one can cover.
+   */
+  const wallRun = (country: NonNullable<ReturnType<typeof countryById>>, first: number): { pick: WallPick | null; last: number } => {
+    const cacheKey = `wall|${country.id}|${first}`;
+    const cached = wallPicks.get(cacheKey);
+    if (cached) return cached;
+    const stops = cameraStops();
+    const views: ReturnType<typeof wallView>[] = [];
+    for (let j = first; j < stops.length; j++) {
+      const v = wallView(country, stops[j].from, stops[j].until);
+      if (!v.close) break;
+      views.push(v);
+    }
+    let found: { pick: WallPick | null; last: number } = { pick: null, last: first };
+    if (views.length > 0) {
+      const start = views[0];
+      const { W, H } = start;
+      type Spot = { x: number; y: number; size: number; reach: number; score: number };
+      let best = null as Spot | null;
+      // Printed on the land like a wall map: as big as the open land allows, centred across the frame (where
+      // the lean does not slant the letters).
+      const xs = [W / 2, W * 0.42, W * 0.58, W * 0.34, W * 0.66];
+      for (const size of [380, 320, 270, 230, 195, 165, 140, 118, 100, 84, 70]) {
+        for (const x of xs) {
+          for (let gy = 0; gy <= 24; gy++) {
+            const y = H * 0.12 + (H * 1.0 * gy) / 24;
+            const box = start.fits(x, y, size);
+            if (!box) continue;
+            // How many of the following stops the same printed name also reads in.
+            const lonLat = start.toLonLat([x, y]);
+            if (!lonLat) continue;
+            let reach = 1;
+            let crowded = start.blocked(box) ? 1 : 0;
+            for (const later of views.slice(1)) {
+              const p = later.screen(lonLat[0], lonLat[1]);
+              const there = p ? later.fits(p[0], p[1], size * (later.k / start.k)) : null;
+              if (!there) break;
+              if (later.blocked(there)) crowded += 1;
+              reach += 1;
+            }
+            if (best && reach < best.reach) continue;
+            const score = -crowded * W * 0.25 - Math.abs(x - W / 2) * 2 - Math.abs(start.seen([x, y])[1] - H * 0.72) * 0.4;
+            if (!best || reach > best.reach || score > best.score) best = { x, y, size, reach, score };
+          }
+        }
+        // The biggest size wins once the name reads through the whole run.
+        if (best && best.reach === views.length) break;
+      }
+      const chosen = best as Spot | null;
+      if (chosen) {
+        const lonLat = start.toLonLat([chosen.x, chosen.y]);
+        if (lonLat) found = { pick: { lon: lonLat[0], lat: lonLat[1], size: chosen.size, k: start.k, mag: 1, text: start.text }, last: first + chosen.reach - 1 };
+      }
+    }
+    wallPicks.set(cacheKey, found);
+    return found;
+  };
+  // Work out the big names for every camera stop ahead of time, a stop at a time while the page is
+  // idle, so the preview never stalls on the frame a camera move begins.
+  const warmWalls = useRef<(() => void) | null>(null);
+  warmWalls.current = () => {
+    if (view.globe || !view.screenAt || !projection.invert) return;
+    const ids = [...new Set(content.highlights.filter((highlight) => highlight.fill).flatMap((highlight) => highlight.countryIds))];
+    const jobs = cameraStops().flatMap((_, index) => ids.map((id) => [id, index] as const));
+    let index = 0;
+    const step = () => {
+      const job = jobs[index++];
+      if (!job) return;
+      const country = countryById(job[0]);
+      if (country) stopPick(country, job[1]);
+      setTimeout(step, 0);
+    };
+    setTimeout(step, 0);
+  };
+  useEffect(() => {
+    warmWalls.current?.();
+  }, [content]);
+  /** The big name shown at a camera stop: the one printed for the run of stops it belongs to. */
+  const stopPick = (country: NonNullable<ReturnType<typeof countryById>>, index: number): WallPick | null => {
+    const stops = cameraStops();
+    if (index < 0 || index >= stops.length) return null;
+    let first = 0;
+    while (first < stops.length) {
+      const run = wallRun(country, first);
+      if (index <= run.last) return index >= first ? run.pick : null;
+      first = run.last + 1;
+    }
+    return null;
+  };
+  const walls = wallItems();
+  // Where the big names are this frame, as boxes on the flat map, for the smaller names to avoid.
+  const wallBoxes = walls.flatMap((item) => {
+    const spot = screen(item.lon, item.lat);
+    if (!spot) return [];
+    const size = item.size * (view.transform.k / Math.max(1e-6, item.k));
+    const w = measureText(item.text, size, WALL_WEIGHT, WALL_FONT, WALL_SPACING) / 2 + 12;
+    const h = size * 0.5;
+    return [{ key: item.key, box: [spot[0] - w, spot[1] - h, spot[0] + w, spot[1] + h] as [number, number, number, number] }];
+  });
+  // How strongly each country's wall name shows: its small name plate gives way to it.
+  const wallShown = new Map<string, number>();
+  for (const item of walls) wallShown.set(item.id, Math.max(wallShown.get(item.id) ?? 0, item.weight));
   const placeShapeLabels = (screen: (lon: number, lat: number) => Point | null) => {
     const taken = occupiedDuring(
       Math.min(Infinity, ...shapeStates.map(({ shape }) => shape.timing.startFrame)),
@@ -1308,6 +1821,37 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   });
   const choroplethBase = choropleth.enabled ? entranceAt(frame, choropleth.timing) : 0;
   const sceneBackground = colors.background;
+  // Dimming the land around a highlight is mixed straight into each country's colour when nothing sits
+  // between the land and the dim: one fill per country instead of a second see-through layer over all
+  // the land, which halves the drawing on every frame of a zoom.
+  const bakedDim =
+    dim > 0 &&
+    landOpacity >= 0.999 &&
+    !(choropleth.enabled && (choroplethBase > 0 || fills.length > 0)) &&
+    rivers.length === 0 &&
+    isHex(sceneBackground) &&
+    geometry.countries.every((country) => isHex(landFill(style, country)));
+  // The land, borders and coastline are the same elements from frame to frame (only the camera moves),
+  // so they are made once and React skips them, instead of comparing hundreds of paths on every frame.
+  const dimMix = bakedDim ? Math.round(dim * 0.85 * 255) / 255 : 0;
+  // The scale things are drawn at on screen (a tilted map is magnified toward the bottom of the frame).
+  // The land and lines are the same elements from frame to frame (only the camera moves), so they are
+  // made once. One level of detail throughout: swapping outlines part way through a zoom rewrote every
+  // country's shape on that frame and made it stall.
+  const drawn = geometry;
+  const dimStep = Math.round(dimMix * 64) / 64;
+  const landElements = useMemo(
+    () =>
+      geometry.countries.map((country) => (
+        <path key={country.id} d={country.d} fill={dimStep > 0 ? mixHex(landFill(style, country), sceneBackground, dimStep) : landFill(style, country)} />
+      )),
+    [geometry, style, dimStep, sceneBackground],
+  );
+  const landShapes = useMemo(() => landPaths(drawn), [drawn]);
+  // Borders and coastline in small tiles at every zoom: tiles off screen are skipped, and there is no
+  // switch from big tiles to small ones (and its stall) part way through a zoom.
+  const borderElements = useMemo(() => geometry.bordersFine.map((d, i) => <path key={`bd-${i}`} d={d} />), [geometry]);
+  const coastElements = useMemo(() => geometry.coastFine.map((d, i) => <path key={`cs-${i}`} d={d} />), [geometry]);
 
   const titlePos = cornerPosition(text.position, canvas);
   const textColor = text.color ?? (isDarkColor(text.panel ? text.panelColor : sceneBackground) ? '#F5F3EE' : theme.colors.ink);
@@ -1324,7 +1868,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
           position: 'absolute',
           inset: 0,
           transformOrigin: `50% ${TILT_ORIGIN_Y * 100}%`,
-          transform: pitch > 0.05 ? `perspective(${(canvas.height * 1.5).toFixed(0)}px) rotateX(${pitch.toFixed(2)}deg) scale(${(1 + (pitch / 65) * 0.6).toFixed(4)})` : undefined,
+          transform: pitch > 0.05 ? `perspective(${(canvas.height * 1.5).toFixed(0)}px) rotateX(${pitch.toFixed(2)}deg) scale(${tiltScale(pitch, canvas).toFixed(4)})` : undefined,
         }}
       >
       {isGlobe && reliefMode && relief ? (
@@ -1373,9 +1917,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
         >
           <g id={layerId}>
           {(content.shapes ?? []).some((shape) => shape.kind === 'area') ? (
-            <clipPath id={`${layerId}-landclip`}>
-              <path d={geometry.landPath} />
-            </clipPath>
+            <clipPath id={`${layerId}-landclip`}>{landShapes}</clipPath>
           ) : null}
           {style.showOcean && !reliefMode ? (
             <path d={geometry.outline} fill={colors.ocean} />
@@ -1399,13 +1941,11 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
           ) : null}
           {landOpacity > 0 ? (
             <g opacity={landOpacity}>
-              {geometry.countries.map((country) => (
-                <path key={country.id} d={country.d} fill={landFill(style, country)} />
-              ))}
+              {landElements}
             </g>
           ) : null}
           {choropleth.enabled && choroplethBase > 0 ? (
-            <path d={geometry.landPath} fill={choropleth.noDataColor} opacity={choroplethBase} />
+            <g fill={choropleth.noDataColor} opacity={choroplethBase}>{landShapes}</g>
           ) : null}
           {fills.map((fill) => {
             const shape = countryShapes.get(fill.countryId);
@@ -1416,7 +1956,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
           {rivers.length > 0
             ? rivers.map((d, index) => <path key={`rv-${index}`} d={d} {...strokeProps} stroke={colors.river} strokeWidth={style.riverWidth} />)
             : null}
-          {dim > 0 ? <path d={geometry.landPath} fill={sceneBackground} opacity={dim * 0.85} /> : null}
+          {dim > 0 && !bakedDim ? <g fill={sceneBackground} opacity={dim * 0.85}>{landShapes}</g> : null}
           {highlightStates.map(({ highlight, countries }) =>
             highlight.fill
               ? countries.map(({ id, visible, progress, exit }) => {
@@ -1514,23 +2054,17 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
             );
           })}
           {style.showBorders && style.borderWidth > 0 && modernBorders > 0 ? (
-            <g opacity={modernBorders}>
-              {geometry.borders.map((d, index) => (
-                <path key={`bd-${index}`} d={d} {...strokeProps} stroke={colors.border} strokeWidth={style.borderWidth} />
-              ))}
+            <g opacity={modernBorders} {...mapStroke} stroke={colors.border} strokeWidth={style.borderWidth / transform.k}>
+              {borderElements}
             </g>
           ) : null}
           {style.showCoastline && style.coastlineWidth > 0 ? (
-            <g>
-              {geometry.coast.map((d, index) => (
-                <path key={`cs-${index}`} d={d} {...strokeProps} stroke={colors.coastline} strokeWidth={style.coastlineWidth} />
-              ))}
+            <g {...mapStroke} stroke={colors.coastline} strokeWidth={style.coastlineWidth / transform.k}>
+              {coastElements}
             </g>
           ) : null}
           {eraStates.length > 0 ? (
-            <clipPath id={`${layerId}-land`}>
-              <path d={geometry.landPath} />
-            </clipPath>
+            <clipPath id={`${layerId}-land`}>{landShapes}</clipPath>
           ) : null}
           {eraStates.map(({ era, visible }) => (
             // Only the era's frontiers, and only over land: the map's own coastline does the rest.
@@ -1620,8 +2154,10 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               color={colors.label}
               inkOnFill="#0F1110"
               fontFamily={bodyFont}
+              reserved={wallBoxes}
             />
           ) : null}
+          {wallNames()}
           {choropleth.enabled && choropleth.showValues
             ? fills.map((fill) => {
                 const country = countryById(fill.countryId);
@@ -2224,7 +2760,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                   const lonLat = projection.invert ? projection.invert(mapPoint) : null;
                   if (!lonLat) return false;
                   const lon = ((((lonLat[0] + 180) % 360) + 360) % 360) - 180;
-                  return geoContains({ type: 'MultiPolygon', coordinates: country.polygons }, [lon, lonLat[1]]);
+                  return onCountryLand(country.id, country.polygons as [number, number][][][], lon, lonLat[1]);
                 });
               };
               const tries: [number, number][] = [[0, 0], [0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 2], [0, -2]];
@@ -2245,10 +2781,12 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               }
               const { chosen, floats } = pick;
               const placed: Point = [at[0] + chosen[0] * w * 0.6 * ratio, at[1] + chosen[1] * h * ratio];
-              if (floats) floatingLabels.push({ key: `hll-${highlight.id}-${id}`, at: placed, text: country.name, style: highlight.label, opacity: visible * zoomGate });
+              const plate = visible * zoomGate * (1 - (wallShown.get(id) ?? 0));
+              if (plate <= 0.001) return null;
+              if (floats) floatingLabels.push({ key: `hll-${highlight.id}-${id}`, at: placed, text: country.name, style: highlight.label, opacity: plate });
               if (floats) return null;
               return (
-                <MapLabel key={`hll-${highlight.id}-${id}`} at={placed} text={country.name} style={highlight.label} gap={LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={visible * zoomGate} />
+                <MapLabel key={`hll-${highlight.id}-${id}`} at={placed} text={country.name} style={highlight.label} gap={LABEL_GAP} fallbackColor={colors.label} haloColor={colors.labelHalo} fontFamily={bodyFont} opacity={plate} />
               );
             });
           })}
@@ -2350,9 +2888,19 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
 
 /** The same transform the tilted map plane uses, `perspective rotateX scale` about 50% 56%, as a function on points. */
 const TILT_ORIGIN_Y = 0.56;
+/**
+ * How much the leaned-back map plane is enlarged: just enough that its far edge still reaches the top of
+ * the frame, so the land runs on to the horizon instead of stopping under a dark band.
+ */
+export function tiltScale(pitch: number, canvas: { width: number; height: number }): number {
+  const theta = (pitch * Math.PI) / 180;
+  const reach = (canvas.height * TILT_ORIGIN_Y) / (canvas.height * 1.5);
+  const need = 1 / Math.max(0.2, Math.cos(theta) - reach * Math.sin(theta));
+  return Math.max(1, need * 1.03);
+}
 export function tiltPoint(point: Point, pitch: number, canvas: { width: number; height: number }): Point {
   const theta = (pitch * Math.PI) / 180;
-  const s = 1 + (pitch / 65) * 0.6;
+  const s = tiltScale(pitch, canvas);
   const distance = canvas.height * 1.5;
   const ox = canvas.width / 2;
   const oy = canvas.height * TILT_ORIGIN_Y;
@@ -2362,6 +2910,45 @@ export function tiltPoint(point: Point, pitch: number, canvas: { width: number; 
   const w = 1 - z / distance;
   return [ox + x / w, oy + (y * Math.cos(theta)) / w];
 }
+
+/** Undoes tiltPoint: where on the flat map a point seen on the leaned plane comes from. */
+export function untiltPoint(point: Point, pitch: number, canvas: { width: number; height: number }): Point {
+  const theta = (pitch * Math.PI) / 180;
+  const s = tiltScale(pitch, canvas);
+  const distance = canvas.height * 1.5;
+  const ox = canvas.width / 2;
+  const oy = canvas.height * TILT_ORIGIN_Y;
+  const yv = point[1] - oy;
+  const ys = yv / (Math.cos(theta) + (yv * Math.sin(theta)) / distance);
+  const w = 1 - (ys * Math.sin(theta)) / distance;
+  return [ox + ((point[0] - ox) * w) / s, oy + ys / s];
+}
+
+/** How much the lean magnifies the map side to side at a point (1 on a flat map). */
+export function tiltMagnification(point: Point, pitch: number, canvas: { width: number; height: number }): number {
+  if (pitch <= 0.05) return 1;
+  const a = tiltPoint([point[0] - 0.5, point[1]], pitch, canvas);
+  const b = tiltPoint([point[0] + 0.5, point[1]], pitch, canvas);
+  return Math.max(1e-6, b[0] - a[0]);
+}
+
+/** A country's big name for one camera stop: where it is printed, how big, and the map's scale then. */
+interface WallPick {
+  lon: number;
+  lat: number;
+  size: number;
+  k: number;
+  /** How much the lean magnified that spot when the size was chosen. */
+  mag: number;
+  text: string;
+}
+
+/** Letter spacing of the big country names, in em: wide, like a wall map. */
+const WALL_SPACING = 0.55;
+/** The big country names are set heavy and thick: the boldest Montserrat, thickened with a stroke of the same ink. */
+const WALL_FONT = '"Montserrat Variable", "Montserrat", "Arial Black", sans-serif';
+const WALL_WEIGHT = 900;
+const WALL_STROKE = 0.045;
 
 function tiltedScreen(screen: (lon: number, lat: number) => Point | null, pitch: number, canvas: { width: number; height: number }) {
   return (lon: number, lat: number) => {
@@ -2382,7 +2969,7 @@ export function mapPitchAt(steps: MapStoryStep[], seconds: number): number {
   for (const step of sorted) {
     if (step.at > seconds) break;
     const target =
-      typeof step.pitch === 'number' ? step.pitch : step.routeStyle === 'strike' ? 52 : !step.camera ? to : 0;
+      typeof step.pitch === 'number' ? step.pitch : step.routeStyle === 'strike' ? 38 : !step.camera ? to : 0;
     if (target === to) continue;
     from = valueAt(step.at);
     to = target;

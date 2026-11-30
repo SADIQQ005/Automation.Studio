@@ -317,9 +317,14 @@ function rawCameraStateAt(
   }
 
   const zoom = from.zoom * Math.pow(to.zoom / from.zoom, t);
+  // With a big change of zoom, moving the centre at an even pace in map units makes the screen lurch:
+  // almost nothing happens, then everything swings past at the end. Moving it in step with what the
+  // screen shows keeps a deep zoom (country to city) smooth from start to finish.
+  const ratio = to.zoom / from.zoom;
+  const along = Math.abs(ratio - 1) < 0.05 ? t : (1 - from.zoom / zoom) / (1 - 1 / ratio);
   return {
-    cx: from.cx + (to.cx - from.cx) * t,
-    cy: from.cy + (to.cy - from.cy) * t,
+    cx: from.cx + (to.cx - from.cx) * along,
+    cy: from.cy + (to.cy - from.cy) * along,
     zoom,
   };
 }
