@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Copy, Image as ImageIcon, Play, Plus, Trash2, Upload } from 'lucide-react';
 import { useWorkspace } from '../core/store';
 import type {
@@ -17,7 +17,10 @@ import { anchorAt, anchorTo, defaultMotionPalette, motionId, newCameraKey, newMo
 import { importMotionAsset } from '../core/motion/importAsset';
 import { BUILT_IN_ICONS, DEFAULT_ICON_COLORS, iconDataUrl, isBuiltInIcon } from '../core/motion/icons';
 import { FLAG_COUNTRIES } from '../core/infographic/flags';
-import { buildMotionStory, withoutStoryElements } from '../core/motion/story';
+import { buildMotionStory, editMapEras, editMapSteps, withoutStoryElements } from '../core/motion/story';
+import { loadStateLabels, loadStateLines, loadStoryEras } from '../core/map/eraFiles';
+import { EDIT_SAMPLES } from '../core/motion/samples';
+import { DropTarget, usePageDrop } from './FileDrop';
 import { lastMotionSecond } from '../core/motion/animate';
 import { cn } from '../core/utils';
 import {
@@ -85,6 +88,17 @@ const KIND_LABEL: Record<MotionElementKind, string> = {
   flow: 'Flow ribbons',
   line: 'Line',
   shape: 'Shape',
+  country: 'Country shape',
+  branches: 'Branch tree',
+  person: 'Portrait card',
+  chain: 'Statement chain',
+  node: 'Round badge',
+  wire: 'Dashed link',
+  tray: 'Coin tray',
+  grid: 'Icon grid',
+  stack: 'Money stack',
+  balance: 'Balance scale',
+  parallax: 'Parallax shot',
 };
 
 const ENTER_OPTIONS: { value: MotionEnter; label: string }[] = [
@@ -148,6 +162,12 @@ const EXAMPLE_STORY = `0:00 section 3
 /* Assets                                                              */
 /* ------------------------------------------------------------------ */
 
+/** What the Edit page takes as pictures. */
+const PICTURE_ACCEPT = '.png,.jpg,.jpeg,.webp,.gif,.svg,image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
+
+/** Ask the story panel to build, from anywhere (the toolbar over the preview). */
+export const requestEditBuild = () => window.dispatchEvent(new CustomEvent('edit:build'));
+
 /** The pictures, icons and vectors this video uses; beats refer to them by name. */
 export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ project }) => {
   const { updateMotion } = useWorkspace();
@@ -157,7 +177,7 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
   const images = project.assets.filter((asset) => asset.kind === 'image');
   const used = new Set(project.content.elements.flatMap((element) => [element.assetId, element.iconAssetId]));
 
-  const importFiles = async (files: FileList | null) => {
+  const importFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     setBusy(true);
     const added: AssetRef[] = [];
@@ -175,28 +195,38 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
   const rename = (id: string, name: string) =>
     updateMotion((current) => ({ ...current, assets: current.assets.map((asset) => (asset.id === id ? { ...asset, name } : asset)) }));
 
+  // Pictures dropped anywhere on the Edit page land here.
+  const pageDrop = usePageDrop({ accept: PICTURE_ACCEPT, multiple: true, disabled: busy, label: 'Drop pictures anywhere to add them to this edit', onFiles: (files) => void importFiles(files) });
+
   return (
     <div>
+      {pageDrop}
       <p className="mb-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
-        Optional: upload your own images, icons and vectors (PNG, JPEG, WebP, GIF or SVG; several at once). Beats use them by name, so
-        <span className="font-mono"> factory.png</span> is <span className="font-mono">image factory</span>. Pictures on white paper blend into the
-        background automatically.
+        Drag pictures onto the page, or choose them (PNG, JPEG, WebP, GIF or SVG; several at once). Beats use them by name, so
+        <span className="font-mono"> factory.png</span> is <span className="font-mono">shot "factory"</span>.
       </p>
       <input
         ref={input}
         type="file"
         multiple
-        accept=".png,.jpg,.jpeg,.webp,.gif,.svg,image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+        accept={PICTURE_ACCEPT}
         className="hidden"
         onChange={(event) => {
           void importFiles(event.target.files);
           event.target.value = '';
         }}
       />
-      <button type="button" className={cn(button, 'mb-3 w-full')} disabled={busy} onClick={() => input.current?.click()}>
-        <Upload size={13} strokeWidth={2} />
-        {busy ? 'Importing…' : 'Upload pictures'}
-      </button>
+      <DropTarget accept={PICTURE_ACCEPT} multiple disabled={busy} label="Drop pictures to add them" onFiles={(files) => void importFiles(files)} className="mb-3">
+        <button
+          type="button"
+          className="flex w-full flex-col items-center justify-center gap-1 rounded-sm border border-dashed border-[var(--studio-border)] bg-[var(--studio-bg)] px-3 py-4 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)] disabled:opacity-60"
+          disabled={busy}
+          onClick={() => input.current?.click()}
+        >
+          <Upload size={16} strokeWidth={2} />
+          {busy ? 'Importing…' : 'Drop pictures here, or click to choose'}
+        </button>
+      </DropTarget>
       {problems.length ? (
         <Notice tone="error">
           {problems.map((problem) => (
@@ -245,8 +275,9 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
       </div>
       {images.length === 0 ? <p className="text-[11px] text-[var(--studio-ink-muted)]">No uploads — the built-in icons below need none.</p> : null}
 
-      <SubHeading>Built-in icons ({BUILT_IN_ICONS.length})</SubHeading>
-      <p className="mb-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+      <details className="mt-3">
+      <summary className="cursor-pointer text-[11px] uppercase tracking-[0.14em] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)]">Built-in icons ({BUILT_IN_ICONS.length})</summary>
+      <p className="mb-2 mt-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
         Drawn by the app in the scene's colours, so nothing has to be imported. Use them in beats by name or by a related word —
         <span className="font-mono"> image bank</span>, <span className="font-mono">image tariffs</span> (shield), <span className="font-mono">icon ev</span>.
       </p>
@@ -258,6 +289,7 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
           </div>
         ))}
       </div>
+      </details>
     </div>
   );
 };
@@ -272,17 +304,59 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
   const [problems, setProblems] = useState<string[]>([]);
   const [result, setResult] = useState<string | null>(null);
   const [fit, setFit] = useState(true);
-  const build = () => {
-    const built = buildMotionStory(script, project.assets, project.canvas, project.content);
-    setProblems(built.problems);
+  const [building, setBuilding] = useState(false);
+  const build = async () => {
+    setBuilding(true);
+    try {
+      await buildNow();
+    } finally {
+      setBuilding(false);
+    }
+  };
+  // The Build button over the preview asks for a build through this event.
+  const buildRef = useRef(build);
+  buildRef.current = build;
+  useEffect(() => {
+    const onBuild = () => {
+      if (script.trim()) void buildRef.current();
+    };
+    window.addEventListener('edit:build', onBuild);
+    return () => window.removeEventListener('edit:build', onBuild);
+  }, [script]);
+  const buildNow = async () => {
+    // Map shots with "era 1938" beats need that year's borders from the geojson folder: build once to
+    // see which eras the beats name, load the ones not already kept in the edit, then build with them.
+    const kept0 = editMapEras(project.content.elements);
+    let built = buildMotionStory(script, project.assets, project.canvas, project.content, { eras: kept0 });
+    const steps = editMapSteps(built.elements);
+    let eraNotes: string[] = [];
+    let eras = kept0;
+    if (steps.some((step) => step.era && step.era !== 'off')) {
+      const load = await loadStoryEras(steps, kept0);
+      eraNotes = load.notes;
+      eras = load.eras;
+    }
+    // Maps name states and provinces when a states file sits in the geojson folder.
+    const hasMaps = built.elements.some((element) => element.parallax?.layout === 'map');
+    const states = hasMaps ? await loadStateLabels() : { labels: [], note: null };
+    // ...and draws their borders when a states lines file sits there too.
+    const stateLines = hasMaps ? await loadStateLines() : { lines: [], note: null };
+    if (eras !== kept0 || states.labels.length || stateLines.lines.length)
+      built = buildMotionStory(script, project.assets, project.canvas, project.content, { eras, states: states.labels, stateLines: stateLines.lines });
+    // Once borders have loaded, the "no borders found" warnings from the first pass no longer apply.
+    setProblems([...eraNotes.filter((note) => !note.startsWith('Loaded ')), ...built.problems]);
     const kept = withoutStoryElements(project.content);
     updateMotion((current) => ({
       ...current,
+      ...(built.background ? { background: { ...current.background, ...built.background } } : {}),
       content: { ...current.content, ...(built.palette ? { palette: { ...current.content.palette, ...built.palette } } : {}), story: script, elements: [...kept.elements, ...built.elements], camera: [...kept.camera, ...built.camera] },
     }));
-    const seconds = Math.max(built.lastSecond, lastMotionSecond(kept.elements)) + 1.5;
+    // An "end" beat cuts the clip exactly there; otherwise it runs a moment past the last thing.
+    const seconds = built.endSecond ?? Math.max(built.lastSecond, lastMotionSecond(kept.elements)) + 1.5;
     if (fit) setDurationKeepTiming(Math.ceil(seconds * project.canvas.fps));
-    setResult(`Built ${built.elements.length} elements and ${built.camera.length} camera moves${fit ? `; the clip now runs ${seconds.toFixed(1)}s` : ''}.`);
+    setResult(
+      [`Built ${built.elements.length} elements and ${built.camera.length} camera moves${fit ? `; the clip now runs ${seconds.toFixed(1)}s` : ''}.`, ...eraNotes.filter((note) => note.startsWith('Loaded '))].join(' '),
+    );
   };
 
   return (
@@ -292,14 +366,166 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
         (<span className="font-mono">0:00 style share-strips</span>), a second time (<span className="font-mono">0:04-0:09</span>) for when it leaves; <span className="font-mono">clear</span> empties the screen for
         the next scene.
       </p>
-      <details className="mb-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--studio-ink-muted)]">
+        <span>Load a sample:</span>
+        {EDIT_SAMPLES.map((sample) => (
+          <button
+            key={sample.id}
+            type="button"
+            title={sample.note}
+            className="text-[var(--studio-accent)] underline decoration-dotted"
+            onClick={() => {
+              // Never throws away beats without asking.
+              if (script.trim() && script.trim() !== sample.script.trim() && !window.confirm(`Replace your beats with the "${sample.name}" sample?`)) return;
+              setScript(sample.script);
+            }}
+          >
+            {sample.name}
+          </button>
+        ))}
+      </div>
+      <TextAreaField
+        label="Beats"
+        value={script}
+        rows={12}
+        onChange={setScript}
+        onKeyDown={(event) => {
+          // Ctrl or ⌘ + Enter builds without leaving the beats.
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            if (script.trim()) void build();
+          }
+        }}
+      />
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-sm px-3 py-2 text-[12px] font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          style={{ backgroundColor: 'var(--studio-accent)' }}
+          disabled={script.trim() === '' || building}
+          onClick={() => void build()}
+          title="Ctrl or ⌘ + Enter in the beats does the same"
+        >
+          <Play size={13} strokeWidth={2} />
+          {building ? 'Building…' : 'Build the edit'}
+          <span className="ml-1 font-mono text-[10px] opacity-75">⌘↵</span>
+        </button>
+        <button
+          type="button"
+          className={button}
+          title="Removes everything the beats made; elements you added by hand stay"
+          onClick={() => {
+            const kept = withoutStoryElements(project.content);
+            updateMotion((current) => ({ ...current, content: { ...current.content, ...kept } }));
+            setResult('Removed everything the story made.');
+            setProblems([]);
+          }}
+        >
+          <Trash2 size={13} strokeWidth={2} />
+          Clear
+        </button>
+      </div>
+      {problems.length ? (
+        <Notice tone="error">
+          {problems.map((problem) => (
+            <div key={problem}>{problem}</div>
+          ))}
+        </Notice>
+      ) : null}
+      {result ? <Notice tone="info">{result}</Notice> : null}
+      {script.trim() === '' ? (
+        <button type="button" className="-mt-2 mb-3 text-[11px] text-[var(--studio-accent)] underline decoration-dotted" onClick={() => setScript(EXAMPLE_STORY)}>
+          Fill in the older explainer example
+        </button>
+      ) : null}
+      <details className="mt-3">
+        <summary className="cursor-pointer text-[11px] uppercase tracking-[0.14em] text-[var(--studio-ink-muted)] hover:text-[var(--studio-ink)]">Build settings</summary>
+        <div className="mt-2">
+      <ToggleRow label="Set the clip length from the story" checked={fit} onChange={setFit} />
+      <div className="grid grid-cols-2 gap-2">
+        <SelectField
+          label="Default entrance"
+          value={project.content.storyEnter}
+          options={ENTER_OPTIONS}
+          onChange={(value) => updateMotion((current) => ({ ...current, content: { ...current.content, storyEnter: value as MotionEnter } }))}
+        />
+        <NumberField
+          label="Entrance length (s)"
+          value={project.content.storyEnterSeconds}
+          min={0}
+          step={0.1}
+          onChange={(value) => updateMotion((current) => ({ ...current, content: { ...current.content, storyEnterSeconds: Math.max(0, finite(value, 0.6)) } }))}
+        />
+      </div>
+          <p className="mt-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
+            Building replaces only what an earlier build made; elements you added by hand stay. Everything it makes appears under Elements to fine-tune.
+          </p>
+        </div>
+      </details>
+      <details className="mt-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
         <summary className="cursor-pointer font-semibold text-[var(--studio-ink)]">What the story understands</summary>
         <div className="mt-2 space-y-1.5">
           <div>
             <b>Pictures</b> — <span className="font-mono">image NAME</span> (or <span className="font-mono">icon NAME</span> for a small one).
           </div>
           <div>
-            <b>Styles</b> — set the palette inside your beat story with <span className="font-mono">0:00 style share-strips</span>, <span className="font-mono">human-statistic</span>, <span className="font-mono">editorial-diagram</span>, <span className="font-mono">balance-comparison</span>, <span className="font-mono">people-count</span>, <span className="font-mono">population-through-time</span>, <span className="font-mono">pictogram-comparison</span>, <span className="font-mono">orbital-route</span>, or <span className="font-mono">paired-stat-bubbles</span>.
+            <b>Styles</b> — set the palette inside your beat story with <span className="font-mono">0:00 style share-strips</span>, <span className="font-mono">human-statistic</span>, <span className="font-mono">editorial-diagram</span>, <span className="font-mono">balance-comparison</span>, <span className="font-mono">people-count</span>, <span className="font-mono">population-through-time</span>, <span className="font-mono">pictogram-comparison</span>, <span className="font-mono">orbital-route</span>, <span className="font-mono">paired-stat-bubbles</span>, or <span className="font-mono">clean</span> (the clean explainer look, with its own paper page).
+          </div>
+          <div>
+            <b>Clean explainer</b> — <span className="font-mono">style clean</span>, then <span className="font-mono">box "Central bank" | above bank</span>,{' '}
+            <span className="font-mono">country France</span>, <span className="font-mono">figure "€3.5 trillion"</span> + <span className="font-mono">chip "69% of GDP" | below …</span>,{' '}
+            <span className="font-mono">link bank -&gt; france | carry "Government bond"</span>, <span className="font-mono">conditions "Condition 1" "Condition 2" | right of bank</span>,{' '}
+            <span className="font-mono">fill conditions 1 "…"</span>, <span className="font-mono">check conditions</span>, <span className="font-mono">strike conditions 2</span>,{' '}
+            <span className="font-mono">person "Name" "Start – End"</span> (asks for a picture called Name), <span className="font-mono">cross NAME</span>, <span className="font-mono">dim NAME</span>,{' '}
+            <span className="font-mono">typed "…"</span>, <span className="font-mono">chain "…" "…"</span> and <span className="font-mono">add chain "…"</span>.
+          </div>
+          <div>
+            <b>Colour, fills and flow</b> — mark words in any text: <span className="font-mono">*attention*</span> gets a yellow highlighter,{' '}
+            <span className="font-mono">!!danger!!</span> turns red. <span className="font-mono">portion china 31% "of world manufacturing"</span> fills a real object
+            (or <span className="font-mono">portion people 8 in 10</span>). In the same context make room instead of cutting: <span className="font-mono">push back</span>,{' '}
+            <span className="font-mono">push up</span>, <span className="font-mono">slide left</span>, <span className="font-mono">slide right</span>; for a new context{' '}
+            <span className="font-mono">next</span> glides on and <span className="font-mono">clear</span> starts over. Photo cards:{' '}
+            <span className="font-mono">person "Name" "description"</span> or <span className="font-mono">subject "Place" "description"</span>.
+          </div>
+          <div>
+            <b>Fonts</b> — <span className="font-mono">fonts bebas/montserrat</span> switches the pair from that beat on (
+            <span className="font-mono">fonts project</span> goes back); <span className="font-mono">| font bebas</span> sets one face on one element. Pairs: inter/tempting,
+            avant garde/cooper, impact/poppins, helvetica/courier, bebas/montserrat.
+          </div>
+          <div>
+            <b>Shots (stills)</b> — <span className="font-mono">0:04 shot "Dock worker" | dissolve</span>. Cuts: <span className="font-mono">cut, dissolve, dip, whip left/right/up/down, push …, slide …, glide …, zoom through, flash, burn</span>, with an optional length like{' '}
+            <span className="font-mono">dissolve 1.2s</span>. Moves change by themselves from shot to shot; name one with <span className="font-mono">push in, pull out, punch in, drift left/right, rise, sink, hold</span>.{' '}
+            <span className="font-mono">focus 30% 40%</span> aims the push, <span className="font-mono">handheld</span> adds a slight shake, <span className="font-mono">archival</span> or{' '}
+            <span className="font-mono">bw</span> grades it. <span className="font-mono">lower "Name" "Who they are"</span> is a lower third; <span className="font-mono">dateline "Place" "Year"</span> a stamp top left. <span className="font-mono">end | dip</span> stops the edit there (the MP4 is exactly that long), fading to black. The full list is in docs/EDIT_BEAT_GUIDE.md.
+          </div>
+          <div>
+            <b>Layouts</b> — <span className="font-mono">split "A" "B"</span> (<span className="font-mono">| across</span> to stack), <span className="font-mono">grid "A" "B" "C" "D"</span>,{' '}
+            <span className="font-mono">inset "A" | left</span>, <span className="font-mono">letterbox</span> … <span className="font-mono">letterbox off</span>. Reveals:{' '}
+            <span className="font-mono">wipe left, iris, blinds</span>. Finish: <span className="font-mono">focus pull, defocus, sweep</span>. Grades:{' '}
+            <span className="font-mono">neutral, archival, faded, punchy, night, bleach, emerald, bw, sepia</span>; <span className="font-mono">grade faded</span> on its own line sets it for every shot after.
+          </div>
+          <div>
+            <b>Articles</b> — <span className="font-mono">article "The New York Times" "Headline" | by "Name" | date "Feb. 1, 2002" | section "World" | tilt up</span>, then{' '}
+            <span className="font-mono">0:05 &gt; the paragraph exactly as printed, with *words in context*</span> and <span className="font-mono">0:08 highlight "a phrase"</span>. Tilts: up, down, left, right, flat;{' '}
+            <span className="font-mono">| paper</span> for cream newsprint.
+          </div>
+          <div>
+            <b>Maps, charts, timelines</b> — <span className="font-mono">map | dissolve</span> then lines like <span className="font-mono">0:05 &gt; China | names</span>,{' '}
+            <span className="font-mono">0:08 &gt; Shenzhen -&gt; Hong Kong</span> (any map beat: invade, strike, badges, areas, eras…);{' '}
+            <span className="font-mono">chart line "GDP" "trillion $" 1980=0.19 2000=1.2 2020=14.7</span> (also bar, pie; <span className="font-mono">| series "A" "B"</span> with 1980=1/2);{' '}
+            <span className="font-mono">timeline 1978 "Reform" 1980 "Shenzhen zone" 1992 | stop 1992</span>. They cut in and out like shots.
+          </div>
+          <div>
+            <b>Parallax shots</b> — <span className="font-mono">parallax "Background" + "Cut-out" right | push in | title "…" | caption "…"</span>; moves{' '}
+            <span className="font-mono">push in, pull out, pan left/right, rise, sink, orbit, drift</span>; <span className="font-mono">grade film/bw/sepia/warm/cold</span>,{' '}
+            <span className="font-mono">depth 1.5</span>, <span className="font-mono">fog</span>, <span className="font-mono">leak</span>. Cut-outs are PNGs with the background removed.
+          </div>
+          <div>
+            <b>Networks and money</b> — <span className="font-mono">node "Commercial bank"</span> (round badge), <span className="font-mono">spokes pboc 6 | icon bank</span>,{' '}
+            <span className="font-mono">send bank -&gt; pboc "¥7 billion"</span>, <span className="font-mono">exchange bank &lt;-&gt; pboc "¥7 billion" "$1 billion"</span>, <span className="font-mono">send all -&gt; pboc</span>,{' '}
+            <span className="font-mono">tray | below pboc | token $ | as reserves</span> + <span className="font-mono">deposit reserves 5</span>, <span className="font-mono">grid 19 bank | as banks</span>,{' '}
+            <span className="font-mono">stamp banks</span>, <span className="font-mono">stack 9 | behind eu | as fund</span>, <span className="font-mono">take fund 4 | right of fund</span>,{' '}
+            <span className="font-mono">flag France on treasury</span>, <span className="font-mono">spotlight NAME</span>, <span className="font-mono">corner "Simplified explanation"</span>.
           </div>
           <div>
             <b>Page</b> — <span className="font-mono">section 3</span> (red §3 at the top left), <span className="font-mono">kicker "Chapter three · …"</span>,{' '}
@@ -320,6 +546,12 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
             <span className="font-mono">| speed 1.4</span>, <span className="font-mono">| strength 1.8</span>.
           </div>
           <div>
+            <b>Balance scale</b> — <span className="font-mono">balance worker bank | size 900 | center</span> (a two-pan scale, the left pan taking the first drawing and the right the second);{' '}
+            <span className="font-mono">load scale</span> fills both pans, <span className="font-mono">tip scale right</span> drops the right pan while the left lifts (<span className="font-mono">left</span>, or degrees such as{' '}
+            <span className="font-mono">tip scale 7</span>): add <span className="font-mono">| over 1.4</span> for a slower tip, and{' '}
+            <span className="font-mono">swap scale left money-bag</span> to change a pan's drawing part-way through. The flat character drawings are built in too (<span className="font-mono">illustrated-man</span>).
+          </div>
+          <div>
             <b>Marks</b> — <span className="font-mono">arrow A -&gt; B</span> (dot, thin curve, small head; <span className="font-mono">| pen</span> for the red pen,{' '}
             <span className="font-mono">| bold</span>, <span className="font-mono">| dashed</span>), <span className="font-mono">route A -&gt; B</span> (a token makes one trip to its target; add <span className="font-mono">| speed 1.2</span>),{' '}
             <span className="font-mono">brace A, B, C "note"</span>, <span className="font-mono">circle NAME</span>, <span className="font-mono">line A -&gt; B</span>,{' '}
@@ -338,56 +570,6 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
           <div>Anything without a place is laid out for you: titles sit top left, pictures share a row across the page, words sit under the picture before them, notes go at the left edge beside it, callouts stack, stat cards and meters form a grid, and flags share a row.</div>
         </div>
       </details>
-      <TextAreaField label="Beats" value={script} rows={10} onChange={setScript} />
-      {script.trim() === '' ? (
-        <button type="button" className="-mt-2 mb-3 text-[11px] text-[var(--studio-accent)] underline decoration-dotted" onClick={() => setScript(EXAMPLE_STORY)}>
-          Fill in an example
-        </button>
-      ) : null}
-      <ToggleRow label="Set the clip length from the story" checked={fit} onChange={setFit} />
-      <div className="grid grid-cols-2 gap-2">
-        <SelectField
-          label="Default entrance"
-          value={project.content.storyEnter}
-          options={ENTER_OPTIONS}
-          onChange={(value) => updateMotion((current) => ({ ...current, content: { ...current.content, storyEnter: value as MotionEnter } }))}
-        />
-        <NumberField
-          label="Entrance length (s)"
-          value={project.content.storyEnterSeconds}
-          min={0}
-          step={0.1}
-          onChange={(value) => updateMotion((current) => ({ ...current, content: { ...current.content, storyEnterSeconds: Math.max(0, finite(value, 0.6)) } }))}
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" className={cn(button, 'border-[var(--studio-accent)]')} disabled={script.trim() === ''} onClick={build}>
-          <Play size={13} strokeWidth={2} />
-          Build the animation
-        </button>
-        <button
-          type="button"
-          className={button}
-          onClick={() => {
-            const kept = withoutStoryElements(project.content);
-            updateMotion((current) => ({ ...current, content: { ...current.content, ...kept } }));
-            setResult('Removed everything the story made.');
-          }}
-        >
-          Remove story items
-        </button>
-      </div>
-      <p className="mt-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
-        Building replaces only what an earlier build made; elements you added by hand stay. Everything it makes appears under Elements to fine-tune.
-      </p>
-      {problems.length ? (
-        <Notice tone="error">
-          {problems.map((problem) => (
-            <div key={problem}>{problem}</div>
-          ))}
-        </Notice>
-      ) : null}
-      {result ? <Notice tone="info">{result}</Notice> : null}
     </div>
   );
 };

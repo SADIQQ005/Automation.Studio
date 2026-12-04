@@ -41,6 +41,7 @@ import type {
   VintageLook,
 } from './types';
 import { DEFAULT_BACKGROUND } from './types';
+import { pairTypography } from './fonts';
 import {
   SAMPLE_ARTICLE_PROJECT,
   SAMPLE_CHART_PROJECT,
@@ -94,6 +95,8 @@ interface WorkspaceValue {
   selectModule: (module: CompositionType) => void;
   openProject: (project: Project) => void;
   applyTheme: (theme: ThemeSettings) => void;
+  /** Sets one of the five font pairs (by id) across the whole studio. */
+  applyFontPair: (pairId: string) => void;
   updateBackground: (patch: Partial<BackgroundSettings>) => void;
   setDurationInFrames: (frames: number) => void;
   /** Changes the clip length without stretching any timing (for narration-timed moments). */
@@ -324,26 +327,45 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
   );
 
   const applyTheme = useCallback((theme: ThemeSettings) => {
-    setChartProject((current) => ({ ...current, theme }));
-    setPictureProject((current) => ({ ...current, theme }));
-    setArticleProject((current) => ({ ...current, theme }));
-    setTimelineProject((current) => ({ ...current, theme }));
-    setMapProject((current) => ({ ...current, theme }));
-    setVintageProject((current) => ({ ...current, theme }));
-    setMotionProject((current) => ({ ...current, theme }));
-    setScreenshotProject((current) => ({ ...current, theme }));
-    setMatchCutProject((current) => ({ ...current, theme }));
+    setChartProject((current) => ({ ...current, theme: keepPair(current.theme, theme) }));
+    setPictureProject((current) => ({ ...current, theme: keepPair(current.theme, theme) }));
+    setArticleProject((current) => ({ ...current, theme: keepPair(current.theme, theme) }));
+    setTimelineProject((current) => ({ ...current, theme: keepPair(current.theme, theme) }));
+    setMapProject((current) => ({ ...current, theme: keepPair(current.theme, theme) }));
+    setVintageProject((current) => ({ ...current, theme: keepPair(current.theme, theme) }));
+    setMotionProject((current) => ({ ...current, theme: keepPair(current.theme, theme) }));
+    setScreenshotProject((current) => ({ ...current, theme: keepPair(current.theme, theme) }));
+    setMatchCutProject((current) => ({ ...current, theme: keepPair(current.theme, theme) }));
     setTextCardProject((current) => {
       if (current.compositionType !== 'text-card') return current;
       return {
         ...current,
-        theme,
+        theme: keepPair(current.theme, theme),
         layout: {
           ...current.layout,
           background: theme.colors.background,
           accentColor: theme.colors.accent,
         },
       };
+    });
+  }, []);
+
+  /** Sets one of the five font pairs across every module; colours stay as they are. */
+  const applyFontPair = useCallback((pairId: string) => {
+    const typography = pairTypography(pairId);
+    const withPair = <P extends { theme: ThemeSettings }>(current: P): P => ({ ...current, theme: { ...current.theme, typography } });
+    setChartProject(withPair);
+    setPictureProject(withPair);
+    setArticleProject(withPair);
+    setTimelineProject(withPair);
+    setMapProject(withPair);
+    setVintageProject(withPair);
+    setMotionProject(withPair);
+    setScreenshotProject(withPair);
+    setMatchCutProject(withPair);
+    setTextCardProject((current) => {
+      if (current.compositionType !== 'text-card') return current;
+      return { ...withPair(current), layout: { ...current.layout, fontFamily: typography.display } };
     });
   }, []);
 
@@ -1136,6 +1158,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       selectModule,
       openProject,
       applyTheme,
+      applyFontPair,
       updateBackground,
       setDurationInFrames,
       setDurationKeepTiming,
@@ -1212,6 +1235,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       selectModule,
       openProject,
       applyTheme,
+      applyFontPair,
       updateBackground,
       setDurationInFrames,
       setDurationKeepTiming,
@@ -1276,6 +1300,11 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 };
+
+/** Changing colour theme keeps the font pair already chosen. */
+function keepPair(current: ThemeSettings, next: ThemeSettings): ThemeSettings {
+  return current.typography.pair ? { ...next, typography: current.typography } : next;
+}
 
 export function useWorkspace(): WorkspaceValue {
   const context = useContext(WorkspaceContext);

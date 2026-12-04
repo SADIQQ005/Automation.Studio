@@ -9,7 +9,7 @@ import {
   formatCounter,
   parseCounterTarget,
 } from '../core/text/counter';
-import { SANS_FONT_STACK, SERIF_FONT_STACK } from '../core/fonts';
+import { FONT_OPTIONS } from '../core/fonts';
 import {
   ColorField,
   Notice,
@@ -30,11 +30,8 @@ const SubHeading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </div>
 );
 
-const FONT_CHOICES = [
-  { value: SANS_FONT_STACK, label: 'Inter (squeezed by the slider below)' },
-  { value: CONDENSED_FONT_STACK, label: 'Condensed poster face (DIN Condensed, Oswald, Bebas… if installed)' },
-  { value: SERIF_FONT_STACK, label: 'Source Serif' },
-];
+// The studio's ten faces (see src/core/fonts.ts).
+const FONT_CHOICES = FONT_OPTIONS;
 
 const button =
   'rounded-sm border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)]';

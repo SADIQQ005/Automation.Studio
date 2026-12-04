@@ -1,0 +1,32 @@
+0:00 style clean
+0:00 corner "Simplified explanation"
+0:00.3 node "Commercial bank" | at 27% 46% | as bank
+0:01 node "People's Bank of China" | at 73% 46% | as pboc
+0:02 exchange bank <-> pboc "¥7 billion" "$1 billion"
+0:06 clear
+0:06.5 node "People's Bank of China" | big | as pboc
+0:07.5 spokes pboc 6 | icon bank
+0:09.5 tray | below pboc | token $ | as reserves
+0:10.5 send all -> pboc | token $
+0:11.5 deposit reserves 5
+0:13 deposit reserves 4
+0:16 clear
+0:16.5 node "Fund manager" | image Prime Minister A | as manager
+0:17 node "Commercial bank"
+0:17.5 node "People's Bank of China"
+0:19 spotlight manager
+0:21 clear
+0:21.5 image government | at 26% 56% | size 400 | as eu
+0:22.5 stack 9 | behind eu | as fund
+0:24 box "Rescue fund" | above fund
+0:26 take fund 4 | at 52% 60% | as loan
+0:27 figure "€430bn" | above loan
+0:28.5 image bank | at 79% 56% | size 380 | as treasury
+0:29 flag France on treasury
+0:29.5 figure "€3.3tn" | below treasury
+0:31 circle loan
+0:33 clear
+0:33.5 image skyscrapers | at 25% 52% | size 440 | as ecb
+0:34 grid 19 bank | at 66% 50% | as banks
+0:36.5 stamp ecb
+0:37-0:41 stamp banks

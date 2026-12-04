@@ -7,9 +7,12 @@ import { EditorStage } from './ui/EditorStage';
 import { RightPanel } from './ui/RightPanel';
 import { ProjectsView } from './ui/ProjectsView';
 import { ThemesView } from './ui/ThemesView';
+import { useNoFileNavigation } from './ui/FileDrop';
 
 const Shell: React.FC = () => {
   const { view } = useWorkspace();
+  // A file dropped outside a drop target must never replace the app in the browser tab.
+  useNoFileNavigation();
 
   return (
     <Layout>

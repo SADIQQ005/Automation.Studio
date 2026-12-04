@@ -192,7 +192,8 @@ describe('story automation', () => {
     expect(steps[2].icon).toBe('icon:office');
     const built = buildMapStory(contentWith('fill'), canvas, { ...defaultMapStory(), steps });
     expect(built.content.markers[0].icon).toBe('icon:office');
-    expect(built.content.routes[0]).toMatchObject({ flow: true, labelEnds: 'end' });
+    // A route names both ends when the beat before did not name its start.
+    expect(built.content.routes[0]).toMatchObject({ flow: true, labelEnds: 'both' });
     expect(parseStoryScript('0:00 Paris | icon unicorn').problems[0]).toContain('no built-in icon');
   });
 
@@ -225,12 +226,18 @@ describe('story automation', () => {
     expect(again.steps.map((step) => step.callout?.style)).toEqual([undefined, 'stat', 'meter', 'meter', 'flag']);
   });
 
-  it('puts no text on the map unless a beat asks for it', () => {
-    const steps = parseStoryScript('0:00 China\n0:03 Shenzhen\n0:05 world\n0:06 Shanghai -> Hamburg\n0:08 Japan | names\n0:09 Brazil | label: Big market').steps;
+  it('names what each beat shows, unless the story or the beat turns names off', () => {
+    const steps = parseStoryScript('0:00 China\n0:03 Shenzhen\n0:05 world\n0:06 Shanghai -> Hamburg\n0:08 Japan | no labels\n0:09 Brazil | label: Big market').steps;
     const built = buildMapStory(contentWith('fill'), canvas, { ...defaultMapStory(), steps });
-    expect(built.content.highlights.map((highlight) => highlight.labelMode)).toEqual(['none', 'country-names', 'custom']);
-    expect(built.content.markers[0].showLabel).toBe(false);
-    expect(built.content.routes[0].labelEnds).toBe('none');
+    expect(built.content.highlights.map((highlight) => highlight.labelMode)).toEqual(['country-names', 'none', 'custom']);
+    expect(built.content.highlights.every((highlight) => !highlight.outline)).toBe(true);
+    expect(built.content.markers[0].showLabel).toBe(true);
+    expect(built.content.routes[0].labelEnds).toBe('both');
+    // With the story's names turned off, only what a beat asks for is written.
+    const quiet = buildMapStory(contentWith('fill'), canvas, { ...defaultMapStory(), labelBeats: false, steps });
+    expect(quiet.content.highlights.map((highlight) => highlight.labelMode)).toEqual(['none', 'none', 'custom']);
+    expect(quiet.content.markers[0].showLabel).toBe(false);
+    expect(quiet.content.routes[0].labelEnds).toBe('none');
   });
 
   it('draws routes over a world view in place, unless told to follow', () => {

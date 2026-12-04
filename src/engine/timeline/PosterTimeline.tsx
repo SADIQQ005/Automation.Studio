@@ -1,7 +1,6 @@
 import React from 'react';
 import { AbsoluteFill, useCurrentFrame } from 'remotion';
 import type { AssetRef, TimelinePoster, TimelineProject } from '../../core/types';
-import { SANS_FONT_STACK } from '../../core/fonts';
 import { iconDataUrl, iconMarkup, isBuiltInIcon } from '../../core/motion/icons';
 import {
   cardMotionAt,
@@ -46,12 +45,11 @@ const YearFigures: React.FC<{ label: string; x: number; y: number; width: number
       y={0}
       transform={`translate(${cx} ${baseline}) scale(${SQUEEZE * fit} ${fit})`}
       textAnchor="middle"
-      fontFamily={SANS_FONT_STACK}
       fontWeight={900}
       fontSize={size}
       letterSpacing={-size * 0.02}
       fill={color}
-      style={{ fontVariantNumeric: 'tabular-nums' }}
+      style={{ fontFamily: 'var(--font-display, "Inter Variable", sans-serif)', fontVariantNumeric: 'tabular-nums' }}
     >
       {label}
     </text>
@@ -110,7 +108,7 @@ const PhotoPanel: React.FC<{ src: string | null; image: string; icon: boolean; x
         />
       ) : null}
       {showCaption ? (
-        <text x={x + width / 2} y={y + height - captionSize * 0.55} textAnchor="middle" fontFamily={SANS_FONT_STACK} fontWeight={700} fontSize={captionSize} fill="#333333" letterSpacing={0.3}>
+        <text x={x + width / 2} y={y + height - captionSize * 0.55} textAnchor="middle" style={{ fontFamily: 'var(--font-display, "Inter Variable", sans-serif)' }} fontWeight={700} fontSize={captionSize} fill="#333333" letterSpacing={0.3}>
           {caption.length > 34 ? `${caption.slice(0, 32)}…` : caption}
         </text>
       ) : null}
@@ -163,10 +161,10 @@ const Title: React.FC<{ project: TimelineProject; opacity: number }> = ({ projec
   const s = canvas.height / 1080;
   return (
     <g opacity={opacity}>
-      <text x={0} y={0} transform={`translate(${90 * s} ${118 * s}) scale(${SQUEEZE} 1)`} fontFamily={SANS_FONT_STACK} fontWeight={900} fontSize={76 * s} fill="#FFFFFF" letterSpacing={-1}>
+      <text x={0} y={0} transform={`translate(${90 * s} ${118 * s}) scale(${SQUEEZE} 1)`} style={{ fontFamily: 'var(--font-display, "Inter Variable", sans-serif)' }} fontWeight={900} fontSize={76 * s} fill="#FFFFFF" letterSpacing={-1}>
         {content.title}
       </text>
-      <text x={90 * s} y={168 * s} fontFamily={SANS_FONT_STACK} fontWeight={500} fontSize={30 * s} fill="#A7A7A2">
+      <text x={90 * s} y={168 * s} style={{ fontFamily: 'var(--font-display, "Inter Variable", sans-serif)' }} fontWeight={500} fontSize={30 * s} fill="#A7A7A2">
         {content.subtitle}
       </text>
     </g>
@@ -233,7 +231,7 @@ const DigitWheel: React.FC<{ x: number; baseline: number; width: number; size: n
       y={0}
       transform={`translate(${(x + width / 2).toFixed(2)} ${(baseline + offset).toFixed(2)}) scale(${SQUEEZE} 1)`}
       textAnchor="middle"
-      fontFamily={SANS_FONT_STACK}
+      style={{ fontFamily: 'var(--font-display, "Inter Variable", sans-serif)' }}
       fontWeight={900}
       fontSize={size}
       fill={color}
@@ -321,7 +319,7 @@ export const CounterTimeline: React.FC<{ project: TimelineProject }> = ({ projec
               ))
             : entry
               ? (
-                  <text x={0} y={0} transform={`translate(${W / 2} ${baseline}) scale(${SQUEEZE} 1)`} textAnchor="middle" fontFamily={SANS_FONT_STACK} fontWeight={900} fontSize={size * 0.6} fill={poster.counterColor}>
+                  <text x={0} y={0} transform={`translate(${W / 2} ${baseline}) scale(${SQUEEZE} 1)`} textAnchor="middle" style={{ fontFamily: 'var(--font-display, "Inter Variable", sans-serif)' }} fontWeight={900} fontSize={size * 0.6} fill={poster.counterColor}>
                     {entry.label}
                   </text>
                 )

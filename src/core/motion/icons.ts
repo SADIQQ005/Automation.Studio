@@ -8,6 +8,10 @@ export interface IconColors {
   mid: string;
   accent: string;
   alternate?: string;
+  /** An opening seen through the drawing (a pipe's mouth): drawn in ink unless a silhouette asks otherwise. */
+  hole?: string;
+  /** Width of the drawing's lines; the clean look uses fine lines in place of the bold outline. */
+  line?: number;
 }
 
 /** Warm-neutral fields with restrained red and teal accents, matching the infographic pack. */
@@ -64,6 +68,46 @@ const pictogramWoman = (fill: string) =>
 
 const pictogram = (x: number, y: number, scale: number, drawing: string) =>
   `<g transform="translate(${x} ${y}) scale(${scale})">${drawing}</g>`;
+
+/** A full-body character in the flat teal-and-black illustrated style of the reference sheet. */
+const illustratedMan = (k: IconColors) => {
+  const skin = '#F2C9A5';
+  const teal = '#0E9D98';
+  const shoe = '#FBFBF7';
+  return (
+    // Trousers and sneakers.
+    p('M80 144 H98 L97 186 H85 Z', k.ink) +
+    p('M102 144 H120 L116 186 H103 Z', k.ink) +
+    p('M84 184 Q84 190 90 192 L98 192 Q99 188 98 184 Z', shoe) +
+    p('M102 184 Q101 188 102 192 L110 192 Q116 190 116 184 Z', shoe) +
+    l(85, 189, 97, 189, 'stroke-width="1.8"') +
+    l(103, 189, 115, 189, 'stroke-width="1.8"') +
+    l(86, 191, 96, 191, `stroke="${teal}" stroke-width="1.8"`) +
+    l(104, 191, 114, 191, `stroke="${teal}" stroke-width="1.8"`) +
+    // Sweater body and sleeves.
+    r(94, 74, 12, 14, skin) +
+    p('M82 92 Q76 96 73 106 L66 136 Q65 143 71 145 Q77 147 79 140 L87 110 Z', teal) +
+    p('M118 92 Q124 96 127 106 L134 136 Q135 143 129 145 Q123 147 121 140 L113 110 Z', teal) +
+    p('M83 88 Q100 82 117 88 L123 102 L125 140 Q125 146 119 146 H81 Q75 146 75 140 L77 102 Z', teal) +
+    e(72, 146, 4.5, 5.5, skin) +
+    e(128, 146, 4.5, 5.5, skin) +
+    p('M76 140 Q100 145 124 140', 'none', 'stroke-width="2"') +
+    // Head, short hair and face.
+    c(82, 62, 4.5, skin) +
+    c(118, 62, 4.5, skin) +
+    e(100, 60, 18, 22, skin) +
+    p('M81 50 Q79 25 100 25 Q121 25 121 49 Q116 42 109 43 Q103 35 94 37 Q86 39 84 47 Q83 50 81 50 Z', k.ink) +
+    c(93, 61, 6, 'none', 'stroke-width="2.2"') +
+    c(107, 61, 6, 'none', 'stroke-width="2.2"') +
+    l(99, 61, 101, 61, 'stroke-width="2.2"') +
+    l(87, 59, 83, 58, 'stroke-width="2.2"') +
+    l(113, 59, 117, 58, 'stroke-width="2.2"') +
+    c(93, 61, 1.6, k.ink) +
+    c(107, 61, 1.6, k.ink) +
+    p('M100 63 q-1.5 3.5 0.5 4.5', 'none', 'stroke-width="1.6"') +
+    p('M94 71 q6 3.5 12 0', 'none', 'stroke-width="2"')
+  );
+};
 
 /* ------------------------------- icons ------------------------------- */
 
@@ -203,7 +247,7 @@ const ICONS: Record<string, IconDef> = {
   },
   'power-plant': {
     label: 'Power plant',
-    aliases: ['cooling tower', 'nuclear', 'energy', 'electricity', 'power station', 'coal plant'],
+    aliases: ['cooling tower', 'nuclear power', 'nuclear plant', 'energy', 'electricity', 'power station', 'coal plant'],
     draw: (k) =>
       p('M40 184 Q58 120 46 64 L102 64 Q90 120 108 184 Z', k.light) + hatch(46, 64, 62, 120, 9) + `<g stroke-width="2.2">${c(66, 50, 12, k.light)}${c(86, 38, 15, k.light)}${c(106, 26, 11, k.light)}</g>` +
       p('M140 184 L152 70 L164 184 M144 120 L160 120 M146 96 L158 96', 'none') + l(130, 90, 176, 90) + p('M176 90 Q190 120 196 150', 'none', 'stroke-width="1.5"') + ground(),
@@ -270,6 +314,15 @@ const ICONS: Record<string, IconDef> = {
     aliases: ['notes', 'bills', 'currency', 'dollars', 'euros', 'printing money'],
     draw: (k) => r(30, 80, 140, 70, k.mid, 'transform="rotate(-8 100 115)"') + r(30, 80, 140, 70, k.light) + c(100, 115, 20, k.light) + r(40, 90, 120, 50, 'none', 'stroke-width="1.5"') + `<text x="100" y="126" font-family="Georgia, serif" font-size="30" font-weight="700" text-anchor="middle" fill="${k.accent}" stroke="none">$</text>`,
   },
+  'money-stack': {
+    label: 'Money stack',
+    aliases: ['stack of money', 'cash stack', 'money pile', 'banknote stack', 'savings'],
+    draw: (k) =>
+      Array.from({ length: 6 }, (_, i) => r(35 + (i % 2) * 3, 92 + i * 16, 130, 18, i % 2 ? k.light : k.mid, 'rx="3"')).join('') +
+      r(96, 92, 8, 98, k.accent, 'rx="2"') +
+      c(100, 140, 15, k.light) +
+      `<text x="100" y="148" font-family="Georgia, serif" font-size="24" font-weight="700" text-anchor="middle" fill="${k.accent}" stroke="none">$</text>`,
+  },
   'chart-up': {
     label: 'Rising chart',
     aliases: ['growth', 'increase', 'rise', 'boom', 'gdp growth'],
@@ -304,6 +357,11 @@ const ICONS: Record<string, IconDef> = {
     label: 'Man',
     aliases: ['male', 'man icon', 'male worker'],
     draw: (k) => pictogramMan(k.accent),
+  },
+  'illustrated-man': {
+    label: 'Illustrated man',
+    aliases: ['illustration', 'character', 'borrower', 'flat man', 'editorial man', 'man illustration'],
+    draw: (k) => illustratedMan(k),
   },
   woman: {
     label: 'Woman',
@@ -575,6 +633,224 @@ const ICONS: Record<string, IconDef> = {
       p('M116 54 L148 22 M126 22 L150 20 L148 46', 'none', 'stroke-width="5" stroke-linecap="round" stroke-linejoin="round"') +
       c(100, 70, 6, k.accent),
   },
+  /* ---------------------------- military ---------------------------- */
+  tank: {
+    label: 'Tank',
+    aliases: ['tanks', 'armour', 'armor', 'armoured', 'armored', 'panzer', 'armoured division', 'mbt'],
+    draw: (k) =>
+      r(22, 128, 156, 34, k.mid, 'rx="17"') +
+      [44, 72, 100, 128, 156].map((x) => c(x, 145, 10, k.light)).join('') +
+      p('M30 128 L48 100 L156 100 L172 128 Z', k.light) +
+      p('M66 100 L76 74 L128 74 L138 100 Z', k.mid) +
+      r(128, 80, 58, 9, k.ink, 'rx="3"') +
+      c(102, 86, 5, k.accent),
+  },
+  warship: {
+    label: 'Warship',
+    aliases: ['warships', 'navy', 'naval', 'destroyer', 'frigate', 'cruiser', 'battleship', 'fleet', 'gunboat'],
+    draw: (k) =>
+      p('M10 126 L190 126 L170 160 L30 160 Z', k.mid) +
+      r(72, 98, 60, 28, k.light) +
+      r(88, 72, 28, 26, k.light) +
+      l(102, 72, 102, 36, 'stroke-width="4"') + l(90, 48, 114, 48, 'stroke-width="3"') +
+      r(36, 112, 22, 14, k.light) + r(50, 115, 24, 5, k.ink) +
+      r(146, 112, 22, 14, k.light) + r(126, 115, 24, 5, k.ink) +
+      c(102, 86, 4, k.accent) +
+      p('M8 174 q15 -8 30 0 t30 0 t30 0 t30 0 t30 0 t30 0', 'none', 'stroke-width="2"'),
+  },
+  'aircraft-carrier': {
+    label: 'Aircraft carrier',
+    aliases: ['carrier', 'carriers', 'carrier group', 'carrier strike group', 'flattop'],
+    draw: (k) =>
+      p('M8 118 L192 118 L178 156 L26 156 Z', k.mid) +
+      r(8, 108, 184, 10, k.light) +
+      r(132, 74, 24, 34, k.light) + l(144, 74, 144, 50, 'stroke-width="4"') +
+      p('M40 98 L62 98 L68 104 L62 108 L40 108 L46 104 Z', k.ink) +
+      p('M84 98 L106 98 L112 104 L106 108 L84 108 L90 104 Z', k.ink) +
+      l(20, 113, 120, 113, 'stroke-width="2" stroke-dasharray="8 6"') +
+      c(144, 88, 4, k.accent) +
+      p('M8 170 q15 -8 30 0 t30 0 t30 0 t30 0 t30 0 t30 0', 'none', 'stroke-width="2"'),
+  },
+  submarine: {
+    label: 'Submarine',
+    aliases: ['submarines', 'sub', 'u-boat', 'uboat'],
+    draw: (k) =>
+      p('M22 122 Q22 98 52 98 L160 98 Q186 102 186 118 Q186 134 160 138 L52 138 Q22 138 22 122 Z', k.mid) +
+      p('M86 98 L92 70 L124 70 L128 98 Z', k.light) +
+      l(110, 70, 110, 48, 'stroke-width="4"') +
+      p('M22 112 L8 100 L8 144 L22 132 Z', k.light) +
+      c(100, 118, 4, k.accent) + c(124, 118, 4, k.light) + c(148, 118, 4, k.light) +
+      p('M10 160 q15 -8 30 0 t30 0 t30 0 t30 0 t30 0 t30 0', 'none', 'stroke-width="2"'),
+  },
+  'fighter-jet': {
+    label: 'Fighter jet',
+    aliases: ['jet', 'jets', 'fighter', 'fighters', 'air force', 'airstrike', 'air strike', 'warplane', 'bomber', 'fighter jets'],
+    draw: (k) =>
+      p('M100 18 L112 66 L178 118 L178 132 L112 116 L110 152 L136 172 L136 182 L100 172 L64 182 L64 172 L90 152 L88 116 L22 132 L22 118 L88 66 Z', k.light) +
+      p('M100 34 L106 64 L94 64 Z', k.mid) +
+      c(100, 98, 6, k.accent),
+  },
+  helicopter: {
+    label: 'Helicopter',
+    aliases: ['helicopters', 'chopper', 'gunship', 'rotorcraft'],
+    draw: (k) =>
+      l(30, 52, 170, 52, 'stroke-width="6" stroke-linecap="round"') + l(100, 52, 100, 72, 'stroke-width="5"') +
+      p('M56 104 Q56 74 96 74 L122 74 Q148 78 148 108 Q148 132 120 134 L82 134 Q56 132 56 104 Z', k.light) +
+      p('M70 104 Q70 86 92 86 L104 86 L104 108 L70 108 Z', k.mid) +
+      p('M146 100 L186 92 L186 108 L146 114 Z', k.light) + l(186, 82, 186, 118, 'stroke-width="4"') +
+      l(72, 134, 64, 154, 'stroke-width="4"') + l(126, 134, 134, 154, 'stroke-width="4"') + l(52, 154, 146, 154, 'stroke-width="5" stroke-linecap="round"') +
+      c(126, 104, 4, k.accent),
+  },
+  drone: {
+    label: 'Drone',
+    aliases: ['drones', 'uav', 'unmanned aircraft', 'quadcopter'],
+    draw: (k) =>
+      l(58, 58, 142, 142, 'stroke-width="8" stroke-linecap="round"') + l(142, 58, 58, 142, 'stroke-width="8" stroke-linecap="round"') +
+      [[52, 52], [148, 52], [52, 148], [148, 148]].map(([x, y]) => c(x, y, 24, k.light) + c(x, y, 5, k.mid)).join('') +
+      r(80, 80, 40, 40, k.mid, 'rx="10"') + c(100, 100, 6, k.accent),
+  },
+  artillery: {
+    label: 'Artillery',
+    aliases: ['howitzer', 'cannon', 'guns', 'artillery battery', 'shelling', 'rocket launcher', 'mortar'],
+    draw: (k) =>
+      l(76, 120, 176, 54, 'stroke-width="12" stroke-linecap="round"') +
+      p('M48 118 L108 104 L118 132 L60 146 Z', k.mid) +
+      c(70, 150, 22, k.light) + c(70, 150, 6, k.mid) +
+      l(54, 140, 18, 172, 'stroke-width="7" stroke-linecap="round"') +
+      c(176, 54, 5, k.accent),
+  },
+  missile: {
+    label: 'Missile',
+    aliases: ['missiles', 'rocket', 'rockets', 'ballistic missile', 'icbm', 'cruise missile', 'missile test'],
+    draw: (k) =>
+      p('M100 14 Q118 34 118 62 L118 140 L82 140 L82 62 Q82 34 100 14 Z', k.light) +
+      p('M82 108 L58 146 L82 140 Z M118 108 L142 146 L118 140 Z', k.mid) +
+      r(82, 70, 36, 10, k.accent) +
+      p('M88 142 Q100 192 112 142 Z', k.accent) + p('M94 142 Q100 170 106 142 Z', k.light),
+  },
+  pickup: {
+    label: 'Pickup truck',
+    aliases: ['pickups', 'pickup truck', 'pickup trucks', 'technical', 'technicals', 'convoy', 'convoy vehicles', 'armed pickup'],
+    draw: (k) =>
+      // Side view, facing right: open load bed behind, cab in front, two wheels.
+      p('M22 92 L96 92 L96 120 L22 120 Z', k.mid) +
+      p('M96 120 L96 70 Q98 62 108 62 L140 62 Q150 62 156 72 L170 94 Q178 96 180 104 L180 120 Z', k.light) +
+      p('M110 70 L138 70 Q144 70 148 76 L160 94 L110 94 Z', k.ink) +
+      r(18, 118, 166, 8, k.ink, 'rx="3"') +
+      c(52, 130, 17, k.ink) + c(52, 130, 7, k.light) +
+      c(150, 130, 17, k.ink) + c(150, 130, 7, k.light) +
+      l(34, 92, 34, 78, 'stroke-width="6" stroke-linecap="round"') +
+      l(34, 78, 78, 72, 'stroke-width="6" stroke-linecap="round"'),
+  },
+  'aerial-bomb': {
+    label: 'Bomb (dropped from the air)',
+    aliases: ['aerial bomb', 'air bomb', 'bomb drop', 'dropped bomb', 'airburst bomb', 'guided bomb'],
+    draw: (k) =>
+      // Nose first, the way it falls: a rounded body narrowing to a tail with four fins.
+      p('M100 18 Q128 30 128 80 Q128 126 112 146 L88 146 Q72 126 72 80 Q72 30 100 18 Z', k.light) +
+      r(74, 70, 52, 9, k.accent) +
+      p('M88 140 L66 182 L100 168 L134 182 L112 140 Z', k.mid) +
+      l(100, 146, 100, 176, 'stroke-width="6" stroke-linecap="round"'),
+  },
+  warhead: {
+    label: 'Nuclear bomb',
+    aliases: ['nuclear weapon', 'nuclear weapons', 'atomic bomb', 'nuke', 'nukes', 'bomb', 'bombs', 'nuclear device', 'warheads'],
+    draw: (k) =>
+      e(96, 104, 58, 40, k.mid) +
+      p('M150 94 L182 72 L186 82 L164 104 L186 126 L182 136 L150 114 Z', k.light) +
+      r(58, 94, 12, 20, k.light, 'rx="3"') +
+      c(96, 104, 16, k.light) + c(96, 104, 5, k.accent),
+  },
+  radiation: {
+    label: 'Radiation sign',
+    aliases: ['nuclear', 'radioactive', 'nuclear programme', 'nuclear program', 'enrichment', 'uranium', 'nuclear site', 'reactor', 'nuclear test'],
+    draw: (k) => {
+      const blade = (angle: number) => {
+        const a1 = ((angle - 30 - 90) * Math.PI) / 180;
+        const a2 = ((angle + 30 - 90) * Math.PI) / 180;
+        const inner = 22;
+        const outer = 72;
+        const pt = (radius: number, a: number) => `${(100 + radius * Math.cos(a)).toFixed(1)} ${(100 + radius * Math.sin(a)).toFixed(1)}`;
+        return p(`M${pt(inner, a1)} L${pt(outer, a1)} A${outer} ${outer} 0 0 1 ${pt(outer, a2)} L${pt(inner, a2)} A${inner} ${inner} 0 0 0 ${pt(inner, a1)} Z`, k.accent);
+      };
+      return c(100, 100, 86, k.light) + blade(0) + blade(120) + blade(240) + c(100, 100, 14, k.accent);
+    },
+  },
+  soldier: {
+    label: 'Soldier',
+    aliases: ['infantryman', 'trooper', 'serviceman', 'combatant'],
+    draw: (k) =>
+      p('M76 40 Q76 14 100 14 Q124 14 124 40 L130 44 L70 44 Z', k.mid) +
+      c(100, 54, 18, k.light) +
+      r(70, 76, 60, 74, k.mid, 'rx="16"') +
+      r(78, 146, 18, 42, k.mid, 'rx="8"') + r(104, 146, 18, 42, k.mid, 'rx="8"') +
+      l(136, 70, 136, 168, 'stroke-width="6" stroke-linecap="round"') +
+      c(100, 104, 5, k.accent),
+  },
+  troops: {
+    label: 'Troops',
+    aliases: ['soldiers', 'army', 'armies', 'infantry', 'forces', 'troop', 'military', 'brigade', 'division', 'battalion', 'regiment'],
+    draw: (k) => {
+      const one = (x: number, y: number, s: number, fill: string) =>
+        p(`M${x - 18 * s} ${y + 16 * s} Q${x - 18 * s} ${y - 4 * s} ${x} ${y - 4 * s} Q${x + 18 * s} ${y - 4 * s} ${x + 18 * s} ${y + 16 * s} L${x + 22 * s} ${y + 19 * s} L${x - 22 * s} ${y + 19 * s} Z`, k.mid) +
+        c(x, y + 28 * s, 13 * s, k.light) +
+        r(x - 22 * s, y + 44 * s, 44 * s, 56 * s, fill, `rx="${12 * s}"`);
+      return one(50, 62, 0.85, k.mid) + one(150, 62, 0.85, k.mid) + one(100, 46, 1, k.mid) + c(100, 120, 5, k.accent);
+    },
+  },
+  paratrooper: {
+    label: 'Paratrooper',
+    aliases: ['paratroopers', 'parachute', 'airborne', 'para', 'paras', 'airdrop'],
+    draw: (k) =>
+      p('M24 82 Q100 -6 176 82 Q150 70 126 82 Q100 70 74 82 Q50 70 24 82 Z', k.light) +
+      l(28, 80, 92, 136, 'stroke-width="3"') + l(74, 82, 96, 136, 'stroke-width="3"') + l(126, 82, 104, 136, 'stroke-width="3"') + l(172, 80, 108, 136, 'stroke-width="3"') +
+      c(100, 140, 10, k.light) + r(88, 152, 24, 30, k.mid, 'rx="8"') +
+      c(100, 56, 5, k.accent),
+  },
+  bunker: {
+    label: 'Bunker',
+    aliases: ['bunkers', 'fortification', 'fortifications', 'fort', 'pillbox', 'defences', 'defenses', 'defensive line', 'wall', 'redoubt'],
+    draw: (k) =>
+      p('M22 156 L22 112 Q22 64 100 64 Q178 64 178 112 L178 156 Z', k.mid) +
+      r(58, 104, 84, 12, k.ink, 'rx="4"') +
+      r(14, 156, 172, 14, k.light) +
+      p('M40 156 L40 136 L60 136 L60 156 M140 156 L140 136 L160 136 L160 156', 'none', 'stroke-width="3"') +
+      c(100, 86, 5, k.accent),
+  },
+  'drainage-pipe': {
+    label: 'Drainage pipe',
+    aliases: ['pipe', 'pipes', 'drainage pipe', 'drainage pipes', 'drain', 'drains', 'culvert', 'culverts', 'sewer', 'sewer pipe', 'storm drain', 'tunnel'],
+    // A concrete pipe running under a road: the road slab on top, the pipe's body going back, its dark round mouth.
+    draw: (k) =>
+      r(12, 70, 176, 16, k.light, 'rx="3"') +
+      p('M20 86 L180 86 L172 100 L28 100 Z', k.mid) +
+      p('M70 104 L156 104 Q178 104 178 138 Q178 172 156 172 L70 172 Z', k.mid) +
+      e(70, 138, 38, 36, k.light) +
+      e(70, 138, 26, 25, k.hole ?? k.ink) +
+      p('M44 134 Q46 116 62 112', 'none', 'stroke-width="3" stroke-linecap="round" opacity="0.5"') +
+      r(12, 172, 176, 10, k.light, 'rx="3"'),
+  },
+  radar: {
+    label: 'Radar',
+    aliases: ['radar station', 'early warning', 'surveillance', 'air defence', 'air defense', 'sam', 'anti-aircraft'],
+    draw: (k) =>
+      p('M40 60 Q100 40 140 110 Q90 128 40 60 Z', k.light) +
+      l(90, 86, 118, 64, 'stroke-width="4"') + c(120, 62, 6, k.accent) +
+      l(92, 98, 100, 150, 'stroke-width="7"') +
+      p('M64 178 L100 146 L136 178 Z', k.mid) +
+      p('M132 30 Q156 40 160 64 M144 20 Q176 34 178 66', 'none', 'stroke-width="4" stroke-linecap="round"'),
+  },
+  satellite: {
+    label: 'Satellite',
+    aliases: ['satellites', 'spy satellite', 'reconnaissance', 'satellite image', 'imagery', 'orbit'],
+    draw: (k) =>
+      r(14, 82, 56, 36, k.mid) + l(28, 82, 28, 118, 'stroke-width="2"') + l(42, 82, 42, 118, 'stroke-width="2"') + l(56, 82, 56, 118, 'stroke-width="2"') +
+      r(130, 82, 56, 36, k.mid) + l(144, 82, 144, 118, 'stroke-width="2"') + l(158, 82, 158, 118, 'stroke-width="2"') + l(172, 82, 172, 118, 'stroke-width="2"') +
+      l(70, 100, 82, 100, 'stroke-width="4"') + l(118, 100, 130, 100, 'stroke-width="4"') +
+      r(82, 76, 36, 48, k.light, 'rx="6"') +
+      p('M100 124 L100 144 M86 160 Q100 140 114 160', 'none', 'stroke-width="4"') +
+      c(100, 100, 5, k.accent),
+  },
   unemployment: {
     label: 'Unemployment',
     aliases: ['jobless', 'layoffs', 'recession', 'labour market', 'labor market'],
@@ -624,10 +900,10 @@ export function iconDataUrl(id: string, colors: IconColors = DEFAULT_ICON_COLORS
   const name = id.startsWith(ICON_PREFIX) ? id.slice(ICON_PREFIX.length) : id;
   const def = ICONS[name];
   if (!def) return null;
-  const key = `${name}|${colors.ink}|${colors.light}|${colors.mid}|${colors.accent}|${colors.alternate ?? colors.mid}`;
+  const key = `${name}|${colors.ink}|${colors.light}|${colors.mid}|${colors.accent}|${colors.alternate ?? colors.mid}|${colors.line ?? 3.5}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="400" height="400"><g stroke="${colors.ink}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">${def.draw(colors)}</g></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="400" height="400"><g stroke="${colors.ink}" stroke-width="${colors.line ?? 3.5}" stroke-linejoin="round" stroke-linecap="round">${def.draw(colors)}</g></svg>`;
   const url = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
   cache.set(key, url);
   return url;
@@ -642,7 +918,7 @@ export function iconMarkup(id: string, colors: IconColors = DEFAULT_ICON_COLORS)
   const name = id.startsWith(ICON_PREFIX) ? id.slice(ICON_PREFIX.length) : id;
   const def = ICONS[name];
   if (!def) return null;
-  return `<g stroke="${colors.ink}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">${def.draw(colors)}</g>`;
+  return `<g stroke="${colors.ink}" stroke-width="${colors.line ?? 3.5}" stroke-linejoin="round" stroke-linecap="round">${def.draw(colors)}</g>`;
 }
 
 export const isBuiltInIcon = (id: string | null | undefined): id is string => Boolean(id && id.startsWith(ICON_PREFIX));

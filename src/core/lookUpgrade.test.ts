@@ -35,7 +35,7 @@ describe('moving older work onto the Marginal Notes look', () => {
     // The current default motion colours, whatever they are (the flat infographic look since schema 10).
     expect(after.content.palette).toEqual(defaultMotionPalette());
     expect(after.content.echo.enabled).toBe(false);
-    expect(after.content.elements.find((element) => element.text === 'German industry')?.textStyle).toBe('highlight');
+    expect(after.content.elements.find((element) => element.text === 'German industry')?.textStyle).toBe('tag');
     expect(needsLookUpgrade(after)).toBe(false);
     expect(upgradeLook(after)).toBe(after);
   });

@@ -17,6 +17,47 @@ import { ModulePlaceholder } from './ModulePlaceholder';
 import { Notice } from './primitives';
 import { Timeline } from './Timeline';
 import { ArticleDrawingLayer, ArticleToolbar } from './ArticleDrawing';
+import { RenderControls } from './RenderControls';
+import { requestEditBuild } from './MotionEditor';
+import { COMPOSITION_LABEL } from '../core/types';
+import { durationInSeconds, formatSeconds, validateFilename, validateOutputDirectory } from '../core/utils';
+import { Hammer } from 'lucide-react';
+
+/**
+ * The bar over the preview: what is on screen and how long it runs, with the actions you reach for
+ * while watching it — Build on the Edit page, and Render MP4 on every page.
+ */
+const StageToolbar: React.FC<{ project: Project; module: string; isMotion: boolean }> = ({ project, module, isMotion }) => {
+  const filenameError = validateFilename(project.exportSettings.filename);
+  const directoryError = validateOutputDirectory(project.exportSettings.outputDirectory);
+  const reason = filenameError ?? directoryError ?? undefined;
+  const label = (COMPOSITION_LABEL as Record<string, string>)[module]?.replace(' Studio', '') ?? '';
+  return (
+    <div className="flex h-11 shrink-0 items-center gap-3 border-b border-[var(--studio-border)] bg-[var(--studio-surface)] px-4">
+      <span className="text-[12px] font-semibold text-[var(--studio-ink)]">{label}</span>
+      <span className="font-mono text-[11px] text-[var(--studio-ink-muted)]">
+        {project.canvas.width}×{project.canvas.height} · {project.canvas.fps}fps · {formatSeconds(durationInSeconds(project.canvas))}
+      </span>
+      <div className="ml-auto flex items-center gap-2">
+        {isMotion ? (
+          <button
+            type="button"
+            onClick={requestEditBuild}
+            title="Build the beats again (Ctrl or ⌘ + Enter in the beats)"
+            className="flex items-center gap-1.5 rounded-sm border border-[var(--studio-border)] px-3 py-1.5 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)]"
+          >
+            <Hammer size={12} strokeWidth={2} />
+            Build
+          </button>
+        ) : null}
+        <span className="hidden max-w-[180px] truncate font-mono text-[11px] text-[var(--studio-ink-muted)] xl:inline" title="Change the name and folder under Export">
+          {project.exportSettings.filename}
+        </span>
+        <RenderControls project={project} disabled={!!reason} disabledReason={reason} compact />
+      </div>
+    </div>
+  );
+};
 
 function useElementSize<T extends HTMLElement>() {
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -248,6 +289,7 @@ export const EditorStage: React.FC = () => {
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-[var(--studio-bg)]">
+      <StageToolbar project={project} module={module} isMotion={isMotionModule} />
       {isArticleModule ? <ArticleToolbar /> : null}
       <div className="flex flex-1 items-center justify-center overflow-hidden p-6">
         <div ref={stageRef} className="flex h-full w-full items-center justify-center">

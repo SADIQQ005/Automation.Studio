@@ -29,8 +29,13 @@ import { CHROME_MODE, RENDER_ENTRY, compositionIdFor } from '../src/core/render'
  * "Waiting for root component to load".
  */
 const RENDER_TIMEOUT_MS = Number(process.env.RENDER_TIMEOUT_MS) || 180_000;
-/** Serial software drawing avoids competing browser paints and keeps memory predictable. */
-const RENDER_CONCURRENCY = Number(process.env.RENDER_CONCURRENCY) || 1;
+/**
+ * How many pages draw frames at once: half the processor cores, up to four
+ * (four on an 8-core M2). Every frame is still checked afterwards and any
+ * broken one redrawn, so drawing in parallel cannot let a bad frame through.
+ * Set RENDER_CONCURRENCY=1 to draw one frame at a time again.
+ */
+const RENDER_CONCURRENCY = Number(process.env.RENDER_CONCURRENCY) || Math.max(1, Math.min(4, Math.floor(os.cpus().length / 2)));
 
 const RENDER_CHROMIUM_OPTIONS = {
   gl: (process.env.RENDER_GL as 'swangle' | 'angle' | 'egl' | 'swiftshader' | 'vulkan' | 'angle-egl' | undefined) ?? 'swangle',

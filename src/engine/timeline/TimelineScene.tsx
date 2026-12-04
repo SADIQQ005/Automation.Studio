@@ -1,3 +1,4 @@
+import { typographyVars } from '../../core/fonts';
 import React from 'react';
 import { AbsoluteFill, useCurrentFrame } from 'remotion';
 import type { TimelineProject } from '../../core/types';
@@ -55,6 +56,7 @@ const StripTimeline: React.FC<{ project: TimelineProject }> = ({ project }) => {
       style={{
         backgroundColor: sceneBackground,
         fontFamily: theme.typography.body,
+        ...typographyVars(theme.typography),
         color: adaptive.colors.ink,
       }}
     >

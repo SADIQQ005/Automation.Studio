@@ -1,0 +1,20 @@
+# Gaddafi · Draft 3 · Sequence 02 v4 (cold open: "A few of the survivors…" to "…where his life began.") · times start at 0:00
+# The map carries the whole sequence; the only archive picture is Gaddafi's real photo on his badge.
+# "start close" picks the map up where Sequence 01 left it (green, tilted, fighters standing), with no fly-in.
+# Times are estimates: shift them to the recorded voice-over.
+
+0:00 grade faded
+0:00 map | cut | start close
+0:00 > Libya | names | keep camera
+0:00.1 > Pipes 31.17, 16.42 | no labels | zoom 300 | 3d | keep previous | [PORTRAIT:libyan-fighters-sirte-2011] at 31.06, 16.22 | [PORTRAIT:libyan-fighters-sirte-2011] at 31.02, 16.52 | [PORTRAIT:libyan-fighters-sirte-2011] at 31.12, 16.62
+0:01.2 > Pipes 31.17, 16.42 | no labels | keep camera | keep previous | no highlight | measure 31.19, 16.50 -> 31.17, 16.42 dotted flow over 3s no label
+0:04.4 > Pipes 31.17, 16.42 | no labels | keep camera | keep previous | no highlight | site "DRAINAGE PIPES" at 31.17, 16.42 left
+0:09.2 > Pipes 31.17, 16.42 | no labels | keep camera | keep previous | no highlight | pulse at 31.17, 16.42
+0:12.6-0:16.4 typed "RULED LIBYA FOR 42 YEARS" | condensed | one line
+0:15.6 > Pipes 31.17, 16.42 | no labels | zoom 400 | 3d | keep previous | no highlight | pulse at 31.17, 16.42
+0:20.4 > Pipes 31.17, 16.42 | no labels | keep camera | keep previous | no highlight | for 3s | [PORTRAIT:libyan-fighters-sirte-2011] at 31.06, 16.22 -> 31.125, 16.39 | [PORTRAIT:libyan-fighters-sirte-2011] at 31.02, 16.52 -> 31.115, 16.445 | [PORTRAIT:libyan-fighters-sirte-2011] at 31.12, 16.62 -> 31.145, 16.49
+0:28.5 > Pipes 31.17, 16.42 | no labels | keep camera | keep previous | no highlight | [PORTRAIT:gaddafi-2011] "MUAMMAR GADDAFI" at 31.17, 16.42
+0:31.2 > Libya | names | zoom 5 | flat | clear | [PORTRAIT:gaddafi-2011] "MUAMMAR GADDAFI" at 27.2, 17.6
+0:36 > Libya | names | era 1938 | keep camera | clear
+0:39.6 > Sirte 31.21, 16.59 | names | zoom 40 | 3d | era 1938 | keep previous | pulse at 30.95, 16.55
+0:46.5 end | dip

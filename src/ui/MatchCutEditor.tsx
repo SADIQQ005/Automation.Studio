@@ -19,6 +19,7 @@ import { mediaUrl } from '../core/vintage/media';
 import { MATCH_CUT_LIMITS, MATCH_CUT_PRESETS, defaultMatchCutShot, matchCutPresetById } from '../core/matchcut/defaults';
 import { cutWindow, fitRect, rampAt, rampMidpoint } from '../core/matchcut/transition';
 import { shotAsset, validateMatchCut } from '../core/matchcut/validate';
+import { DropTarget } from './FileDrop';
 import { cn } from '../core/utils';
 import { ColorField, Notice, NumberField, SegmentedControl, SliderField, TextAreaField, TextField, ToggleRow } from './primitives';
 import { cardStarts, customMatches } from '../core/matchcut/words';
@@ -192,14 +193,16 @@ const ShotCard: React.FC<{ project: MatchCutProject; side: Side; title: string; 
       <p className="mb-2 text-[11px] leading-snug text-[var(--studio-ink-muted)]">{note}</p>
       <input ref={imageInput} type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" className="hidden" onChange={(event) => { void importImage(event.target.files?.[0]); event.target.value = ''; }} />
       <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm" className="hidden" onChange={(event) => { void importVideo(event.target.files?.[0]); event.target.value = ''; }} />
-      <div className="mb-2 grid grid-cols-2 gap-2">
-        <button type="button" className={button} disabled={busy !== null} onClick={() => imageInput.current?.click()}>
-          <Upload size={13} strokeWidth={2} /> Image
-        </button>
-        <button type="button" className={button} disabled={busy !== null} onClick={() => videoInput.current?.click()}>
-          <Upload size={13} strokeWidth={2} /> Video
-        </button>
-      </div>
+      <DropTarget accept="image/png,image/jpeg,.png,.jpg,.jpeg,video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm" disabled={busy !== null} onFiles={(files) => { const file = files[0]; if (/^video\/|\.(mp4|m4v|mov|webm)$/i.test(file.type || file.name) || /\.(mp4|m4v|mov|webm)$/i.test(file.name)) void importVideo(file); else void importImage(file); }} label={`Drop the image or video for ${title.toLowerCase()}`} className="mb-2">
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className={button} disabled={busy !== null} onClick={() => imageInput.current?.click()}>
+            <Upload size={13} strokeWidth={2} /> Image
+          </button>
+          <button type="button" className={button} disabled={busy !== null} onClick={() => videoInput.current?.click()}>
+            <Upload size={13} strokeWidth={2} /> Video
+          </button>
+        </div>
+      </DropTarget>
       {busy ? <Notice tone="pending">{busy}</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
 

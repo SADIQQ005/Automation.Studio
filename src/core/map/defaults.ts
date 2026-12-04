@@ -29,7 +29,7 @@ export function mapItemId(prefix: string): string {
 }
 
 export const MAP_ZOOM_MIN = 0.5;
-export const MAP_ZOOM_MAX = 60;
+export const MAP_ZOOM_MAX = 400;
 export const MAP_STAGGER_MAX = 600;
 
 export function defaultLabelStyle(overrides: Partial<MapLabelStyle> = {}): MapLabelStyle {

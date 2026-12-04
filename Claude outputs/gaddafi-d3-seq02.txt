@@ -1,0 +1,15 @@
+# Gaddafi · Draft 3 · Sequence 02 (cold open: "A few of the survivors…" to "…where his life began.") · times start at 0:00
+# Muted cold-open grade carries on (the bookend); full colour comes back with Chapter 1 in Sequence 03.
+# Times are estimates at a calm reading pace: shift them to the recorded voice-over.
+
+0:00 grade faded
+0:00 shot "Survivors running fields" | cut | drift left | handheld | dust
+0:04.3 shot "Concrete drainage pipe" | cut | push in | focus 50% 60%
+0:09.2 shot "Pipe interior darkness" | dissolve | push in | fog
+0:12.6 typed "RULED LIBYA FOR 42 YEARS" | condensed | one line
+0:15.6 shot "Hand on pipe wall" | cut | push in | focus pull
+0:20.4 shot "Fighters at pipe mouth" | cut | punch in | handheld | dust
+0:26.2 shot "Concrete drainage pipe" | dissolve 1.2s | pull out | backdrop
+0:28.5 person "MUAMMAR GADDAFI" "RULED LIBYA, 1969 – 2011" | image "Gaddafi 2009"
+0:35.8 shot "Libyan desert dusk" | dissolve 1.6s | push in
+0:47 end | dip

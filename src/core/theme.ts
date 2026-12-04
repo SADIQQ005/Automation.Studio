@@ -1,5 +1,5 @@
 import type { ThemeSettings } from './types';
-import { SANS_FONT_STACK, SERIF_FONT_STACK } from './fonts';
+import { DEFAULT_FONT_PAIR, pairTypography } from './fonts';
 
 export const THEMES: ThemeSettings[] = [
   {
@@ -17,11 +17,7 @@ export const THEMES: ThemeSettings[] = [
       highlight: '#FFDF5E',
       series: ['#1E2840', '#5B7DB1', '#E0A526', '#3F8C84', '#8A5A7A'],
     },
-    typography: {
-      display: SERIF_FONT_STACK,
-      body: SANS_FONT_STACK,
-      mono: 'ui-monospace, SFMono-Regular, monospace',
-    },
+    typography: pairTypography(DEFAULT_FONT_PAIR.id),
   },
   {
     id: 'documentary-warm',
@@ -38,11 +34,7 @@ export const THEMES: ThemeSettings[] = [
       highlight: '#F2C9A6',
       series: ['#202020', '#D97736', '#6B6862', '#4E7C7B', '#A63D2F'],
     },
-    typography: {
-      display: SANS_FONT_STACK,
-      body: SANS_FONT_STACK,
-      mono: 'ui-monospace, SFMono-Regular, monospace',
-    },
+    typography: pairTypography(DEFAULT_FONT_PAIR.id),
   },
   {
     id: 'minimalist-economics',
@@ -59,11 +51,7 @@ export const THEMES: ThemeSettings[] = [
       highlight: '#C8D9ED',
       series: ['#1D4E89', '#101418', '#5C6670', '#2E7D6E', '#9A3B3B'],
     },
-    typography: {
-      display: SANS_FONT_STACK,
-      body: SANS_FONT_STACK,
-      mono: 'ui-monospace, SFMono-Regular, monospace',
-    },
+    typography: pairTypography(DEFAULT_FONT_PAIR.id),
   },
   {
     id: 'bold-editorial',
@@ -80,11 +68,7 @@ export const THEMES: ThemeSettings[] = [
       highlight: '#4A2A18',
       series: ['#F5F3EE', '#FF5A1F', '#9C9890', '#5BB3A7', '#E0B341'],
     },
-    typography: {
-      display: SANS_FONT_STACK,
-      body: SANS_FONT_STACK,
-      mono: 'ui-monospace, SFMono-Regular, monospace',
-    },
+    typography: pairTypography(DEFAULT_FONT_PAIR.id),
   },
   {
     id: 'archival-document',
@@ -101,11 +85,7 @@ export const THEMES: ThemeSettings[] = [
       highlight: '#E4CFA8',
       series: ['#2B2118', '#8A5A2B', '#7A6A55', '#4C6B57', '#8C3B2E'],
     },
-    typography: {
-      display: SANS_FONT_STACK,
-      body: SANS_FONT_STACK,
-      mono: 'ui-monospace, SFMono-Regular, monospace',
-    },
+    typography: pairTypography(DEFAULT_FONT_PAIR.id),
   },
 ];
 

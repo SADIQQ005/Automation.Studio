@@ -9,6 +9,7 @@ import { iconMarkup } from '../../core/motion/icons';
 import { flagMarkup } from '../../core/infographic/flags';
 import { shade } from '../../core/map/palettes';
 import { measureText, PLATE_FONT_STACK } from './measure';
+import { BadgeImage, type BadgeTint } from './BadgeImage';
 
 /**
  * Hexagon badges on the map: a person's photo tinted in their side's colour,
@@ -41,11 +42,11 @@ function flagShift(iso2: string, width: number): number {
 }
 
 /** A picture covering the badge square at its framing, clipped to the badge outline. */
-const Framed: React.FC<{ href: string; box: number; asset: AssetRef; framing: MapAssetFraming; clip: string; filter?: string }> = ({ href, box, asset, framing, clip, filter }) => {
+const Framed: React.FC<{ href: string; box: number; asset: AssetRef; framing: MapAssetFraming; clip: string; filter?: string; tint?: BadgeTint | null }> = ({ href, box, asset, framing, clip, filter, tint }) => {
   const rect = coverRect(box, asset.width, asset.height, framing);
   return (
     <g clipPath={`url(#${clip})`}>
-      <image href={href} x={rect.x} y={rect.y} width={rect.width} height={rect.height} preserveAspectRatio="none" filter={filter} />
+      <BadgeImage href={href} x={rect.x} y={rect.y} width={rect.width} height={rect.height} preserveAspectRatio="none" filter={filter} tint={tint} />
     </g>
   );
 };
@@ -73,6 +74,10 @@ interface BadgeFrame {
   exit: number;
   /** How much the camera pulling back has shrunk it, 0.45 to 1. */
   shrink: number;
+  /** On a tilted map: the badge's place on the ground, below where it floats. */
+  ground: Point | null;
+  /** A moving badge: where it set off from and where it is now on the ground, for its dotted trail. */
+  trail: [Point, Point] | null;
 }
 
 /** How much a badge shrinks when the camera is wider than where it was placed: with the map, but never below 45%. */
@@ -87,19 +92,41 @@ function badgeFrames(
   scale: number,
   screen: (lon: number, lat: number) => Point | null,
   zoom: number,
+  lift: number,
 ): BadgeFrame[] {
   const out: BadgeFrame[] = [];
   for (const badge of badges) {
     if (!badge.enabled) continue;
-    const at = screen(badge.place.lon, badge.place.lat);
+    // A moving badge (troops closing in) eases from its place to where it is going.
+    const moving = badge.moveTo && badge.moveStart != null;
+    const travel = moving ? (badge.moveFrames === 0 ? 1 : easeInOutCubic(clamp01((frame - badge.moveStart!) / Math.max(1, badge.moveFrames ?? 84)))) : 0;
+    const lon = moving ? badge.place.lon + (badge.moveTo!.lon - badge.place.lon) * travel : badge.place.lon;
+    const lat = moving ? badge.place.lat + (badge.moveTo!.lat - badge.place.lat) * travel : badge.place.lat;
+    const at = screen(lon, lat);
     if (!at) continue;
+    const origin = moving && travel > 0 ? screen(badge.place.lon, badge.place.lat) : null;
+    // A badge with no entrance (a map that opens close) is simply there from its first frame.
     const duration = Math.max(1, badge.timing.durationInFrames);
-    const raw = clamp01((frame - badge.timing.startFrame) / duration);
+    const raw = badge.timing.durationInFrames <= 0 ? (frame >= badge.timing.startFrame ? 1 : 0) : clamp01((frame - badge.timing.startFrame) / duration);
     const exit = exitFactorAt(frame, badge.exitFrame, badge.exitDuration, badge.timing);
     // Pulling back wider, the badge and its nudge shrink with the map, so badges kept from a closer
     // shot stay where they were and do not swallow the wider view.
     const shrink = zoomShrink(badge.baseZoom, zoom);
-    out.push({ badge, x: at[0] + badge.offsetX * scale * shrink, y: at[1] + badge.offsetY * scale * shrink, width: badge.size * scale * shrink, raw, exit, shrink });
+    const width = badge.size * scale * shrink;
+    // On a tilted map the badge stands upright on the ground at its place, like a token on a table,
+    // its foot on the spot and a soft shadow under it.
+    const rise = lift > 0 ? lift * width * 0.5 : 0;
+    out.push({
+      badge,
+      x: at[0] + badge.offsetX * scale * shrink,
+      y: at[1] + badge.offsetY * scale * shrink - rise,
+      width,
+      raw,
+      exit,
+      shrink,
+      ground: rise > 0 ? [at[0] + badge.offsetX * scale * shrink, at[1]] : null,
+      trail: origin ? [origin, at] : null,
+    });
   }
   return out;
 }
@@ -113,12 +140,14 @@ export const BadgeLayer: React.FC<{
   idPrefix: string;
   /** The camera zoom on this frame. */
   zoom?: number;
-}> = ({ content, assets, frame, canvas, screen, idPrefix, zoom = 1 }) => {
+  /** How far the map is tilted, 0 (flat) to 1: badges stand up and float above their places. */
+  lift?: number;
+}> = ({ content, assets, frame, canvas, screen, idPrefix, zoom = 1, lift = 0 }) => {
   const badges = content.badges ?? [];
   const connectors = content.connectors ?? [];
   if (badges.length === 0) return null;
   const scale = canvas.height / 1080;
-  const frames = badgeFrames(badges, frame, scale, screen, zoom);
+  const frames = badgeFrames(badges, frame, scale, screen, zoom, lift);
   const byKey = new Map<string, BadgeFrame>();
   for (const entry of frames) {
     byKey.set(entry.badge.id, entry);
@@ -132,7 +161,8 @@ export const BadgeLayer: React.FC<{
       width={canvas.width}
       height={canvas.height}
       viewBox={`0 0 ${canvas.width} ${canvas.height}`}
-      style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'visible' }}
+      // A layer of its own, so the map's moves under it never fold it in and out of other layers between frames.
+      style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'visible', willChange: 'opacity' }}
     >
       {connectors.map((connector) => (
         <Connector
@@ -145,6 +175,48 @@ export const BadgeLayer: React.FC<{
           id={`${prefix}-cn-${safeId(connector.id)}`}
         />
       ))}
+      {/* The dotted trail a moving badge leaves on the ground behind it. */}
+      {frames.map((entry) =>
+        !entry.trail || entry.raw <= 0 || entry.exit <= 0.001 ? null : (
+          <line
+            key={`${entry.badge.id}-trail`}
+            x1={entry.trail[0][0]}
+            y1={entry.trail[0][1]}
+            x2={entry.trail[1][0]}
+            y2={entry.trail[1][1]}
+            stroke="#F2EFE8"
+            strokeWidth={Math.max(1.5, 3 * scale)}
+            strokeLinecap="round"
+            strokeDasharray={`0.1 ${9 * scale}`}
+            opacity={0.85 * entry.exit}
+          />
+        ),
+      )}
+      {/* A badge standing on a tilted map casts a soft shadow on the ground behind it: a token, its own
+          hexagon laid down on the map; anything else, a soft oval. */}
+      {frames.map((entry) =>
+        !entry.ground || entry.raw <= 0 || entry.exit <= 0.001 ? null : entry.badge.kind === 'icon' && !entry.badge.bare ? (
+          <polygon
+            key={`${entry.badge.id}-shadow`}
+            points={badgePoints(entry.width * 0.98, entry.badge.sides)}
+            transform={`translate(${(entry.ground[0] + entry.width * 0.24).toFixed(2)} ${(entry.ground[1] - entry.width * 0.02).toFixed(2)}) scale(1 0.42)`}
+            fill="rgba(0,0,0,0.5)"
+            style={{ filter: `blur(${(3 * scale).toFixed(1)}px)` }}
+            opacity={Math.min(clamp01(entry.raw * 2), entry.exit)}
+          />
+        ) : (
+          <ellipse
+            key={`${entry.badge.id}-shadow`}
+            cx={entry.ground[0] + entry.width * 0.18}
+            cy={entry.ground[1] - entry.width * 0.04}
+            rx={entry.width * 0.55}
+            ry={entry.width * 0.16}
+            fill="rgba(0,0,0,0.42)"
+            style={{ filter: `blur(${(4 * scale).toFixed(1)}px)` }}
+            opacity={Math.min(clamp01(entry.raw * 2), entry.badge.exit === 'break' ? clamp01((entry.exit - 0.6) / 0.4) : entry.exit)}
+          />
+        ),
+      )}
       {frames.map((entry) =>
         entry.raw <= 0 || entry.exit <= 0.001 ? null : (
           <Badge
@@ -223,6 +295,9 @@ const Badge: React.FC<{
     } else if (badge.exit === 'flip') {
       scaleX *= Math.max(0.02, exit);
       opacity *= clamp01(exit * 2);
+    } else if (badge.exit === 'break') {
+      // The halves stay solid while they split, then fade as they fall.
+      opacity *= clamp01(exit * 1.8);
     } else opacity *= exit;
   }
 
@@ -234,12 +309,23 @@ const Badge: React.FC<{
   const half = width / 2;
 
   let body: React.ReactNode;
+  const bakedTone = badge.tint > 0 && /^#[0-9a-f]{6}$/i.test(side);
   if (badge.kind === 'portrait' && image && asset) {
     body = (
       <>
         <polygon points={points} fill={shade(side, -0.2)} />
-        <Framed href={image} box={width} asset={asset} framing={framingFor(asset, 'portrait', content)} clip={clipId} filter={badge.tint > 0 ? `url(#${tintId})` : undefined} />
-        {badge.tint > 0 ? <polygon points={points} fill={side} opacity={Math.min(0.7, badge.tint)} style={{ mixBlendMode: 'multiply' }} /> : null}
+        {/* The tone toward the side's colour is baked into the picture once (see BadgeImage): drawn live, with a
+            filter and a blended layer over a full-size photo, it sometimes dropped out of single render frames. */}
+        <Framed
+          href={image}
+          box={width}
+          asset={asset}
+          framing={framingFor(asset, 'portrait', content)}
+          clip={clipId}
+          filter={badge.tint > 0 ? `url(#${tintId})` : undefined}
+          tint={bakedTone ? { color: side, amount: badge.tint } : null}
+        />
+        {badge.tint > 0 && !bakedTone ? <polygon points={points} fill={side} opacity={Math.min(0.7, badge.tint)} style={{ mixBlendMode: 'multiply' }} /> : null}
       </>
     );
   } else if (badge.kind === 'org' && image && asset) {
@@ -250,24 +336,41 @@ const Badge: React.FC<{
       <>
         <polygon points={points} fill={side} />
         <g clipPath={`url(#${clipId})`}>
-          <image href={image} x={-inner / 2 + (0.5 - framing.x) * inner} y={-inner / 2 + (0.5 - framing.y) * inner} width={inner} height={inner} preserveAspectRatio="xMidYMid meet" />
+          <BadgeImage href={image} x={-inner / 2 + (0.5 - framing.x) * inner} y={-inner / 2 + (0.5 - framing.y) * inner} width={inner} height={inner} preserveAspectRatio="xMidYMid meet" />
         </g>
       </>
     );
   } else if (flag && (flag.asset?.dataUrl || flag.iso2)) {
     // A flag badge, or the country's flag standing in for a person or organisation with no picture yet.
     body = <FlagFill flag={flag} width={width} clip={clipId} content={content} />;
-  } else if (badge.kind === 'icon' && (image || (badge.builtIn && iconMarkup(badge.builtIn)))) {
+  } else if (badge.kind === 'icon' && badge.bare && (image || (badge.builtIn && iconMarkup(badge.builtIn)))) {
+    // Weapons and vehicles stand on the map on their own, in their side's colour, with a soft shadow.
     const markup = badge.builtIn
-      ? iconMarkup(badge.builtIn, { ink: badge.iconColor, light: badge.fillColor, mid: shade(badge.fillColor, 0.18), accent: badge.iconColor })
+      ? iconMarkup(badge.builtIn, { ink: '#262624', light: '#EEECE4', mid: shade(badge.fillColor, 0.3), accent: badge.fillColor })
+      : null;
+    body = (
+      <g style={{ filter: 'drop-shadow(0px 3px 3px rgba(0,0,0,0.35))' }}>
+        {image ? (
+          <BadgeImage href={image} x={-width * 0.5} y={-width * 0.5} width={width} height={width} preserveAspectRatio="xMidYMid meet" />
+        ) : (
+          <svg x={-width * 0.55} y={-width * 0.55} width={width * 1.1} height={width * 1.1} viewBox="0 0 200 200" dangerouslySetInnerHTML={{ __html: markup ?? '' }} />
+        )}
+      </g>
+    );
+  } else if (badge.kind === 'icon' && (image || (badge.builtIn && iconMarkup(badge.builtIn)))) {
+    // A token: the symbol as one solid silhouette in the token's symbol colour (an opening, like a pipe's
+    // mouth, cut out in the token's colour), like a counter on a war-game board.
+    const sym = badge.iconColor;
+    const markup = badge.builtIn
+      ? iconMarkup(badge.builtIn, { ink: sym, light: sym, mid: sym, accent: sym, alternate: sym, hole: badge.fillColor, line: 6 })
       : null;
     body = (
       <>
         <polygon points={points} fill={badge.fillColor} />
         {image ? (
-          <image href={image} x={-width * 0.31} y={-width * 0.31} width={width * 0.62} height={width * 0.62} preserveAspectRatio="xMidYMid meet" />
+          <BadgeImage href={image} x={-width * 0.32} y={-width * 0.32} width={width * 0.64} height={width * 0.64} preserveAspectRatio="xMidYMid meet" />
         ) : (
-          <svg x={-width * 0.33} y={-width * 0.33} width={width * 0.66} height={width * 0.66} viewBox="0 0 200 200" dangerouslySetInnerHTML={{ __html: markup ?? '' }} />
+          <svg x={-width * 0.34} y={-width * 0.34} width={width * 0.68} height={width * 0.68} viewBox="0 0 200 200" dangerouslySetInnerHTML={{ __html: markup ?? '' }} />
         )}
       </>
     );
@@ -298,7 +401,7 @@ const Badge: React.FC<{
 
   // The label plate slides out from under the badge once the badge is mostly in.
   const plateStart = badge.timing.startFrame + badge.timing.durationInFrames * 0.45;
-  const plateRaw = clamp01((frame - plateStart) / Math.max(4, badge.timing.durationInFrames * 0.8));
+  const plateRaw = badge.timing.durationInFrames <= 0 ? 1 : clamp01((frame - plateStart) / Math.max(4, badge.timing.durationInFrames * 0.8));
   const label = badge.label.trim().toLocaleUpperCase();
 
   if (part === 'plate') {
@@ -329,20 +432,60 @@ const Badge: React.FC<{
         ) : null}
       </defs>
       {badge.halo ? <circle r={width * 1.05} fill={`url(#${haloId})`} opacity={inner} /> : null}
-      <g transform={`scale(${(scaleAll * scaleX).toFixed(4)} ${scaleAll.toFixed(4)})`}>
-        <g opacity={inner}>{body}</g>
-        {rim > 0 ? (
-          <polygon
-            points={points}
-            fill="none"
-            stroke={badge.rimColor}
-            strokeWidth={rim}
-            strokeLinejoin="round"
-            strokeDasharray={rimDraw < 1 ? `${perimeter * rimDraw} ${perimeter}` : undefined}
-          />
-        ) : null}
-      </g>
+      {breakPieces(
+        badge.exit === 'break' && exit < 1 ? 1 - exit : 0,
+        width,
+        id,
+        <g transform={`scale(${(scaleAll * scaleX).toFixed(4)} ${scaleAll.toFixed(4)})`}>
+          <g opacity={inner}>{body}</g>
+          {rim > 0 && !(badge.kind === 'icon' && badge.bare) ? (
+            <polygon
+              points={points}
+              fill="none"
+              stroke={badge.rimColor}
+              strokeWidth={rim}
+              strokeLinejoin="round"
+              strokeDasharray={rimDraw < 1 ? `${perimeter * rimDraw} ${perimeter}` : undefined}
+            />
+          ) : null}
+        </g>,
+      )}
     </g>
+  );
+};
+
+/**
+ * A badge hit by a strike: a jagged crack runs down it and the two halves tip apart and fall.
+ * At 0 the badge is drawn whole.
+ */
+const breakPieces = (amount: number, width: number, id: string, whole: React.ReactElement): React.ReactNode => {
+  if (amount <= 0) return whole;
+  const w = width;
+  const crack = [[0.08, -0.7], [-0.07, -0.3], [0.06, -0.02], [-0.05, 0.3], [0.05, 0.7]].map(([cx, cy]) => `${(cx * w).toFixed(1)},${(cy * w).toFixed(1)}`);
+  const left = [`${-w},${-w}`, ...crack, `${-w},${w}`].join(' ');
+  const right = [`${w},${-w}`, ...crack, `${w},${w}`].join(' ');
+  const e = 1 - (1 - Math.min(1, amount)) ** 3;
+  // A short jolt as the bomb lands, then the halves part and drop.
+  const jolt = amount < 0.12 ? Math.sin(amount * 120) * w * 0.03 : 0;
+  const pieces = [
+    { key: 'l', clip: left, dx: -0.34 * w * e + jolt, dy: 0.28 * w * e * e, turn: -16 * e },
+    { key: 'r', clip: right, dx: 0.34 * w * e + jolt, dy: 0.36 * w * e * e, turn: 13 * e },
+  ];
+  return (
+    <>
+      <defs>
+        {pieces.map((piece) => (
+          <clipPath key={piece.key} id={`${id}-half-${piece.key}`}>
+            <polygon points={piece.clip} />
+          </clipPath>
+        ))}
+      </defs>
+      {pieces.map((piece) => (
+        <g key={piece.key} transform={`translate(${piece.dx.toFixed(2)} ${piece.dy.toFixed(2)}) rotate(${piece.turn.toFixed(2)})`}>
+          <g clipPath={`url(#${id}-half-${piece.key})`}>{whole}</g>
+        </g>
+      ))}
+    </>
   );
 };
 

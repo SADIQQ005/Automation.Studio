@@ -1,5 +1,4 @@
 import React from 'react';
-import { SERIF_FONT_STACK } from '../../core/fonts';
 import type { ChartMoment, ChartMomentSide, ThemeColors } from '../../core/types';
 import type { PlotLayout } from '../../core/chart/geometry';
 import {
@@ -174,8 +173,8 @@ const Label: React.FC<{
           strokeWidth={8}
           strokeLinejoin="round"
           paintOrder="stroke"
-          // Call-outs read as notes written on the chart.
-          fontFamily={SERIF_FONT_STACK}
+          // Call-outs read as notes written on the chart, in the font pair's accent face.
+          style={{ fontFamily: 'var(--font-accent, var(--font-display))' }}
         >
           {line}
         </text>

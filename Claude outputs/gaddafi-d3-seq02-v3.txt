@@ -1,0 +1,25 @@
+# Gaddafi · Draft 3 · Sequence 02 v3 (cold open: "A few of the survivors…" to "…where his life began.") · times start at 0:00
+# Built as a few long, living scenes instead of a string of stills:
+#   1. one continuous map (0:00–0:25.8): the run to the pipes, the hiding place pulsing, the wounded hand inset, the fighters closing in
+#   2. the name: the dark pipe eases back and Gaddafi's card rises in just after his name is said
+#   3. his rule: four real photos settle in one by one
+#   4. the bridge: blowing sand dissolves to a desert tent, then dip to black for Chapter 1
+# "start close" picks the map up where Sequence 01 left it (green, tilted, fighters standing), with no fly-in from the world.
+# Muted cold-open grade carries on (the bookend). Times are estimates: shift them to the recorded voice-over.
+
+0:00 grade faded
+0:00 map | cut | start close
+0:00 > Libya | names | keep camera
+0:00.1 > Pipes 31.17, 16.42 | no labels | zoom 300 | 3d | keep previous | [PORTRAIT:libyan-fighters-sirte-2011] at 31.06, 16.22 | [PORTRAIT:libyan-fighters-sirte-2011] at 31.02, 16.52 | [PORTRAIT:libyan-fighters-sirte-2011] at 31.12, 16.62
+0:01.2 > Pipes 31.17, 16.42 | no labels | keep camera | keep previous | no highlight | measure 31.19, 16.50 -> 31.17, 16.42 dotted flow over 3s no label
+0:04.4 > Pipes 31.17, 16.42 | no labels | keep camera | keep previous | no highlight | site "DRAINAGE PIPES" at 31.17, 16.42 left
+0:09.2 > Pipes 31.17, 16.42 | no labels | keep camera | keep previous | no highlight | pulse at 31.17, 16.42
+0:12.6 typed "RULED LIBYA FOR 42 YEARS" | condensed | one line
+0:15.6-0:20.2 inset "Hand on pipe wall" | top left
+0:20.4 > Pipes 31.17, 16.42 | no labels | keep camera | keep previous | no highlight | for 3s | [PORTRAIT:libyan-fighters-sirte-2011] at 31.06, 16.22 -> 31.15, 16.385 | [PORTRAIT:libyan-fighters-sirte-2011] at 31.02, 16.52 -> 31.14, 16.43 | [PORTRAIT:libyan-fighters-sirte-2011] at 31.12, 16.62 -> 31.165, 16.46
+0:25.8 shot "Pipe interior darkness" | dip 0.6s | push in | backdrop
+0:28.5 person "MUAMMAR GADDAFI" "RULED LIBYA, 1969 – 2011" | image "Gaddafi 2009"
+0:31 grid "Gaddafi 1969" "Gaddafi 1986" "Gaddafi speech crowd" "Gaddafi billboard Tripoli" | cut
+0:36.6 shot "Desert wind sand" | dissolve 1s | drift left
+0:41.2 shot "AI desert tent dusk" | dissolve 1.2s | push in
+0:46.5 end | dip

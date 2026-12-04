@@ -28,8 +28,20 @@ export const BADGE_KIND_LABELS: Record<MapBadgeKind, string> = {
   icon: 'Icon',
 };
 
-/** Default sizes in pixels at 1080p: people and organisations largest, icons always smaller. */
-export const BADGE_SIZES: Record<MapBadgeKind, number> = { portrait: 166, org: 166, flag: 140, icon: 92 };
+/** Default sizes in pixels at 1080p: people and organisations largest; icons are small tokens. */
+export const BADGE_SIZES: Record<MapBadgeKind, number> = { portrait: 166, org: 166, flag: 140, icon: 88 };
+
+/**
+ * Icon tokens: small hexagons standing on the map like counters on a war-game board, a light symbol on a
+ * charcoal token for the story's own side and a charcoal symbol on an off-white token for the other side
+ * ("side b"). Soldiers, places and things are tokens; vehicles and weapons stand on the map bare.
+ */
+export const TOKEN_FILL = '#161817';
+export const TOKEN_RIM = '#3B3F3C';
+export const TOKEN_SYMBOL = '#F2EFE8';
+export const TOKEN_OTHER_FILL = '#ECE9E1';
+export const TOKEN_OTHER_RIM = '#BDB9AF';
+export const TOKEN_OTHER_SYMBOL = '#161817';
 
 export const BADGE_GOLD = '#D9B44A';
 export const BADGE_ICON_FILL = '#5A463C';
@@ -575,4 +587,21 @@ export function cutOutPlainBackground(
     if (y < height - 1) push(x, y + 1);
   }
   return true;
+}
+
+/**
+ * Weapons, vehicles and units stand on the map as drawings on their own, with
+ * no hexagon around them; other icons (a factory, sanctions) keep the hexagon.
+ */
+export const BARE_ICON_IDS = new Set(
+  [
+    'tank', 'warship', 'aircraft-carrier', 'submarine', 'fighter-jet', 'helicopter', 'drone', 'artillery', 'missile', 'warhead',
+    'satellite', 'ship', 'truck', 'car', 'electric-car', 'train', 'plane',
+  ].map((name) => `icon:${name}`),
+);
+
+/** Whether an icon badge is drawn without a hexagon: as the beat says, else by what the icon shows. */
+export function iconIsBare(builtIn: string | null, asked: boolean | null | undefined): boolean {
+  if (asked === true || asked === false) return asked;
+  return builtIn !== null && BARE_ICON_IDS.has(builtIn);
 }

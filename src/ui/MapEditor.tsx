@@ -53,6 +53,7 @@ import {
   RELIEF_SIZE_OPTIONS,
   importReliefFile,
 } from '../core/map/importRelief';
+import { DropTarget } from './FileDrop';
 import { cn } from '../core/utils';
 import { IssueList } from './IssueList';
 import {
@@ -442,10 +443,12 @@ export const MapMaterial: React.FC<{ project: MapProject }> = ({ project }) => {
           )}
           <SelectField label="Embed size" value={reliefSize} options={RELIEF_SIZE_OPTIONS} onChange={setReliefSize} />
           <div className="flex gap-2">
-            <button type="button" className={cn(smallButton, 'flex-1')} disabled={busy} onClick={() => fileInput.current?.click()}>
-              <Upload size={13} strokeWidth={2} />
-              {busy ? 'Importing…' : relief ? 'Replace relief image' : 'Import relief image'}
-            </button>
+            <DropTarget accept="image/png,image/jpeg,.png,.jpg,.jpeg" disabled={busy} hint={false} onFiles={(files) => void handleRelief(files[0])} label="Drop the relief image" className="flex-1">
+              <button type="button" className={cn(smallButton, 'w-full')} disabled={busy} onClick={() => fileInput.current?.click()}>
+                <Upload size={13} strokeWidth={2} />
+                {busy ? 'Importing…' : relief ? 'Replace relief image' : 'Import relief image'}
+              </button>
+            </DropTarget>
             {relief ? (
               <button type="button" className={smallButton} onClick={clearMapReliefAsset}>
                 Remove

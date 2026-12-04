@@ -7,6 +7,17 @@ const easeIn = (t: number): number => t * t;
 const easeOut = (t: number): number => 1 - (1 - t) * (1 - t);
 const easeInOut = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 const easeOutCubic = (t: number): number => 1 - Math.pow(1 - t, 3);
+/** Constant speed in the middle, easing in over the first and out over the last 12%. */
+const STEADY_RAMP = 0.12;
+const steady = (t: number): number => {
+  const a = STEADY_RAMP;
+  const v = 1 / (1 - a); // the cruising speed that still ends at 1
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  if (t < a) return (v * t * t) / (2 * a);
+  if (t > 1 - a) return 1 - (v * (1 - t) * (1 - t)) / (2 * a);
+  return v * (t - a / 2);
+};
 const easeInOutCubic = (t: number): number =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
@@ -17,6 +28,7 @@ export const EASING_FUNCTIONS: Record<EasingName, (t: number) => number> = {
   'ease-in-out': easeInOut,
   'ease-out-cubic': easeOutCubic,
   'ease-in-out-cubic': easeInOutCubic,
+  steady,
 };
 
 export const EASING_OPTIONS: { value: EasingName; label: string }[] = [
@@ -26,6 +38,7 @@ export const EASING_OPTIONS: { value: EasingName; label: string }[] = [
   { value: 'ease-in-out', label: 'Ease in out' },
   { value: 'ease-out-cubic', label: 'Ease out cubic' },
   { value: 'ease-in-out-cubic', label: 'Ease in out cubic' },
+  { value: 'steady', label: 'Steady (constant speed)' },
 ];
 
 export function easingFn(name: EasingName): (t: number) => number {

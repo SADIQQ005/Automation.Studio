@@ -1,0 +1,17 @@
+0:00 map | cut | start close
+0:00 > Libya | names | keep camera
+0:00.1 > West 27.4, 13.6 | no highlight | no labels | zoom 4.6 | 3d
+0:00.2 > East 27.4, 21.0 | no highlight | no labels | zoom 4.6 | 3d | pan over 3.8s
+0:03.1 year 2011
+0:04.1 > Sirte 31.21, 16.59 | names | zoom 40 | 3d
+0:04.9 > Sirte 31.21, 16.59 | no labels | keep camera | keep previous | no highlight | for 4.5s | [PORTRAIT:libyan-soldiers-2011] at 31.26, 15.80 -> 31.30, 15.55 tiny | [PORTRAIT:libyan-soldiers-2011] at 31.22, 16.05 -> 31.26, 15.80 tiny | [PORTRAIT:libyan-soldiers-2011] at 31.18, 16.30 -> 31.22, 16.05 tiny | [PORTRAIT:libyan-soldiers-2011] at 31.15, 16.55 -> 31.18, 16.30 tiny | [PORTRAIT:libyan-soldiers-2011] at 31.10, 16.78 -> 31.15, 16.55 tiny
+0:16.7 > Sirte 31.21, 16.59 | no labels | keep camera | keep previous | no highlight | [PORTRAIT:libyan-fighters-sirte-2011] at 31.50, 15.10 tiny side b | [PORTRAIT:libyan-fighters-sirte-2011] at 30.85, 15.40 tiny side b | [PORTRAIT:libyan-fighters-sirte-2011] at 30.72, 16.05 tiny side b | [PORTRAIT:libyan-fighters-sirte-2011] at 30.80, 16.70 tiny side b | [PORTRAIT:libyan-fighters-sirte-2011] at 30.95, 17.10 tiny side b
+0:27.5 > Convoy 31.22, 16.05 | no labels | no highlight | keep camera | keep previous | strike | hits 31.30, 15.55; 31.22, 16.05; 31.15, 16.55
+0:31.7 > Sirte 31.21, 16.59 | no labels | keep camera | keep previous | no highlight | for 1.5s | [PORTRAIT:libyan-soldiers-2011] at 31.26, 15.80 -> 31.05, 15.76 tiny | [PORTRAIT:libyan-soldiers-2011] at 31.18, 16.30 -> 30.96, 16.36 tiny
+0:35.3 > Sirte 31.21, 16.59 | no labels | keep camera | keep previous | no highlight | for 4s | [PORTRAIT:libyan-soldiers-2011] at 31.05, 15.76 -> 31.08, 15.80 tiny | [PORTRAIT:libyan-soldiers-2011] at 30.96, 16.36 -> 31.06, 16.01 tiny
+0:48.6 > Sirte 31.21, 16.59 | no labels | keep camera | keep previous | no highlight | [PORTRAIT:gaddafi-2011] "MUAMMAR GADDAFI" at 31.08, 16.45 small
+0:55.6 card "42 Years"
+0:57.5 > Sirte 31.21, 16.59 | no labels | keep camera | keep previous | no highlight | for 3s | [PORTRAIT:libyan-fighters-sirte-2011] at 31.50, 15.10 -> 31.14, 15.56 tiny side b | [PORTRAIT:libyan-fighters-sirte-2011] at 30.85, 15.40 -> 30.90, 15.70 tiny side b | [PORTRAIT:libyan-fighters-sirte-2011] at 30.72, 16.05 -> 30.84, 15.98 tiny side b | [PORTRAIT:libyan-fighters-sirte-2011] at 30.80, 16.70 -> 30.86, 16.38 tiny side b | [PORTRAIT:libyan-fighters-sirte-2011] at 30.95, 17.10 -> 31.02, 16.70 tiny side b
+1:01.4 > Region 30.6, 25.5 | no highlight | no labels | zoom 4.2 | 3d | pan over 2.5s | clear
+1:08.9 > Sirte 31.21, 16.59 | names | zoom 8 | 3d | keep previous | pan over 2.5s | beam | label below
+1:24.5 end

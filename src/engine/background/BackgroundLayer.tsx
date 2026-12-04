@@ -17,7 +17,9 @@ export type BackgroundLayerPart = 'texture' | 'particles' | 'vignette' | 'moving
 /** Faint notebook rules, scaled to the frame. */
 export const PaperLayer: React.FC<{ settings: BackgroundSettings; width: number; height: number; tone: 'light' | 'dark' }> = ({ settings, width, height, tone }) => {
   const ruled = Math.max(0, Math.min(100, settings.ruled ?? 0)) / 100;
-  if (ruled <= 0) return null;
+  const grid = Math.max(0, Math.min(100, settings.grid ?? 0)) / 100;
+  if (ruled <= 0 && grid <= 0) return null;
+  if (grid > 0 && ruled <= 0) return <GridLayer strength={grid} width={width} height={height} tone={tone} />;
   const scale = height / 1080;
   const gap = 60 * scale;
   const first = 90 * scale;
@@ -28,6 +30,34 @@ export const PaperLayer: React.FC<{ settings: BackgroundSettings; width: number;
       {Array.from({ length: rows }, (_, index) => (
         <rect key={index} x={0} y={first + index * gap} width={width} height={1.5 * scale} fill={`rgba(${ruleColor},${ruled.toFixed(3)})`} />
       ))}
+    </svg>
+  );
+};
+
+/**
+ * Faint graph paper: fine squares that are clearest at the left and right edges and fade
+ * out towards the middle, where the subject sits.
+ */
+const GridLayer: React.FC<{ strength: number; width: number; height: number; tone: 'light' | 'dark' }> = ({ strength, width, height, tone }) => {
+  const scale = height / 1080;
+  const cell = 46 * scale;
+  const line = tone === 'dark' ? '255,255,255' : '120,116,104';
+  const id = 'paper-grid';
+  return (
+    <svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }}>
+      <defs>
+        <pattern id={`${id}-cells`} width={cell} height={cell} patternUnits="userSpaceOnUse">
+          <path d={`M ${cell} 0 L 0 0 0 ${cell}`} fill="none" stroke={`rgba(${line},1)`} strokeWidth={1 * scale} />
+        </pattern>
+        <radialGradient id={`${id}-fade`} cx="50%" cy="50%" r="62%">
+          <stop offset="0.3" stopColor="black" />
+          <stop offset="0.95" stopColor="white" />
+        </radialGradient>
+        <mask id={`${id}-mask`}>
+          <rect width={width} height={height} fill={`url(#${id}-fade)`} />
+        </mask>
+      </defs>
+      <rect width={width} height={height} fill={`url(#${id}-cells)`} opacity={Math.min(1, strength * 1.6).toFixed(3)} mask={`url(#${id}-mask)`} />
     </svg>
   );
 };
@@ -289,7 +319,7 @@ export const BackgroundLayer: React.FC<{
   const showMoving = parts.includes('moving') && settings.movingTextureOpacity > 0;
   const glow = Math.max(0, Math.min(100, settings.glow ?? 0)) / 100;
   const showGlow = parts.includes('texture') && glow > 0;
-  const showPaper = parts.includes('paper') && (settings.ruled ?? 0) > 0;
+  const showPaper = parts.includes('paper') && ((settings.ruled ?? 0) > 0 || (settings.grid ?? 0) > 0);
 
   if (!showTexture && !showParticles && !showVignette && !showMoving && !showGlow && !showPaper) return null;
 

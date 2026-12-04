@@ -8,7 +8,7 @@ import type { Point } from './geometry';
  * lines up with the fill whatever the camera does.
  */
 
-export type SpreadShape = 'radial' | 'sweep';
+export type SpreadShape = 'radial' | 'sweep' | 'path';
 
 export interface SpreadInput {
   shape: SpreadShape;
@@ -24,6 +24,10 @@ export interface SpreadInput {
   roughness: number;
   /** Fixes the shape of the ragged edge, so every render of a frame is identical. */
   seed: number;
+  /** For a 'path' spread: the stops the front pushes through, in drawing coordinates. */
+  path?: Point[];
+  /** For a 'path' spread: 1 takes the whole country in the end; less holds a corridor along the path. */
+  reach?: number;
 }
 
 export interface SpreadShapes {
@@ -78,6 +82,8 @@ export function spreadShapes(input: SpreadInput): SpreadShapes {
   const [[x0, y0], [x1, y1]] = input.bounds;
   const rough = clamp(input.roughness, 0, 1) * AMPLITUDE;
   const drift = progress * 3;
+
+  if (input.shape === 'path' && input.path && input.path.length >= 2) return pathSpread(input, progress, rough);
 
   if (input.shape === 'radial') {
     const [ox, oy] = input.origin;
@@ -136,4 +142,69 @@ export function spreadShapes(input: SpreadInput): SpreadShapes {
     true,
   );
   return { clip, front: polyline(edge, false) };
+}
+
+/** Share of a full path spread spent pushing along the stops; the rest widens out over the country. */
+export const PATH_PUSH_SHARE = 0.78;
+
+/** How far along its path a path spread's front is at a given progress (0 to 1). */
+export function pathFrontAt(progress: number, reach = 1): number {
+  const p = clamp(progress, 0, 1);
+  return reach >= 0.999 ? Math.min(1, p / PATH_PUSH_SHARE) : p;
+}
+
+/**
+ * The front pushes along the path from its first stop, through each stop in
+ * turn, as a spearhead that widens behind it, the way an army's hold spreads
+ * out from the roads it took. Built as overlapping ragged discs (an SVG
+ * clip unions them). A full reach then widens over the whole country; a
+ * partial one holds the corridor for the next beat to carry on from.
+ */
+function pathSpread(input: SpreadInput, progress: number, rough: number): SpreadShapes {
+  const path = input.path!;
+  const reach = clamp(input.reach ?? 1, 0, 1);
+  const [[x0, y0], [x1, y1]] = input.bounds;
+  const diag = Math.max(1, Math.hypot(x1 - x0, y1 - y0));
+  const lengths = [0];
+  for (let index = 1; index < path.length; index += 1) {
+    lengths.push(lengths[index - 1] + Math.hypot(path[index][0] - path[index - 1][0], path[index][1] - path[index - 1][1]));
+  }
+  const total = lengths[lengths.length - 1];
+  const full = reach >= 0.999;
+  const along = pathFrontAt(progress, reach) * total;
+  const widen = full ? Math.max(0, (progress - PATH_PUSH_SHARE) / (1 - PATH_PUSH_SHARE)) : 0;
+  const pointAt = (distance: number): Point => {
+    let index = 1;
+    while (index < path.length - 1 && lengths[index] < distance) index += 1;
+    const span = Math.max(1e-6, lengths[index] - lengths[index - 1]);
+    const t = clamp((distance - lengths[index - 1]) / span, 0, 1);
+    const a = path[index - 1];
+    const b = path[index];
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  };
+  const tipWidth = diag * 0.04;
+  const growth = full ? 0.5 : 0.2 + 0.45 * reach;
+  // Discs sit at fixed distances along the path (plus one at the tip), each with its own fixed
+  // ragged edge, so ground already taken holds still from frame to frame and only grows.
+  // The spacing follows the size of the place, so a small island fills as one front rather than a few blobs.
+  const step = Math.max(diag * 0.004, Math.min(diag * 0.02, Math.max(total, 1e-6) / 40));
+  const distances: number[] = [];
+  for (let k = 0; k * step < along && k < 400; k += 1) distances.push(k * step);
+  distances.push(along);
+  const rings: string[] = [];
+  const SIDES = 44;
+  distances.forEach((distance, k) => {
+    const [cx, cy] = pointAt(distance);
+    const radius = tipWidth + (along - distance) * growth + widen * diag * 1.15;
+    const tip = k === distances.length - 1;
+    const seed = tip ? input.seed : (input.seed + k * 0.0713) % 1;
+    const points: Point[] = [];
+    for (let side = 0; side < SIDES; side += 1) {
+      const theta = (side / SIDES) * Math.PI * 2;
+      const r = radius * (1 + rough * 0.55 * frontNoise(theta, seed, 0));
+      points.push([cx + Math.cos(theta) * r, cy + Math.sin(theta) * r]);
+    }
+    rings.push(polyline(points, true));
+  });
+  return { clip: rings.join(''), front: '' };
 }

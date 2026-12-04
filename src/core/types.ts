@@ -25,7 +25,9 @@ export type EasingName =
   | 'ease-out'
   | 'ease-in-out'
   | 'ease-out-cubic'
-  | 'ease-in-out-cubic';
+  | 'ease-in-out-cubic'
+  /** Constant speed with a short soft start and finish: an invasion pushing on through the narration. */
+  | 'steady';
 
 export interface KeyframeTiming {
   startFrame: number;
@@ -185,7 +187,10 @@ export interface ThemeColors {
 export interface ThemeTypography {
   display: string;
   body: string;
+  /** Carries the pair's accent face. */
   mono: string;
+  /** Which of the studio's five font pairs these stacks come from. */
+  pair?: string;
 }
 
 export interface ThemeSettings {
@@ -506,6 +511,8 @@ export interface BackgroundSettings {
   ruled?: number;
   /** No longer drawn (the red margin line was removed); kept so older files still open. */
   margin?: boolean;
+  /** A faint graph-paper grid, strongest at the edges of the frame, 0 (none) to 100. */
+  grid?: number;
 }
 
 /** The studio background every section starts with: the Marginal Notes page — warm paper white, faint ruled lines. */
@@ -662,6 +669,107 @@ export interface MapCallout {
   enabled: boolean;
 }
 
+/* ---------------------------- Map shapes --------------------------- */
+
+/**
+ * Drawn in map coordinates, so they move and scale with the camera:
+ * - area: any region by its corner points (a redoubt, a beachhead, a
+ *   disputed sector), or a historical country from an era overlay
+ * - line: a front, wall, ceasefire line or parallel through any points
+ * - ring: a true-distance circle round a place (range, reach, exclusion zone)
+ * - measure: a distance line between two places with its length
+ */
+export type MapShapeKind = 'area' | 'line' | 'ring' | 'measure';
+
+export interface MapOverlayShape {
+  id: string;
+  kind: MapShapeKind;
+  /** A small light running along a drawn line or measure, again and again. */
+  flow?: boolean;
+  /** The short bars across a measure's ends; undefined shows them except on a dotted measure. */
+  showEnds?: boolean;
+  /** Shown only when set; a measure with no label shows its length. */
+  label: string;
+  /** Area outline, line path, ring centre, or the two ends of a measure. */
+  points: MapPlace[];
+  /** A historical country's outline from an era overlay, used instead of points for an area. */
+  polygons?: [number, number][][][];
+  /** The era a historic country comes from, so it fills along the map's own coastline. */
+  eraId?: string;
+  /** Ring radius in kilometres. */
+  radiusKm: number;
+  color: string;
+  /** Area fill opacity, 0 to 1 (0 is outline only). */
+  fillOpacity: number;
+  /** Diagonal stripes over the area, for occupied or contested ground. */
+  hatched: boolean;
+  /** Line width in pixels at 1080p. */
+  width: number;
+  dash: MapStrokeDash;
+  /** Lines and rings draw on along their length; areas fill in. */
+  drawOn: boolean;
+  /** Show the measured length on a measure (unless a label replaces it). */
+  showLength: boolean;
+  timing: KeyframeTiming;
+  exitFrame: number | null;
+  exitDuration: number;
+  enabled: boolean;
+}
+
+/** One country or territory in an era overlay. */
+export interface MapEraFeature {
+  name: string;
+  polygons: [number, number][][][];
+}
+
+/**
+ * The borders of another time, imported from a GeoJSON file (for example the
+ * historical-basemaps world_1938 file). While it shows, today's borders fade
+ * out so the map reads as that year.
+ */
+export interface MapEra {
+  id: string;
+  /** e.g. "world_1938": what a beat calls it with "era 1938". */
+  name: string;
+  features: MapEraFeature[];
+  /**
+   * The era's borders between countries only (no coastlines), worked out on
+   * import, so the era draws its frontiers over the map's own coastline
+   * rather than a second, coarser one.
+   */
+  borderLines?: [number, number][][];
+  borderColor: string;
+  borderWidth: number;
+  /** Fade today's borders while this era shows. */
+  hideModernBorders: boolean;
+  timing: KeyframeTiming;
+  exitFrame: number | null;
+  exitDuration: number;
+  /** Off until a story beat or the editor turns it on. */
+  enabled: boolean;
+}
+
+/** A shape a story beat asks for, as typed. */
+export interface MapShapeRequest {
+  kind: MapShapeKind;
+  label: string;
+  /** The whole option as typed ("area \"ZONE\" 51,2; 49,-1; 47,6"), written back out unchanged. */
+  at: string;
+  points: MapPlace[];
+  radiusKm: number;
+  dash: MapStrokeDash | null;
+  hatched: boolean;
+  /** A historical country named with "historic". */
+  historic?: string | null;
+  showLength?: boolean;
+  /** "over 6s": how long the line takes to grow, at an even pace, so it can follow the narration. */
+  drawSeconds?: number | null;
+  /** "flow": a small light runs along the drawn line. */
+  flow?: boolean;
+  /** "ends" / "no ends": the short bars across each end of a measure (a dotted measure has none unless asked). */
+  ends?: boolean | null;
+}
+
 /* ---------------------------- Map badges --------------------------- */
 
 /** What a hexagon badge holds: a person's photo, an organisation's logo, a flag, or an icon. */
@@ -674,7 +782,8 @@ export type MapBadgeEntrance = 'pop' | 'draw' | 'drop' | 'flip';
 export type MapPlateEntrance = 'slide' | 'wipe' | 'type';
 
 /** How a badge leaves: shrinks to its point, fades, or flips away. */
-export type MapBadgeExit = 'shrink' | 'fade' | 'flip';
+/** 'break': cracks in two and the halves fall apart (a badge hit by a strike). */
+export type MapBadgeExit = 'shrink' | 'fade' | 'flip' | 'break';
 
 /** The side a badge belongs to: its rim and tint use that side's colour for the whole video. */
 export type MapBadgeSide = 'a' | 'b' | 'c' | 'neutral';
@@ -730,6 +839,12 @@ export interface MapBadge {
    * screen from an earlier beat do not crowd a wider shot. Null keeps one size.
    */
   baseZoom?: number | null;
+  /** An icon drawn on its own, with no hexagon (tanks, ships, aircraft, missiles). */
+  bare?: boolean;
+  /** Where the badge moves to, from its place, starting at moveStart (frames) over moveFrames. */
+  moveTo?: MapPlace | null;
+  moveStart?: number;
+  moveFrames?: number;
   entrance: MapBadgeEntrance;
   plateEntrance: MapPlateEntrance;
   exit: MapBadgeExit;
@@ -783,6 +898,10 @@ export interface MapBadgeRequest {
   country?: string | null;
   /** Size against the usual one for its kind: 0.75 for "small", 1.3 for "large", or "size 80%". */
   scale?: number | null;
+  /** true "bare" draws an icon with no hexagon; false "hex" keeps one; null lets the icon decide. */
+  bare?: boolean | null;
+  /** "at A -> B": the badge moves from A to B (troops closing in), leaving a dotted trail. */
+  moveTo?: MapPlace | null;
 }
 
 /** How an uploaded picture sits in a badge: the point kept in the middle and how far in. */
@@ -806,6 +925,12 @@ export interface MapSiteRequest {
   label: string;
   at: string | null;
   place: MapPlace | null;
+  /** Which side of the point the name sits on (right by default): "marker "XIAMEN" at Xiamen left". */
+  side?: 'left' | 'right' | 'top' | 'bottom' | null;
+  /** "text": the words alone on a plate, with no star or point under them. */
+  textOnly?: boolean;
+  /** A second quoted part, set lighter after the first: text "Fertile Crescent" "Plan". */
+  light?: string;
 }
 
 export type MapRouteCurve = 'great-circle' | 'arc' | 'straight';
@@ -835,7 +960,7 @@ export type MapHighlightLabelMode = 'none' | 'country-names' | 'custom';
 export type MapHighlightReveal = 'fade' | 'spread';
 
 /** A spread grows outward from a point, or sweeps across as a straight front. */
-export type MapSpreadShape = 'radial' | 'sweep';
+export type MapSpreadShape = 'radial' | 'sweep' | 'path';
 
 export interface MapColors {
   /** Outside the map's outline, where the projection does not cover the frame. */
@@ -869,9 +994,16 @@ export interface MapStyle {
   showCoastline: boolean;
   coastlineWidth: number;
   showGraticule: boolean;
+  /** A very faint latitude and longitude grid on the land only, finer as the camera comes in. */
+  landGrid?: boolean;
+  /** Shaded relief laid faintly over the land (from the terrain/ folder), and how strongly (0–1). */
+  terrain?: boolean;
+  terrainStrength?: number;
   graticuleStep: number;
   graticuleWidth: number;
   showRivers: boolean;
+  /** Quiet names on the map itself: every country in view, and states or provinces once zoomed in. */
+  basemapLabels?: { countries: boolean; states: boolean };
   riverWidth: number;
   /** Rivers up to this Natural Earth rank are drawn, 0 (major only) to 10 (all). */
   riverDetail: number;
@@ -923,6 +1055,8 @@ export interface MapLabelStyle {
   offsetY: number;
   uppercase: boolean;
   halo: boolean;
+  /** Set in italics, like a town's name printed on a wall map. */
+  italic?: boolean;
 }
 
 export interface MapHighlight {
@@ -941,6 +1075,16 @@ export interface MapHighlight {
   spreadAngle: number;
   /** How ragged the advancing edge is, 0 to 1. */
   spreadRoughness: number;
+  /** For a 'path' spread: the stops the front pushes through, in order. */
+  spreadPath?: MapPlace[];
+  /** While an era's borders show: the country's outline in that year, used instead of today's (by country id). */
+  eraShapes?: Record<string, [number, number][][][]>;
+  /** The era shapes are a drawn region ("invade area"), filled along today's coastline with no era. */
+  areaShape?: boolean;
+  /** The era those outlines come from, so the fill can follow the map's own coastline. */
+  eraId?: string;
+  /** How much of the country a path spread ends up holding: 1 takes it all, less leaves a corridor for the next beat to widen. */
+  spreadReach?: number;
   showFront: boolean;
   frontColor: string;
   frontWidth: number;
@@ -980,11 +1124,21 @@ export interface MapMarker {
   pulseStyle: MapPulseStyle;
   /** Ring cycles per second. */
   pulseSpeed: number;
+  /** Frames the marker had already been showing before frame 0 (a sequence carrying on), for its pulse. */
+  shownAgo?: number | null;
   /** How far the pulse grows past the marker, 1 to 4. */
   pulseScale: number;
   /** Ring colour; null uses the marker colour. */
   pulseColor: string | null;
   showLabel: boolean;
+  /** The name is set on a dark plate standing upright above the map (map text and sites), not printed on it. */
+  plate?: boolean;
+  /** Words set lighter after the name on its plate ("Plan" in "Fertile Crescent Plan"). */
+  plateLight?: string;
+  /** A column of light rises from the marker's spot. */
+  beam?: boolean;
+  /** Which side of the spot its name goes ("label below"), when the beat says. */
+  labelSide?: 'top' | 'bottom' | 'left' | 'right';
   /** A built-in drawing ("icon:factory") shown on a small card above the point. */
   icon?: string | null;
   /** A built-in country flag (ISO alpha-2) beside the point. */
@@ -998,11 +1152,22 @@ export interface MapMarker {
   enabled: boolean;
 }
 
+/** A thin line, or a broad tapered arrow like an army's advance on a military map (retreat is the same, paler and dashed). */
+/** line: a plain route; advance/retreat: a broad army arrow; invade: no line, just the units behind a spreading fill; strike: a missile on a high arc with an impact. */
+export type MapRouteStyle = 'line' | 'advance' | 'retreat' | 'invade' | 'strike';
+
 export interface MapRoute {
   id: string;
   name: string;
+  /** Several vehicles in single file along the line, each a little behind the one ahead, stopping where they arrive. */
+  convoy?: boolean;
+  /** A strike on a place: the jet comes in from off the map edge with no dotted track behind it. */
+  trackless?: boolean;
   from: MapPlace;
   to: MapPlace;
+  /** Places the route passes through on the way, in order. */
+  via?: MapPlace[];
+  style?: MapRouteStyle;
   curve: MapRouteCurve;
   /** Bend of an arc route as a share of its length, 0 to 0.8. */
   arcHeight: number;
@@ -1023,6 +1188,22 @@ export interface MapRoute {
   /** Once drawn, goods keep moving along the line: small dots, or the drawing in travelerIcon. */
   flow?: boolean;
   travelerIcon?: string | null;
+  /** How many icons travel side by side (a plural in the beat: "tanks"). */
+  travelerCount?: number;
+  /** How far the icons run behind the front, as a share of the route. */
+  travelerLag?: number;
+  /** Name each stop on the way (with "names" or the story's labels on), not just the ends. */
+  labelStops?: boolean;
+  /** Keep the icons at the end once they arrive, rather than letting them vanish. */
+  holdTraveler?: boolean;
+  /** Frame from which the held icons are gone: a later move carries the same units on from here. */
+  unitsUntil?: number | null;
+  /** A strike that had already landed this many frames before frame 0: drawn as its mark and pulse only. */
+  landedAgo?: number | null;
+  /** A strike's bombs, one per spot, each landing `land` frames after the run in starts (as the jet passes over). */
+  hits?: { lon: number; lat: number; land?: number }[] | null;
+  /** Ships and boats move on the water with no line under them: only the icons show the way they go. */
+  hideLine?: boolean;
   showEndpoints: boolean;
   endpointSize: number;
   /** Which ends of the route carry their place name. */
@@ -1103,12 +1284,25 @@ export interface MapStoryStep {
   highlight: boolean;
   reveal: MapHighlightReveal;
   showLabels: boolean;
+  /** "no labels": this beat shows no names even when the story names every beat. */
+  hideLabels?: boolean;
   /** Which palette colour to use, or null for the next in turn. */
   colorIndex: number | null;
   /** A built-in drawing: on a card above a place, or moving along a route. */
   icon: string | null;
   /** A figure, meter, or flag card anchored to this beat's place. */
   callout?: MapCallout | null;
+  /**
+   * Leans the map back like a table seen from a low camera ("3d", "tilt 50"); 0 is flat ("flat").
+   * Null: a strike tilts, a beat that keeps the camera keeps the last tilt, any other beat goes flat.
+   */
+  pitch?: number | null;
+  /** "no line": a route's travellers move with no line drawn under them (a walker beside a dotted measure). */
+  routeLine?: boolean;
+  /** "dotted" / "dashed": how a route's line is drawn. */
+  routeDash?: 'dotted' | 'dashed' | null;
+  /** "curved": the route bows in a gentle arc instead of running straight. */
+  routeCurved?: boolean;
   /** Hexagon badges (people, organisations, flags, icons) this beat brings on. */
   badges?: MapBadgeRequest[];
   /** Lines between badges. */
@@ -1122,10 +1316,52 @@ export interface MapStoryStep {
   pulsePlace?: MapPlace | null;
   /** A large black country plate at the beat's place. */
   plate?: string | null;
+  /** Stops a route passes through on its way, in order. */
+  via?: MapPlace[];
+  /** Draw this beat's route as a thin line, an advance arrow, or a retreat. */
+  routeStyle?: MapRouteStyle | null;
+  /** "| invade Poland" on a route: the countries the front spreads into along it (empty works them out from the stops). */
+  invade?: string[] | null;
+  /** "invade area a; b; c": the spread fills this drawn region (cut to the land) instead of whole countries. */
+  invadeArea?: MapPlace[] | null;
+  /** "| spread from Germany": where an invasion comes from. */
+  spreadFrom?: MapPlace | null;
+  /** "| for 8s": how long the invasion's spread takes; later beats wait until it has finished. */
+  spreadSeconds?: number | null;
+  /** Several icons ("icon tanks"). */
+  iconCount?: number;
+  /** Areas, lines, rings and measures this beat draws. */
+  shapes?: MapShapeRequest[];
+  /** Switches to the borders of an era overlay from this beat ("era 1938"), or back to today's ("era off"). */
+  era?: string | null;
   /** Clears what earlier beats left on the map as this beat starts. */
   clearPrevious?: boolean;
   /** Leaves earlier beats' badges on even though this beat brings its own. */
   keepPrevious?: boolean;
+  /** Seconds after it comes in that the beat's site or map text fades out ("fade after 5s"). */
+  fadeAfter?: number;
+  /** A strike that already landed this many seconds before the map's first frame ("landed 15.6s ago"): no jet,
+   *  only its mark and pulse, carrying on from the sequence before. */
+  landedAgo?: number;
+  /** Pins the big country name for this beat's camera hold ("wall at 30.62, 16.38 size 270"): where it is
+   *  printed and how big (pixels at this beat's zoom), so a sequence can carry on with the name the one before
+   *  it ended on. */
+  wall?: { lat: number; lon: number; size?: number };
+  /** The beat's town marker had already been showing this many seconds before the map's first frame
+   *  ("marked 42.6s ago"), so its pulse carries on in step with the sequence before. */
+  markedAgo?: number;
+  /** How long the camera takes to reach this beat's view ("pan over 6s"), for a slow, even pan. */
+  travelSeconds?: number;
+  /** Where a strike's bombs land, one bomb each, all at once ("hits 31.30, 15.55; 31.22, 16.05"). */
+  hits?: MapPlace[];
+  /** "clear badges": every badge, token and portrait on the map fades out here; fills and lines stay. */
+  clearBadges?: boolean;
+  /** "fade borders Libya, Egypt, Syria": the border lines around these countries fade away slowly. */
+  fadeBorders?: { countryIds: string[]; seconds: number };
+  /** "beam": a column of light rises from the beat's town, as if lit from above. */
+  beam?: boolean;
+  /** "label below" (above, left, right): which side of the town its name goes, e.g. inland of a coastal town. */
+  labelSide?: 'top' | 'bottom' | 'left' | 'right';
 }
 
 /**
@@ -1183,6 +1419,19 @@ export interface MapStory {
   badgeScale?: number;
   /** Beats with several badges make them smaller, so they leave the map readable. */
   badgeCrowdShrink?: boolean;
+  /** Name what each beat shows (countries, cities, a route's stops); a beat can say "no labels". On unless turned off. */
+  labelBeats?: boolean;
+}
+
+/** One state or province name: where it sits and how important it is (lower ranks show first). */
+export interface MapStateLabel {
+  name: string;
+  lon: number;
+  lat: number;
+  rank: number;
+  country: string;
+  /** The state's outline box, west, south, east, north: a name only shows when it fits inside it. */
+  bbox?: [number, number, number, number];
 }
 
 export interface MapContent {
@@ -1203,6 +1452,17 @@ export interface MapContent {
   connectors?: MapConnector[];
   /** Other names an upload may carry for a slug: { "kim-il-sung": ["president-kim"] }. */
   assetAliases?: Record<string, string[]>;
+  /** Areas, lines, range rings and measures drawn on the map. */
+  shapes?: MapOverlayShape[];
+  /** Historical border overlays imported from GeoJSON. */
+  eras?: MapEra[];
+  /** Where state and province names sit, from a states file in the geojson folder (labels only, no borders). */
+  stateLabels?: MapStateLabel[];
+  /**
+   * State and province border lines near the places the story visits, from a states lines file in the
+   * geojson folder: each line is longitude, latitude, longitude, latitude... Drawn thin once in close.
+   */
+  stateLines?: number[][];
   /** How each uploaded picture is framed in its badges, by asset id; set once, used by every badge. */
   assetFraming?: Record<string, MapAssetFraming>;
   /** The channel logo in a corner. */
@@ -1454,7 +1714,18 @@ export type MotionElementKind =
   | 'arrow'
   | 'flow'
   | 'line'
-  | 'shape';
+  | 'shape'
+  | 'country'
+  | 'branches'
+  | 'person'
+  | 'chain'
+  | 'node'
+  | 'wire'
+  | 'tray'
+  | 'grid'
+  | 'stack'
+  | 'balance'
+  | 'parallax';
 
 /**
  * How text is dressed: plain words, a bold heading, an orange tag, a label
@@ -1483,9 +1754,17 @@ export type MotionTextStyle =
   | 'ledger'
   | 'kicker'
   | 'section'
-  | 'footnote';
+  | 'footnote'
+  | 'box'
+  | 'mono'
+  | 'lower'
+  | 'dateline'
+  /** The year being talked about, on a dark plate in the top right corner ("year 1969"). */
+  | 'year'
+  /** A short statement on a dark card high in the frame ("card "42 Years""); "danger" edges it in red. */
+  | 'card';
 
-export type MotionFont = 'sans' | 'serif' | 'condensed';
+export type MotionFont = 'sans' | 'serif' | 'condensed' | 'mono';
 
 export type MotionEnter =
   | 'none'
@@ -1514,7 +1793,23 @@ export type MotionAnchorSide = 'auto' | 'center' | 'top' | 'bottom' | 'left' | '
  * open hooked head. route: a dashed path with a token travelling along it.
  * brace: a curly bracket from one end to the other, for grouping.
  */
-export type MotionArrowStyle = 'bold' | 'thin' | 'dashed' | 'editorial' | 'pen' | 'route' | 'brace';
+export type MotionArrowStyle = 'bold' | 'thin' | 'dashed' | 'editorial' | 'pen' | 'route' | 'brace' | 'rail';
+
+/**
+ * One entry in a branch tree or a chain of statements. An entry filled in later
+ * shows its placeholder faded until then; ticks and strike-throughs land at their own times.
+ */
+export interface MotionItem {
+  text: string;
+  /** Faded text shown until the entry is filled in (e.g. "Condition 2"). */
+  placeholder: string;
+  /** Seconds the real text replaces the placeholder; null shows it from the start. */
+  revealAt: number | null;
+  /** Seconds a tick appears beside it. */
+  checkAt: number | null;
+  /** Seconds a red highlighter strikes it through. */
+  strikeAt: number | null;
+}
 
 /** pen-circle is a hand-drawn ring that draws itself around something. */
 export type MotionShape = 'disc' | 'ring' | 'rect' | 'rounded' | 'pen-circle';
@@ -1649,6 +1944,194 @@ export interface MotionElement {
   pulseIntensity: number;
   /** The element to pulse around; null uses this element's own box. */
   pulseTarget: string | null;
+
+  /* clean explainer pieces (all optional, so older projects open unchanged) */
+  /** Branch tree and chain entries. */
+  items?: MotionItem[];
+  /** Country shape: the country's id or name in the map data. */
+  countryId?: string;
+  /** Seconds a red pen X is drawn across the element. */
+  crossAt?: number | null;
+  /** Seconds the element fades back to grey, once the story has moved past it. */
+  dimAt?: number | null;
+  /** A rail connector carries a small document with this title along it. */
+  carry?: string;
+  /** Grid: how many tiles; stack: how many layers of bundles. */
+  count?: number;
+  /** Wire and tray: the symbol printed on each coin ($, €, ¥…); empty draws a plain coin. */
+  token?: string;
+  /** Wire: coins sent along it (back runs from the far end to the near end). */
+  sends?: MotionSend[];
+  /** Wire: pixels it sits to one side of the straight line, so two can run side by side. */
+  lane?: number;
+  /** A small badge (a document, by default) stuck on the corner, or on every tile of a grid. */
+  stampAt?: number | null;
+  stampUntil?: number | null;
+  stampIcon?: string;
+  /** Node: a ring that sweeps round it to single it out. */
+  spotAt?: number | null;
+  /** Stack: layers lifted off the top (drawn as pale ghosts) and when. */
+  taken?: number;
+  takenAt?: number | null;
+  /** Stack: slides in from this element's place (the stack it was taken from). */
+  fromId?: string | null;
+  /* balance scale */
+  /** Balance: the drawing or photo resting in the left and right pans (asset ids). */
+  panLeft?: string | null;
+  panRight?: string | null;
+  /** Balance: seconds both pans fill; null fills them with the scale. */
+  pansLoadAt?: number | null;
+  /** Balance: degrees the beam tips at rest; positive drops the right pan. */
+  tip?: number;
+  /** Balance: seconds the tip begins; null never tips. */
+  tipAt?: number | null;
+  /** Balance: seconds the tip takes. */
+  tipSeconds?: number;
+  /** Balance: a pan that swaps its drawing part-way through (which side). */
+  panSwapSide?: 'left' | 'right' | null;
+  /** Balance: the drawing that was in that pan before the swap (asset id). */
+  panSwapFrom?: string | null;
+  /** Balance: seconds the swap begins; null never swaps. */
+  panSwapAt?: number | null;
+  /** Balance: seconds the swap takes. */
+  panSwapSeconds?: number;
+  /** Parallax: a photo split into layers that the camera drifts through. */
+  parallax?: MotionParallax;
+  /** One of the five font pairs, for this element only (set by a "fonts" beat). */
+  fontPair?: string;
+  /** One face for every role of this element ("| font bebas"). */
+  fontFace?: string;
+  /** "portion": the object fills from the bottom up to this share (0 to 1)… */
+  level?: number;
+  /** …starting at this second… */
+  levelAt?: number | null;
+  /** …with this figure riding the fill line ("72%", "7 in 10"). */
+  levelLabel?: string;
+  /** Stays fixed on screen while the camera moves (the corner note). */
+  pinned?: boolean;
+  /** Photo card: the photo's height as a share of its width (taken from the picture itself). */
+  photoAspect?: number;
+  /** Making room on screen ("push back", "push up", "slide left"): each eases in over about a second. */
+  moves?: MotionMove[];
+}
+
+/** One "make room" move: where the element goes on screen, how much smaller, how far it fades. */
+export interface MotionMove {
+  at: number;
+  /** Shift on screen, in pixels of the frame. */
+  dx: number;
+  dy: number;
+  /** Size afterwards, as a share of its size before. */
+  scale: number;
+  /** Opacity afterwards, as a share of before. */
+  fade: number;
+  /** Soft focus added, in pixels (pushed-back things go a little out of focus). */
+  blur: number;
+}
+
+/** One picture in a parallax shot, back to front. */
+export interface MotionParallaxLayer {
+  assetId: string | null;
+  /** The picture's name, kept so a missing upload can still be named on screen. */
+  name: string;
+  /** How far it moves with the camera: about 0.3 for the far background, 1 for the subject, 1.6+ for the foreground. */
+  depth: number;
+  /** Cut-outs: where across the frame (0 left … 1 right) and how tall (part of the frame height). */
+  x: number;
+  height: number;
+  /** The first layer fills the frame; later layers are cut-outs standing on the bottom edge. */
+  fill: boolean;
+}
+
+/** A 2.5D shot: layers, a slow camera move through them, and the film finish on top. */
+export interface MotionParallax {
+  layers: MotionParallaxLayer[];
+  /**
+   * "separate": cut-outs float at their own depth and slide against the background (the old 2.5D look).
+   * By default a cut-out is fixed on its background and the two move as one picture.
+   */
+  separate?: boolean;
+  /** "backdrop": the picture eases soft and darker a moment after it opens, so words set over it stand out. */
+  backdrop?: boolean;
+  /** push-in, pull-out, pan-left, pan-right, rise, sink, orbit or drift. */
+  move: string;
+  /** How far the move goes (1 is the house amount). */
+  strength: number;
+  /** film, bw, sepia, warm, cold or none. */
+  grade: string;
+  /** Big words floating between the background and the subject. */
+  title: string;
+  /** A small line in the lower left. */
+  caption: string;
+  grain: boolean;
+  dust: boolean;
+  shake: boolean;
+  leak: boolean;
+  fog: boolean;
+  /** How this shot arrives from the one before it (a shot beat). */
+  transition?: MotionTransition;
+  /** How it leaves, set by the shot after it. */
+  outro?: MotionTransition;
+  /** Where the camera pushes towards, as parts of the frame (0.5, 0.5 is the middle). */
+  focusX?: number;
+  focusY?: number;
+  /** Not a plain shot: a split screen, a collage grid, a picture-in-picture inset, or letterbox bars. */
+  layout?: 'split' | 'grid' | 'inset' | 'letterbox' | 'map' | 'chart' | 'timeline' | 'article';
+  /** Article shots: the source's own words set on a tilted page. */
+  article?: MotionArticle;
+  /** Map, chart and timeline shots: the whole scene from that page, built from the beats in the edit look. */
+  scene?: MapProject | ChartProject | TimelineProject;
+  /** Split screens: stacked top and bottom instead of side by side. */
+  rows?: boolean;
+  /** Insets: which corner, and whether a larger one. */
+  side?: 'left' | 'right';
+  top?: boolean;
+  big?: boolean;
+  /** Split screens and collages: seconds between one panel coming in and the next. */
+  stagger?: number;
+  /** Letterbox: the frame shape the bars close to (2.39 is scope). */
+  bars?: number;
+  /** Starts soft and pulls into focus. */
+  pull?: boolean;
+  /** Goes soft before it ends. */
+  defocus?: boolean;
+  /** A soft band of light passes across once. */
+  sweep?: boolean;
+}
+
+/**
+ * A newspaper, journal or report quoted on screen: its source, headline and byline over the
+ * paragraphs, on a page tilted one way that drifts slowly the same way, with green highlights
+ * sweeping over the words in context. Times are seconds from the start of the shot.
+ */
+export interface MotionArticle {
+  source: string;
+  headline: string;
+  byline: string;
+  date: string;
+  section: string;
+  tilt: 'up' | 'down' | 'left' | 'right' | 'flat';
+  /** A cream newsprint page with dark ink, instead of off-white words on black. */
+  paper: boolean;
+  paragraphs: { at: number; text: string }[];
+  highlights: { at: number; phrase: string }[];
+}
+
+/** A cut between shots: cut, dissolve, dip, whip, push, slide, zoom, flash, burn or glide. */
+export interface MotionTransition {
+  kind: string;
+  seconds: number;
+  /** For whips, pushes, slides and glides: which way the picture travels. */
+  direction: 'left' | 'right' | 'up' | 'down';
+}
+
+/** Coins sent along a wire. */
+export interface MotionSend {
+  at: number;
+  count: number;
+  back: boolean;
+  /** Keep sending for as long as the wire is on screen. */
+  steady: boolean;
 }
 
 export interface MotionCameraKey {
@@ -1672,6 +2155,20 @@ export interface MotionPalette {
   highlight: string;
   /** Red-pen marks: underlines, margin notes, pen arrows, circles, section marks. */
   pen: string;
+  /** "clean" draws icons as flat tonal shapes with fine lines, in the deep, tone and pale blues below. */
+  look?: 'notes' | 'clean' | 'edit';
+  /** Darkest tone: icon lines and shading. */
+  deep?: string;
+  /** Middle tone: icon bodies. */
+  tone?: string;
+  /** Lightest tone: icon faces and windows. */
+  pale?: string;
+  /** Ticks. */
+  good?: string;
+  /** Yellow highlighter behind words that need attention ("*words*" in a beat). */
+  marker?: string;
+  /** Red for heavy words: shocking, dangerous, anxious ("!!words!!" in a beat). */
+  alarm?: string;
 }
 
 export interface MotionEcho {
@@ -1944,7 +2441,7 @@ export const COMPOSITION_LABEL: Record<CompositionType, string> = {
   timeline: 'Timeline Animation Studio',
   map: 'Map Animation Studio',
   vintage: 'Vintage Film Studio',
-  motion: 'Motion Graphics Studio',
+  motion: 'Edit Studio',
   screenshot: 'Clean Screenshot Studio',
   matchcut: 'Match Cut Studio',
 };

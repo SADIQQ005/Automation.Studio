@@ -1,0 +1,101 @@
+# premptiveStrike · Jakob Fugger · Draft 5 · edit beats, part 1 (cold open + chapter 1, 0:00–4:41)
+# Times are estimates at 150 words a minute. Re-time to the recorded voice-over before building.
+# Cold open = letterboxed, faded grade (our bookend). Flashback from 1:55 = no bars, film grade.
+# Pictures to upload are listed on the Notion page, with sources. "AI" in a name = AI-made, flagged in the source list.
+0:00 letterbox
+0:00 grade faded
+0:00 parallax "Augsburg 1493" + "Winter window" far | push in | fog
+0:00.8 dateline "Augsburg" "December 1525"
+0:05.2 shot "Fugger houses Augsburg" | dissolve | drift right
+0:09.2 shot "Candle bedside" | dissolve | push in | focus pull
+0:11.2 shot "Fugger lily arms" | cut | punch in
+0:11.6 text "The *richest* man in Europe" | at 50% 84%
+0:14 shot "Guldiner coins" | dissolve | hold | defocus
+0:18.4 map | dip
+0:18.7 > Augsburg 48.37, 10.90 | names | zoom 5
+0:24.8 > Augsburg 48.37, 10.90 | keep camera | area "PEASANTS' WAR" 49.3,8.4; 49.6,11.2; 47.6,12.6; 47.4,9.0 hatched | [ICON:crowd] at 48.3, 9.9
+0:31.2 shot "Peasants storm castle woodcut" | whip left | push in
+0:32.4 shot "Peasants plunder monastery woodcut" | cut | drift left
+0:35.6 shot "Swabian League army woodcut" | push left | pan right
+0:38.8 shot "Peasants War aftermath woodcut" | dissolve | sink | bw
+0:39.3 text "Around !!one hundred thousand!! dead" | at 50% 84%
+0:41.6 map | dissolve
+0:41.9 > Schwaz 47.35, 11.71 | names | zoom 6 | [ICON:worker]
+0:46.8 shot "Schwaz Bergbuch miners" | dissolve | push in | archival
+0:49.2 shot "Peasants storm castle woodcut" | cut | punch in | bw
+0:54.4 shot "Schwaz Bergbuch smelting" | whip left | drift right | archival
+0:56.8 shot "Schwaz Bergbuch tunnel" | cut | punch in | archival
+1:00.4 shot "Imperial crown" | dissolve | orbit | defocus
+1:02 shot "Imperial crown" | cut | push in | warm
+1:04 shot "Landsknechte woodcut" | whip right | drift right
+1:09.2 shot "Quill and ink" | dissolve | push in
+1:14 shot "Charles V portrait" | dissolve | push in
+1:17.2 shot "Charles V portrait" | cut | punch in
+1:21.6 parallax "Imperial hall" + "Charles V cutout" right | push in
+1:22.2 lower "Charles the Fifth" "Holy Roman Emperor"
+1:24 shot "Imperial crown" | cut | punch in | warm
+1:26.4 shot "Old letter paper" | dissolve | hold | focus pull
+1:26.8 title "It is well known that Your Imperial Majesty *could not have gained* the Roman Crown save with *mine aid*." | at 50% 50%
+1:33.2 shot "Old letter paper" | cut | push in
+1:34.8 parallax "Augsburg 1493" + "Jakob Fugger Durer cutout" right near | push in | title "Jakob *Fugger*"
+1:38.4 shot "Herrieden collegiate church" | dissolve | rise | faded
+1:43.6 shot "Young cleric AI" | dissolve | push in | sepia
+1:48.4 split "Herrieden collegiate church" "Charles V portrait" | wipe left
+1:48.8 text "From the *Church*... to the *emperor*" | at 50% 86%
+1:52 shot "Old letter paper" | cut | punch in | warm
+1:55.2 letterbox off
+1:55.2 grade film
+1:55.2 shot "Augsburg 1493" | flash | pull out
+1:59.2 map | dissolve
+1:59.5 > Graben 48.19, 10.83 | names | zoom 9
+1:59.7 dateline "Augsburg" "1367"
+2:00.7 > Graben 48.19, 10.83 -> Augsburg 48.37, 10.90 | names | keep camera
+2:06 shot "Weaver woodcut Amman" | dissolve | push in | archival
+2:08.4 shot "Augsburg 1493" | cut | drift left
+2:12.8 map | dissolve
+2:13.1 > Augsburg 48.37, 10.90 -> Venice 45.44, 12.33 | names | zoom 6
+2:18 shot "Merchant woodcut Amman" | whip left | drift left | archival
+2:22.4 shot "Weaver woodcut Amman" | whip right | drift right | archival
+2:25.2 shot "Ehrenbuch Jakob the Elder" | dissolve | push in
+2:25.8 lower "Jakob Fugger the Elder" "Jakob's father"
+2:29.6 split "Ehrenbuch Jakob the Elder" "Ehrenbuch Barbara Basinger" | slide left
+2:30.2 lower "Barbara Bäsinger" "Daughter of the mint master"
+2:32.4 shot "Mint master woodcut Amman" | push left | punch in | archival
+2:34.8 shot "Mint workshop woodcut" | cut | drift right | archival
+2:40 shot "Guldiner coins" | cut | push in | sweep
+2:40.4 text "*Metal* and *money*" | at 50% 84%
+2:45.2 shot "Augsburg 1493" | dissolve | drift left
+2:48.8 shot "Fugger houses Augsburg" | cut | rise
+2:52 grid "Ehrenbuch page 1" "Ehrenbuch page 2" "Ehrenbuch page 3" "Ehrenbuch page 4" | iris
+2:58.4 timeline 1367 "Hans Fugger arrives" 1459 "Jakob is born" | stop 1459 | dissolve
+3:02 shot "Fugger houses Augsburg" | dissolve | pull out
+3:05.2 map | dissolve
+3:05.5 > Augsburg 48.37, 10.90 | names | zoom 4 | [ICON:house]
+3:09.2 shot "Ehrenbuch Jakob" | dissolve | push in
+3:11.6 grid "Ehrenbuch Ulrich" "Ehrenbuch Georg" "Ehrenbuch Andreas" "Ehrenbuch Peter" | dissolve
+3:16.4 shot "Golden counting room Schwarz" | cut | drift left | archival
+3:20.4 shot "Young cleric AI" | dissolve | drift right | sepia
+3:26.8 shot "Herrieden collegiate church" | cut | push in | faded
+3:29.2 map | dissolve
+3:29.5 > Augsburg 48.37, 10.90 -> Herrieden 49.24, 10.50 | names | zoom 7
+3:32.4 shot "Herrieden collegiate church" | dissolve | push in
+3:36 shot "Young cleric AI" | dissolve | rise | sepia
+3:39.6 shot "Herrieden collegiate church" | cut | defocus | bw
+3:41.6 shot "Ehrenbuch Jakob the Elder" | dissolve | sink | bw
+3:42.1 dateline "Augsburg" "1469"
+3:44 map | dip
+3:44.3 > Augsburg 48.37, 10.90 | names | zoom 3
+3:49.2 > Venice 45.44, 12.33 | names | keep camera | label: ANDREAS & HANS
+3:52.4 > Nuremberg 49.45, 11.08 | names | keep camera | label: PETER
+3:56.4 > Rome 41.90, 12.50 | names | keep camera | label: MARKUS
+4:02 grid "Ehrenbuch Andreas" "Ehrenbuch Hans" "Ehrenbuch Peter" "Ehrenbuch Markus" | dissolve | bw
+4:05.2 shot "Golden counting room Schwarz" | dissolve | drift left | archival
+4:07.7 title "AGE *14* · 1473" | at 50% 20%
+4:10.4 shot "Golden counting room Schwarz" | dissolve | push in | archival
+4:12.8 shot "Ledger 1500s" | cut | punch in | archival
+4:15.6 shot "Ehrenbuch page 1" | dissolve | drift right
+4:21.6 split "Fugger lily arms" "Fugger deer arms" | wipe left
+4:26 shot "Fugger deer arms" | push left | punch in
+4:26.5 text "The Fuggers *of the Deer*" | at 50% 84%
+4:33.2 shot "Augsburg 1493" | dissolve | drift right
+4:39.2 shot "Fugger deer arms" | dissolve | defocus | faded

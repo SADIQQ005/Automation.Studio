@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Eraser, Film, FolderOpen, Globe, LineChart, Palette, Scissors, Sparkles, Timer } from 'lucide-react';
+import { Check, ChevronDown, Eraser, FolderOpen, Palette, Scissors, Sparkles } from 'lucide-react';
 import { useWorkspace } from '../core/store';
 import { COMPOSITION_LABEL } from '../core/types';
 import type { CompositionType } from '../core/types';
@@ -7,12 +7,8 @@ import { durationInSeconds, formatSeconds } from '../core/utils';
 import { cn } from '../core/utils';
 
 const MODULES: { id: CompositionType; icon: React.ElementType; note: string }[] = [
-  { id: 'motion', icon: Sparkles, note: 'Pictures, text, arrows and flows on the narration' },
-  { id: 'chart', icon: LineChart, note: 'Line, bar and pie charts from your data' },
-  { id: 'timeline', icon: Timer, note: 'Years scrolling past to a stop' },
-  { id: 'map', icon: Globe, note: 'Highlights, fly-tos, routes and data maps' },
+  { id: 'motion', icon: Sparkles, note: 'Edits stills, maps, charts, timelines and text from your beats into an MP4' },
   { id: 'matchcut', icon: Scissors, note: 'Join two shots on a shape they share' },
-  { id: 'vintage', icon: Film, note: 'Old film look for photos and video' },
   { id: 'screenshot', icon: Eraser, note: 'Turn a page screenshot clean and white' },
 ];
 

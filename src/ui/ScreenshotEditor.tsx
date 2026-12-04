@@ -4,6 +4,7 @@ import { useWorkspace } from '../core/store';
 import type { AssetRef, ScreenshotClean, ScreenshotProject } from '../core/types';
 import { defaultScreenshotClean, whitenScreenshot } from '../core/screenshot/clean';
 import { importMotionAsset, processImageData } from '../core/motion/importAsset';
+import { DropTarget, usePageDrop } from './FileDrop';
 import { cn } from '../core/utils';
 import { ColorField, Notice, NumberField, SegmentedControl, SliderField, ToggleRow } from './primitives';
 
@@ -101,8 +102,13 @@ export const ScreenshotMaterial: React.FC<{ project: ScreenshotProject }> = ({ p
     }));
   };
 
+  const SHOT_ACCEPT = '.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp';
+  // A screenshot dropped anywhere on this page is the one to clean.
+  const pageDrop = usePageDrop({ accept: SHOT_ACCEPT, label: 'Drop the screenshot anywhere to clean it', onFiles: (files) => void importFile(files[0]) });
+
   return (
     <div>
+      {pageDrop}
       <p className="mb-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
         Import a screenshot of an article, report or web page. Its page colour — cream, grey, blue, any colour — turns white, and pale
         boxes can go white too, leaving clean black text.
@@ -111,9 +117,11 @@ export const ScreenshotMaterial: React.FC<{ project: ScreenshotProject }> = ({ p
         void importFile(event.target.files?.[0]);
         event.target.value = '';
       }} />
-      <button type="button" className={cn(button, 'mb-3 w-full')} onClick={() => input.current?.click()}>
-        <Upload size={13} strokeWidth={2} /> {source ? 'Replace the screenshot' : 'Import a screenshot'}
-      </button>
+      <DropTarget accept={SHOT_ACCEPT} onFiles={(files) => void importFile(files[0])} label="Drop to clean this screenshot" className="mb-3">
+        <button type="button" className={cn(button, 'w-full')} onClick={() => input.current?.click()}>
+          <Upload size={13} strokeWidth={2} /> {source ? 'Replace the screenshot' : 'Import a screenshot'}
+        </button>
+      </DropTarget>
       {problem ? <Notice tone="error">{problem}</Notice> : null}
       {source ? (
         <div className="mb-3 grid grid-cols-2 gap-2">
@@ -173,10 +181,10 @@ export const ScreenshotMaterial: React.FC<{ project: ScreenshotProject }> = ({ p
             setSent(true);
           }}
         >
-          <Send size={13} strokeWidth={2} /> To Motion Graphics
+          <Send size={13} strokeWidth={2} /> To Edit
         </button>
       </div>
-      {sent ? <p className="mt-2 text-[11px] text-[var(--studio-ink-muted)]">Added to the Motion Graphics pictures as {cleaned?.name}.</p> : null}
+      {sent ? <p className="mt-2 text-[11px] text-[var(--studio-ink-muted)]">Added to the Edit pictures as {cleaned?.name}.</p> : null}
     </div>
   );
 };

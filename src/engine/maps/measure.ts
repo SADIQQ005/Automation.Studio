@@ -7,22 +7,28 @@ let context: CanvasRenderingContext2D | null | undefined;
 const cache = new Map<string, number>();
 
 export function measureText(text: string, size: number, weight: number, family: string, letterSpacingEm = 0): number {
-  const key = `${text}|${size}|${weight}|${family}|${letterSpacingEm}`;
-  const hit = cache.get(key);
-  if (hit !== undefined) return hit;
-  if (context === undefined) {
-    context = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+  // Widths grow in step with the size, so each text is measured once at 100px and scaled: a label whose
+  // size follows the camera (a country name growing as the map zooms in) then costs nothing per frame.
+  const key = `${text}|${weight}|${family}`;
+  let base = cache.get(key);
+  if (base === undefined) {
+    if (context === undefined) {
+      context = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+    }
+    let settled = true;
+    if (context) {
+      context.font = `${weight} 100px ${family}`;
+      base = context.measureText(text).width;
+      // A face still loading is measured in a stand-in font: keep that width for this frame only, or every
+      // later frame drawn in this page would place names by the stand-in's widths (and differ from frames
+      // drawn in other pages, which a render shows as flicker).
+      settled = typeof document === 'undefined' || !document.fonts || document.fonts.check(context.font);
+    } else {
+      base = text.length * 100 * 0.62;
+    }
+    if (settled) cache.set(key, base);
   }
-  let width: number;
-  if (context) {
-    context.font = `${weight} ${size}px ${family}`;
-    width = context.measureText(text).width;
-  } else {
-    width = text.length * size * 0.62;
-  }
-  width += Math.max(0, text.length - 1) * letterSpacingEm * size;
-  cache.set(key, width);
-  return width;
+  return (base * size) / 100 + Math.max(0, text.length - 1) * letterSpacingEm * size;
 }
 
 /** Narrow bold capitals for plates and badge labels: DIN Condensed on a Mac, then the usual condensed faces, then Inter. */

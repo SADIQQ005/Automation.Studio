@@ -1,0 +1,20 @@
+# Gaddafi · Draft 1 · Sequence 09 (Chapter 1 ends: protest, expulsion, Misrata) — times start at 0:00
+
+0:00 grade sepia
+0:00 shot "AI students secret meeting" | dissolve | push in | night
+0:02.8 map | dissolve
+0:03.1 > Sabha 27.04, 14.43 | names | zoom 8 | 3d
+0:03.4 dateline "Sabha" "October 1961"
+0:06.4 > Sabha 27.04, 14.43 | keep camera | [FLAG:syria] small | [FLAG:egypt] small
+0:10.8 shot "AI student protest 1961" | whip left | handheld | sepia
+0:13.6 shot "AI police silhouette" | cut | push in | cold
+0:15.2 shot "AI closed school gate" | dissolve | push in | cold
+0:18 shot "AI suitcase dusty road" | dissolve | drift left | sepia
+0:21.6 map | dissolve
+0:21.9 > Sabha 27.04, 14.43 -> Misrata 32.38, 15.09 | names | zoom 7 | 3d | dotted | curved
+0:25.6 shot "AI chalkboard dusty" | dissolve | hold | focus pull
+0:29.2 shot "AI locked door shadow" | cut | push in | cold
+0:31.6 shot "AI empty desk window" | dissolve | drift right | sepia
+0:34.4 shot "AI crowd dispersing smoke" | cut | handheld | bw
+0:36.8 shot "AI Libyan flag 1950s wind" | dissolve | rise | warm
+0:39.2 shot "AI military boots marching" | cut | punch in

@@ -11,6 +11,7 @@ import {
   withoutStoryItems,
 } from '../core/map/story';
 import { mapAccentsFor } from '../core/map/palettes';
+import { loadStoryEras } from '../core/map/eraFiles';
 import { cn } from '../core/utils';
 import { Notice, NumberField, SegmentedControl, SliderField, TextAreaField, ToggleRow } from './primitives';
 
@@ -56,8 +57,11 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
   const setStep = (id: string, patch: Partial<MapStoryStep>) =>
     setStory({ steps: story.steps.map((step) => (step.id === id ? { ...step, ...patch } : step)) });
 
-  const build = (current: MapStory) => {
-    const built = buildMapStory(project.content, project.canvas, current);
+  const build = async (current: MapStory) => {
+    // Eras the beats name come straight from the geojson folder the first time they are asked for.
+    const eraLoad = await loadStoryEras(current.steps, project.content.eras ?? []);
+    const content = eraLoad.eras === (project.content.eras ?? []) ? project.content : { ...project.content, eras: eraLoad.eras };
+    const built = buildMapStory(content, project.canvas, current);
     // The clip always follows the story: the length typed in, or one fitted to the beats.
     applyMapStory({ ...built.content, story: current }, built.suggestedDuration);
     const made = [
@@ -68,6 +72,7 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
     ].join(', ');
     setResult([
       `Built ${made}; the clip runs ${(built.suggestedDuration / fps).toFixed(1)}s.`,
+      ...eraLoad.notes,
       ...built.warnings.filter((warning) => !warning.startsWith('The last step')),
     ]);
   };
@@ -77,7 +82,7 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
     const parsed = parseStoryScript(script);
     setProblems(parsed.problems);
     const next = { ...story, steps: parsed.steps, headlines: parsed.headlines };
-    if (parsed.steps.length > 0 || parsed.headlines.length > 0) build(next);
+    if (parsed.steps.length > 0 || parsed.headlines.length > 0) void build(next);
     else updateMapContent({ story: next });
   };
 
@@ -117,6 +122,27 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
             move differently from the one before. What a beat adds stays while the story is on that subject (a move next door keeps it in frame,
             smaller), and is replaced when a later beat there brings its own; <span className="font-mono">clear</span> clears it,{' '}
             <span className="font-mono">keep previous</span> stacks the new badges with it.
+          </span>
+          <span className="mt-1.5 block">
+            Military and history: <span className="font-mono">Normandy -&gt; Caen -&gt; Paris</span> (a route through stops) with{' '}
+            <span className="font-mono">| advance</span> or <span className="font-mono">| retreat</span> (a broad army arrow);{' '}
+            <span className="font-mono">area "OCCUPIED" 51,2.4; 49.7,-1.9; 47.2,6.1 hatched</span>,{' '}
+            <span className="font-mono">box 38.6,124 to 37.4,129.6 "DMZ"</span>, <span className="font-mono">line "FRONT" 49.3,-1.2; 49.1,-0.4 dashed</span>,{' '}
+            <span className="font-mono">parallel 38</span> (or <span className="font-mono">parallel 17 from 105 to 108</span>);{' '}
+            <span className="font-mono">range 50 km from Seoul "ARTILLERY RANGE"</span> (a true-distance ring; miles and nm work);{' '}
+            <span className="font-mono">measure Taipei -&gt; Xiamen</span> (labelled with the distance, or <span className="font-mono">no label</span>);{' '}
+            <span className="font-mono">era 1938</span> / <span className="font-mono">era off</span> (that year's borders, loaded from the geojson folder; 1939 uses 1938's) and{' '}
+            <span className="font-mono">historic "German Reich" hatched</span> (fills one of that era's countries).{' '}
+            Invasions: <span className="font-mono">Berlin -&gt; Poznan 52.41, 16.93 -&gt; Warsaw | invade | icon tanks</span> (the colour pushes in
+            along the stops with the units just behind the front; another beat invading the same country carries the front on; add{' '}
+            <span className="font-mono">for 8s</span> to set how long it takes, and later beats wait until it has finished);{' '}
+            <span className="font-mono">Poland | spread from Germany</span> (pours in from that side; without "from" it comes from where the story
+            just was). Strikes: <span className="font-mono">Pyongyang -&gt; Tokyo | strike</span> (a missile on a high arc, then the flash,
+            shockwave and scorch). Weapons and vehicles (<span className="font-mono">[ICON:tank]</span>, fighter jet, warship, missile…) stand on
+            the map without a hexagon; add <span className="font-mono">hex</span> to keep one, or <span className="font-mono">bare</span> to drop it
+            from any icon. Icons include tank, warship,
+            aircraft carrier, submarine, fighter jet, helicopter, drone, artillery, missile, nuclear bomb, radiation, soldier, troops, paratrooper,
+            bunker, radar and satellite.
           </span>
           The map shows no text
           unless you ask for it with a label or names. Regions such as
@@ -206,6 +232,11 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
             onChange={(value) => setStory({ badgeScale: value / 100 })}
           />
           <ToggleRow
+            label="Name what each beat shows (countries, cities, route stops)"
+            checked={story.labelBeats !== false}
+            onChange={(labelBeats) => setStory({ labelBeats })}
+          />
+          <ToggleRow
             label="Shrink badges when a beat has three or more"
             checked={story.badgeCrowdShrink !== false}
             onChange={(badgeCrowdShrink) => setStory({ badgeCrowdShrink })}
@@ -248,7 +279,7 @@ export const MapStoryPanel: React.FC<{ project: MapProject }> = ({ project }) =>
                   </div>
                 );
               })}
-              <button type="button" className={cn(button, 'w-full')} onClick={() => build(story)}>
+              <button type="button" className={cn(button, 'w-full')} onClick={() => void build(story)}>
                 <Play size={13} strokeWidth={2} />
                 Build with these steps
               </button>

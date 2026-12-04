@@ -18,6 +18,7 @@ import {
   timelineScrollFrames,
   timelineSpeed,
 } from '../core/timeline/timeline';
+import { DropTarget } from './FileDrop';
 import { ColorField, Notice, NumberField, PanelSection, SegmentedControl, SelectField, SliderField, TextField, ToggleRow } from './primitives';
 import { DEFAULT_TIMELINE_POSTER } from '../core/timeline/timeline';
 
@@ -113,7 +114,7 @@ export const TimelineMaterial: React.FC<{ project: TimelineProject }> = ({ proje
   };
 
   /** Adds pictures; one named after a year ("1956.jpg") goes straight onto that year's card. */
-  const upload = async (files: FileList | null) => {
+  const upload = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     const added: AssetRef[] = [];
     const problems: string[] = [];
@@ -247,14 +248,16 @@ export const TimelineMaterial: React.FC<{ project: TimelineProject }> = ({ proje
               photos to replace them — name a file after its year (<span className="font-mono">1956.jpg</span>) and it goes straight onto that card.
             </p>
             <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" multiple className="hidden" onChange={(event) => { void upload(event.target.files); event.target.value = ''; }} />
-            <button
-              type="button"
-              onClick={() => fileInput.current?.click()}
-              className="flex w-full items-center justify-center gap-1.5 rounded-sm border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)]"
-            >
-              <Upload size={13} strokeWidth={2} />
-              Upload photos
-            </button>
+            <DropTarget accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.svg" multiple onFiles={(files) => void upload(files)} label="Drop photos named after their years">
+              <button
+                type="button"
+                onClick={() => fileInput.current?.click()}
+                className="flex w-full items-center justify-center gap-1.5 rounded-sm border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)]"
+              >
+                <Upload size={13} strokeWidth={2} />
+                Upload photos
+              </button>
+            </DropTarget>
             {uploadNote ? <Notice tone="info">{uploadNote}</Notice> : null}
           </div>
         ) : null}

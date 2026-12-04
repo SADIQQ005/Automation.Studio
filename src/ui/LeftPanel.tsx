@@ -1,3 +1,4 @@
+import { DropTarget } from './FileDrop';
 import React, { useMemo, useRef, useState } from 'react';
 import { useWorkspace } from '../core/store';
 import type {
@@ -52,6 +53,7 @@ import {
 import { VintageMaterial } from './VintageEditor';
 import { MapStoryPanel } from './MapStoryEditor';
 import { MapBadgeAssetsPanel, MapBadgesEditor, MapConnectorsEditor } from './MapBadgesEditor';
+import { MapErasEditor, MapShapesEditor } from './MapShapesEditor';
 import { MotionAssetsPanel, MotionElementsPanel, MotionStoryPanel } from './MotionEditor';
 import { ScreenshotMaterial } from './ScreenshotEditor';
 import { MatchCutMaterial } from './MatchCutEditor';
@@ -204,13 +206,15 @@ const SourcePanel: React.FC<{
               event.target.value = '';
             }}
           />
-          <button
-            type="button"
-            onClick={() => fileInput.current?.click()}
-            className="w-full rounded-sm border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)]"
-          >
-            Choose a CSV file
-          </button>
+          <DropTarget accept=".csv,.tsv,.txt,text/csv,text/plain" onFiles={(files) => void handleFile(files[0])} label="Drop the CSV file">
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              className="w-full rounded-sm border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)]"
+            >
+              Choose a CSV file
+            </button>
+          </DropTarget>
           <KeyValue
             label="Loaded"
             value={content.dataset.source.kind === 'csv' ? csvName || 'csv file' : 'none'}
@@ -916,14 +920,16 @@ const PictureMaterial: React.FC<{ project: PictureProject }> = ({ project }) => 
           event.target.value = '';
         }}
       />
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => fileInput.current?.click()}
-        className="w-full rounded-sm border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)] disabled:opacity-60"
-      >
-        {busy ? 'Reading the still…' : asset ? 'Replace the still' : 'Choose a PNG or JPEG'}
-      </button>
+      <DropTarget accept="image/png,image/jpeg,.png,.jpg,.jpeg" disabled={busy} onFiles={(files) => void handleFile(files[0])} label="Drop the still">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => fileInput.current?.click()}
+          className="w-full rounded-sm border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)] disabled:opacity-60"
+        >
+          {busy ? 'Reading the still…' : asset ? 'Replace the still' : 'Choose a PNG or JPEG'}
+        </button>
+      </DropTarget>
 
       {importError ? <Notice tone="error">{importError}</Notice> : null}
 
@@ -1272,6 +1278,15 @@ const ArticleMaterial: React.FC<{ project: ArticleProject }> = ({ project }) => 
           event.target.value = '';
         }}
       />
+      <DropTarget
+        accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"
+        disabled={busy}
+        onFiles={(files) => {
+          modeRef.current = 'replace';
+          void handleFile(files[0]);
+        }}
+        label="Drop the page"
+      >
       <button
         type="button"
         disabled={busy}
@@ -1284,6 +1299,7 @@ const ArticleMaterial: React.FC<{ project: ArticleProject }> = ({ project }) => 
             ? 'Replace the page'
             : 'Choose a PNG, JPEG or PDF'}
       </button>
+      </DropTarget>
 
       {needsRelink ? (
         <Notice tone="error">
@@ -1444,7 +1460,13 @@ export const LeftPanel: React.FC = () => {
 
   return (
     <aside className="flex w-[340px] shrink-0 flex-col overflow-y-auto border-r border-[var(--studio-border)] bg-[var(--studio-surface)]">
-      <PanelSection title="Input material" hint={isEditable ? 'Editable' : 'Empty'}>
+      {isMotionModule ? (
+        // On the Edit page the beats come first, with Build right under them; pictures and elements follow.
+        <PanelSection title="Beats" hint="Follow the narration">
+          <MotionStoryPanel project={project} />
+        </PanelSection>
+      ) : null}
+      <PanelSection title={isMotionModule ? 'Pictures' : 'Input material'} hint={isMotionModule ? `${project.assets.filter((asset) => asset.kind === 'image').length} added` : isEditable ? 'Editable' : 'Empty'}>
         {isChartModule ? (
           <ChartMaterial project={project} analysis={chartAnalysis} />
         ) : isTextCardModule ? (
@@ -1472,9 +1494,6 @@ export const LeftPanel: React.FC = () => {
 
       {isMotionModule ? (
         <>
-          <PanelSection title="Story (follow the narration)" hint="Beats">
-            <MotionStoryPanel project={project} />
-          </PanelSection>
           <PanelSection title="Elements" hint={`${project.content.elements.length} on screen`}>
             <MotionElementsPanel project={project} />
           </PanelSection>
@@ -1495,10 +1514,13 @@ export const LeftPanel: React.FC = () => {
           >
             <MapBadgeAssetsPanel project={project} />
           </PanelSection>
+          <PanelSection title="Historical borders" hint={`${project.content.eras?.length ?? 0} imported`}>
+            <MapErasEditor project={project} />
+          </PanelSection>
           {/* The story makes these; editing them by hand is optional, so they stay folded away. */}
           <details className="border-b border-[var(--studio-border)]">
             <summary className="cursor-pointer px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--studio-ink-muted)]">
-              Edit by hand — highlights, badges, links, routes, markers, callouts, data
+              Edit by hand — highlights, badges, links, areas, routes, markers, callouts, data
             </summary>
           <PanelSection
             title="Highlights"
@@ -1511,6 +1533,9 @@ export const LeftPanel: React.FC = () => {
           </PanelSection>
           <PanelSection title="Links between badges" hint={`${project.content.connectors?.length ?? 0} drawn`}>
             <MapConnectorsEditor project={project} />
+          </PanelSection>
+          <PanelSection title="Areas, lines and rings" hint={`${project.content.shapes?.length ?? 0} drawn`}>
+            <MapShapesEditor project={project} />
           </PanelSection>
           <PanelSection title="Routes" hint={`${project.content.routes.length} drawn`}>
             <MapRoutesEditor project={project} />

@@ -1,0 +1,13 @@
+# Gaddafi · Draft 1 · Sequence 02 (cold open, paragraphs 3–4 · 0:34–0:51)
+# Article source: Human Rights Watch, Death of a Dictator: Bloody Vengeance in Sirte, 16 Oct 2012, section IV — https://www.hrw.org/report/2012/10/16/death-dictator/bloody-vengeance-sirte
+
+0:34 shot "Pipe interior darkness" | cut | push in | night
+0:36.4 grid "Gaddafi 1969" "Gaddafi 1986" "Gaddafi 2009" | dissolve
+0:36.9 typed "FORTY-TWO YEARS IN POWER" | serif | at 50% 84%
+0:39.6 shot "Gaddafi 2011 portrait" | dissolve | push in | bw
+0:41 shot "Dust in light beam" | dissolve | sink | defocus
+0:43.2 article "Human Rights Watch" "Death of a Dictator: Bloody Vengeance in Sirte" | date "October 16, 2012" | paper | tilt up | dissolve
+0:43.8 > ...groups of militia fighters immediately descended from the main road and captured the badly bleeding Muammar Gaddafi.
+0:44.8 highlight "captured the badly bleeding"
+0:49.2 parallax "Libyan desert dusk" + "Gaddafi 1970s cutout" right near | dip | push in
+0:49.7 title "Muammar *Gaddafi*"

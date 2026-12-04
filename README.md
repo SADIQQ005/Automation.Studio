@@ -85,7 +85,102 @@ the list (kind, category, series, label, start and let-go time, draw and let-go 
 to fade the rest, push-in, label side and colour). Times are in seconds so they match the
 narration, and are never stretched when the clip length changes.
 
-## Motion Graphics
+## Edit
+
+The full reference for every beat is in [docs/EDIT_BEAT_GUIDE.md](docs/EDIT_BEAT_GUIDE.md).
+
+**Edit** (first tab, formerly Motion Graphics) turns typed beats into a finished 1080p, 30 fps MP4
+with no sound, ready to drop onto a Resolve timeline. Every edit uses one look: charcoal
+background (#1B1C1E), off-white text (#F2EFE8), and one green (#00D45A) for every highlight,
+heavy word, rule and stamp. A single texture layer (fine grain, a faint flicker, a vignette and
+the odd speck) sits over everything, so stills, text and graphics read as one piece of film.
+
+Stills are cut together with `shot` beats:
+
+```
+0:00   shot "Shenzhen 1980"
+0:00.4 dateline "Shenzhen" "1980"
+0:01.2 text "A fishing town of *30,000 people*." | at 50% 80%
+0:04   shot "Dock worker" | dissolve
+0:04.8 lower "Chen Wei" "Dock worker, Shekou port"
+0:08   shot "Party official" | whip left | punch in
+0:12   shot "Shenzhen 1980" | dip | pull out
+0:16   shot "Dock worker" | flash | focus 30% 40%
+0:19   shot "Party official" | burn | archival
+```
+
+- **Cuts:** `cut` (the default), `dissolve`, `dip` (through black), `whip left/right/up/down`,
+  `push …`, `slide …`, `glide …`, `zoom through`, `flash`, `burn`. Add a length such as
+  `dissolve 1.2s`.
+- **Moves:** each shot picks a different slow move from the last one unless you name it:
+  `push in`, `pull out`, `punch in`, `drift left`, `drift right`, `rise`, `sink`, `hold`.
+  `focus 30% 40%` sets where a push heads; `handheld` adds a slight shake.
+- **Grades:** `neutral` (default for shots), `archival`, `film`, `bw`, `sepia`, `warm`, `cold`.
+- **End:** `end` stops the edit there, so the MP4 is exactly that long; `end | dip` fades to black.
+- **Lower thirds and datelines:** `lower "Name" "Description"` and `dateline "Place" "Year"`
+  stay fixed to the frame while the picture moves, and leave after a few seconds or at the next shot.
+- Text that came in during a shot leaves when the next shot cuts in.
+
+**Layouts and finishing:**
+
+```
+0:00   letterbox                                   # bars close to 2.39; "letterbox 2" for 2:1
+0:00   shot "Shenzhen 1980" | focus pull | sweep
+0:04   split "Dock worker" "Party official" | wipe left
+0:08   grid "Shenzhen 1980" "Dock worker" "Party official" | iris
+0:12   letterbox off
+0:12   shot "Shenzhen 1980" | blinds | bleach
+0:13   inset "Party official" | right
+0:16   split "Shenzhen 1980" "Dock worker" | across | dissolve
+0:19   grade faded                                 # every shot after this
+0:19   shot "Party official" | wipe up | defocus
+```
+
+- **Split screens:** `split "A" "B"` (up to three) side by side; `| across` stacks them. Panels
+  uncover one after another (`| stagger 0.5` changes the gap) and each keeps its own slow move.
+- **Collages:** `grid "A" "B" "C" …` (up to nine) in two or three columns; tiles settle in one by one.
+- **Picture-in-picture:** `inset "A"` puts a small framed photo bottom right; `| left`, `| top right`,
+  `| big`. It leaves at the next shot.
+- **Letterbox:** `letterbox` closes black bars over everything until `letterbox off`; lower thirds and
+  datelines move inside the bars.
+- **Reveals:** `wipe left/right/up/down` (soft edge), `iris`, `blinds`, alongside the cuts above.
+- **Focus and light:** `focus pull` starts soft and sharpens, `defocus` goes soft before the next
+  shot, `sweep` passes a band of light across once.
+- **Grades:** also `faded`, `punchy`, `night`, `bleach` (bleach bypass) and `emerald` (channel green).
+  `grade X` on its own line sets the grade for every shot after it.
+
+**Maps, charts and timelines** are shots too: they cut in and out like any picture, in charcoal and
+green, under the same texture layer. (The separate Map, Chart and Timeline pages are gone from the
+menu; their drawing lives on inside these shots.)
+
+```
+0:04   map | dissolve                    # or: map China | names   (first beat on the same line)
+0:04.3 > China | names
+0:07   > Shenzhen
+0:09.5 > Shenzhen -> Hong Kong
+0:13   chart line "China's economy" "trillion US$" 1980=0.19 1990=0.36 2000=1.21 2010=6.09 2020=14.69 | source "World Bank"
+0:20   timeline 1978 "Reform begins" 1980 "Shenzhen zone" 1992 "Southern tour" 2001 "Joins the WTO" | dissolve
+0:27   chart bar "Share of world exports" "%" "1980"=1 "2000"=4 "2020"=15 | wipe left
+```
+
+- **Maps:** `map` starts a map shot; every line after it that starts with `>` is a map beat, timed
+  from the edit's clock. All the map beats work: countries, regions, cities, routes
+  (`A -> B`), `names`, `label: text`, `zoom 4`, `spread`, `invade | icon tanks`, `strike`,
+  `[FLAG:…]` and `[PORTRAIT:…]` badges, `area`, `range`, `measure`, `era 1938` and headlines.
+  `globe` instead of `map` draws a 3D globe. `| title "…"` adds a title.
+- **Charts:** `chart line|bar|pie "Title" "unit"` then `label=value` pairs. Several series:
+  `1980=0.19/0.30 1990=0.36/0.6 | series "China" "US"`. Quote labels with spaces. `| source "…"`.
+- **Timelines:** `timeline` then years, each with an optional quoted caption; the cards stack in
+  turn. `| stop 1992` lands on a year; `| strip` scrolls a year strip instead.
+
+**Articles:** `article "Source" "Headline" | by "…" | date "…" | section "…" | tilt up` sets a
+newspaper, journal or book passage on a tilted page that drifts the way it leans; `>` lines add the
+paragraphs, and `*words*` or `highlight "phrase"` sweep a green marker over the lines in context.
+`| paper` gives cream newsprint. See the beat guide for the full form.
+
+`style clean` or `style notes` still switch to the older explainer looks.
+
+## Motion Graphics (beats reference)
 
 **Motion Graphics** (first tab) builds explainer scenes from your own pictures, icons and vectors:
 pictures and sketches (white paper blends into the background), orange tags, underlined labels,
@@ -97,7 +192,7 @@ size, rotation, colours, entrance (fade, rise, drop, slide, pop, zoom, wipe, dra
 blur), exit, easing and on-screen motion (float, pulse, slow push-in), all timed in seconds so
 they match the narration and never stretch when the clip length changes.
 
-1. **Input material** — 55 built-in sketch icons drawn by the app in the scene's colours
+1. **Input material** — 84 built-in sketch icons (including a military set: tank, warship, aircraft carrier, submarine, fighter jet, helicopter, drone, artillery, missile, nuclear bomb, radiation, soldier, troops, paratrooper, bunker, radar, satellite) drawn by the app in the scene's colours
    (factory, office, city skyline, bank, government, house, warehouse, shop, hospital, school,
    port crane, cargo ship, truck, car, electric car, train, plane, oil barrel, oil pump, power
    plant, wind turbine, solar panel, battery, chip, gear, engine, coins, money bag, banknotes,
@@ -122,6 +217,153 @@ they match the narration and never stretch when the clip length changes.
    it, reorder, duplicate, hide or delete.
 4. **Scene** (right panel, Animation) — accent, ink, card and muted colours; the echo layer;
    slow push across the clip; camera moves (arrive-at time, centre, zoom); fade up and down.
+
+### The clean explainer look
+
+Start a story with `0:00 style clean` for a clean, realistic explainer look: soft ivory paper with a
+fine grain and a light in the middle, built-in drawings in deep teal tones, amber for money and
+highlights, a vermilion pen for marks and green ticks. Objects sit on the page with soft shadows
+(tiles, cards, coins, stacks), so it reads like a hand-built edit rather than flat clip art.
+Everything follows the beats:
+
+| Beat | What it shows |
+|---|---|
+| `box "People's Bank of China" \| above pboc` | A solid label box joined to the drawing by a short stem; long names break evenly. |
+| `country China` (or `country France "FRANCE"`) | The country's shape in the main colour with its name inside (any country in the map data). |
+| `figure "$156"` then `chip "GDP per person, 1978" \| below $156` | A plain dark figure, and a solid teal pill with an amber dot under it. |
+| `link pboc -> china \| carry "Government bond"` | A rail between two things; the document rides along it to the far end. |
+| `conditions "Condition 1" "Condition 2" … \| right of reforms` | One line from the drawing splitting into a branch per entry. |
+| `fill conditions 2 "Let farmers sell surplus crops"` | That entry shows faded until this beat, then its real words. |
+| `check conditions` / `check conditions 2` / `strike conditions 4` | Ticks (all in turn, or one), or a red highlighter through an entry. |
+| `person "Deng Xiaoping" "1978 – 1989" \| image deng` | A portrait card: photo, name (surname bold), dates. Cards line up across the middle. |
+| `balance worker bank \| size 900 \| center`, then `load scale`, then `tip scale right \| over 1.4` | A two-pan scale: the left pan takes the first drawing and the right the second; `load` fills both pans, `tip` drops one side while the other lifts, and `swap scale left money-bag` changes a pan's drawing. |
+| `cross deng` / `dim deng` | A pen X across it; or fade it back to grey once the story moves on. |
+| `typed "Joined the WTO in 2001" \| below jiang` | Typewritten words, typed as they are said. |
+| `chain "A country that cannot feed itself" "cannot save" \| stagger 1.6` / `add chain "…"` | Statements down the middle joined by amber dots, each written in turn (`\| typewriter` for typed machine letters). |
+| `arrow card -> caption` | In this look a fine curved arrow in the main colour. |
+| `node "Commercial bank"` (or `\| icon bank`, `\| image Soros`, `\| round`) | A badge: the drawing that fits its name (or a black-and-white photo) on a light rounded tile with a soft shadow (a circle with `\| round`), its name on a light pill below. Badges line up across the middle. |
+| `spokes pboc 6 \| icon bank` (or `spokes pboc "Bank A" "Bank B"`) | Smaller badges round a hub, each joined by a dashed line that runs out first; the space under the hub stays clear. |
+| `send bank -> pboc "¥7 billion"` / `exchange bank <-> pboc "¥7 billion" "$1 billion"` | Coins carrying the currency sign travel along a dashed line, with the amount on a chip; `<->` runs a line each way. `send all -> pboc` and `send pboc -> all` use every spoke; `\| coins 5`, `\| token $`, `\| steady`. |
+| `tray \| below pboc \| token $ \| as reserves` then `deposit reserves 5` | A tray joined under a badge that coins drop into; it widens, then grows a row, as they arrive. |
+| `grid 19 bank \| as banks` | The same drawing many times over, popping in row by row. |
+| `stamp banks` / `0:37-0:41 stamp banks` / `stamp ecb \| badge document` | A small red document badge on every tile (or on one thing); with a time range they come off again in reverse. |
+| `stack 9 \| behind eu \| as fund` | Bundles of notes built up layer by layer, behind a building and above its roof (or on their own). |
+| `take fund 4 \| at 52% 60% \| as loan` | Lifts the top layers off a stack and slides them to their spot; the gap stays as pale ghosts. |
+| `flag France on treasury` | A small flag on a pole planted on the roof. |
+| `spotlight manager` | A ring sweeps round a badge to single it out. |
+| `corner "Simplified explanation"` | A quiet note in the bottom-left corner that stays through every scene. |
+
+**Pictures are asked for in the beat.** `person "Hu Jintao" …` looks for an upload called Hu Jintao
+(or name another with `| image …`). Until it is uploaded the card shows a grey "picture needed"
+placeholder, and Build lists every missing picture by name. The same goes for `image "IMF building"`, and for
+a badge whose name no built-in drawing fits (`node "George Soros"` asks for a picture called George Soros).
+
+### Parallax shots (2.5D photos)
+
+A documentary-style shot made from photographs: the first picture fills the frame far back, each
+cut-out stands in front of it, and a slow camera move shifts every layer by its own depth. The
+title floats between the background and the subject, and grain, drifting dust, a vignette and a
+slight hand-held drift finish it.
+
+```
+0:00-0:08 parallax "Shenzhen 1980" + "Party official" right | push in | title "Shenzhen, 1980" | caption "A fishing town of 30,000 people"
+0:08-0:15 parallax "Shenzhen 1980" + "Dock worker" left small + "Party official" right near | orbit | grade warm | fog
+0:15-0:21 parallax "Shenzhen 1980" | pan right | grade bw
+```
+
+| Part | What it does |
+| --- | --- |
+| `"Background" + "Cut-out" + …` | Pictures by upload name, back to front. The first fills the frame (softly out of focus when cut-outs stand in front); later ones are cut-outs standing on the bottom edge. |
+| `left` / `right` / `small` / `big` / `huge` / `near` / `far` after a cut-out | Where it stands, how tall it is, and how close to the camera (nearer moves more). |
+| `push in`, `pull out`, `pan left`, `pan right`, `rise`, `sink`, `orbit`, `drift` | The camera move, spread across the shot's length (`0:00-0:08`, or until the next clear). Defaults: push in with cut-outs, drift for a single photo. |
+| `grade film` / `bw` / `sepia` / `warm` / `cold` / `none` | Colour grade for the photos (film by default). |
+| `depth 1.5` | How strong the move is (1 is the house amount). |
+| `title "…"` / `caption "…"` | Big words floating behind the subject; a small line in the lower left. |
+| `fog`, `leak`, `no grain`, `no dust`, `no shake` | Low rolling haze, a warm light leak; turn off the grain, dust or hand-held drift. |
+
+Cut-outs are PNGs with the background removed. On a Mac: right-click the photo in Finder →
+Quick Actions → Remove Background, or open it in Preview and use Tools → Remove Background. A
+missing picture shows a placeholder and is listed by name when you Build.
+
+### Text colour, filling real objects and one continuous board
+
+**Text stays ink-coloured.** There are no orange words, and no pills, strips or boxes behind text
+(tags, chips, label boxes and badge names are plain words). Two marks colour the words that matter:
+
+| In the beat | On screen | Use it for |
+| --- | --- | --- |
+| `*nearly a third*` | A yellow highlighter swipe behind the words | Words that need attention |
+| `!!could not keep up!!` | The words in red | Heavy words: shocking, dangerous, anxious |
+
+They work in every text beat, chains, typed captions, badge names, amounts on links and parallax
+titles and captions (over a photo the marked words turn yellow or red, rather than getting a swipe).
+
+**Fill a real object instead of a big figure.** `portion` fills the thing itself from the bottom up,
+with the amount riding the fill line and counting up:
+
+```
+0:10 portion china 31% "of everything the world manufactures"   # the country fills to 31%
+0:12 portion barrel 60%                                         # fills the barrel already on screen
+0:14 portion people 8 in 10                                     # a row of ten figures, eight light up
+```
+
+If the object is already on screen it fills in place; otherwise the country, uploaded picture or
+built-in drawing is brought in first. Counting (`8 in 10`) draws a row of that thing, one per count.
+
+**Make room, don't cut.** While the narration stays in the same context, what is on screen stays
+in frame and makes room for what comes next:
+
+| Beat | What happens |
+| --- | --- |
+| `push back` | Everything on screen shrinks, fades and softens into the background; the new things come in front of it. |
+| `push up` (or `push down`) | It rises (or sinks) and shrinks a little, freeing the lower (or upper) part of the frame. |
+| `slide left` / `slide right` | It moves aside, freeing the other half. |
+
+New things without a spot then stack, centred, in the freed space; captions and labels stay with
+their object. Only when the story moves to a different context does anything leave the frame:
+`next` glides the camera along the board to fresh space (`next down` glides downwards) and
+`clear` starts over. A `corner` note stays fixed on screen through all of it.
+
+**Photo cards** for people and subjects: `person "Deng Xiaoping" "Leader of China, 1978–1989"` or
+`subject "Golden Temple, Amritsar" "Pilgrims at the sacred pool"`. A small, centred card in the
+photo's own shape, the name under it in larger italics and the description in smaller italics.
+The picture is asked for by name (or `| image …`); a placeholder shows until it is uploaded.
+
+## Fonts
+
+The studio uses five font pairs, and nothing else. Each pair sets three roles: **display**
+(titles, headlines, big figures), **body** (labels, captions, running text) and **accent**
+(quotes, typed captions, chart notes).
+
+| Pair | Display | Body | Accent | Feel |
+| --- | --- | --- | --- | --- |
+| Inter / Tempting | Inter | Inter | Tempting | Clean and modern, an elegant script for names and quotes |
+| Avant Garde / Cooper | Cooper | Avant Garde | Cooper | Warm and retro |
+| Impact / Poppins | Impact | Poppins | Impact | Loud and urgent |
+| Helvetica / Courier New | Helvetica | Helvetica | Courier New | Archival, typed documents |
+| Bebas Neue / Montserrat | Bebas Neue | Montserrat | Bebas Neue | Cinematic all-caps titles |
+
+**Choosing the pair:** open **Themes** and pick a pair. It applies to every module (motion,
+maps, charts, timelines, text cards) and stays when you change colour theme.
+
+**In beats:**
+
+```
+0:00 fonts bebas/montserrat          # everything from here on uses this pair
+0:12 fonts impact/poppins            # switch for a tense stretch of the story
+0:30 fonts project                   # back to the project's pair
+0:05 title "1978" | font bebas       # one element in one face
+0:06 quote "…" | font inter/tempting # one element in another pair
+```
+
+**Where each face comes from:**
+- **Bundled with the app (free, SIL Open Font License):** Inter, Poppins, Montserrat, Bebas Neue.
+  After pulling this change, run `npm install` once.
+- **Part of macOS:** Helvetica, Courier New, Impact.
+- **Paid faces:** Tempting (RGB Studio), ITC Avant Garde Gothic and Cooper Black. If one is
+  installed on the Mac it is used; until then a free look-alike stands in: Great Vibes for
+  Tempting, Didact Gothic for Avant Garde and Caprasimo for Cooper. A monetised video needs a
+  commercial licence for the real paid face (Tempting's free download is for personal use only).
 
 ## Clean a screenshot
 
@@ -196,6 +438,80 @@ editable; nothing is fixed.
   a linear, logarithmic or quantile scale, smooth or in 2–9 steps, with low/middle/high colours, a
   legend, value labels, and a reveal that can run lowest-first, highest-first, west-to-east or in
   table order. Rows that do not match a country are listed, never guessed.
+
+### Military and historical maps
+
+Story beats can draw everything a war or border story needs. Every shape stays with its subject like
+badges do, and labels move off badges and each other on their own.
+
+- **Routes through stops** — `Normandy -> Caen -> Paris` draws one route through every stop. A town
+  the place list lacks can be named with its coordinates: `Berlin -> Lodz 51.76, 19.46 -> Warsaw`,
+  and a beat can stand on one too (`0:03 Kinmen 24.45, 118.38 | zoom 175`). A stop typed as bare
+  coordinates (`24.52, 118.27`) is a point on the way and gets no name on screen.
+- **Marker names** sit right of the point; add `left`, `top` or `bottom` to move one clear of icons:
+  `marker "XIAMEN" at 24.48, 118.09 left`.
+  A marker's name stays while the story is still on that subject, and leaves on a move away, a `clear`
+  or a much wider shot (where it would pile onto its neighbours). A plain named place stays on wide shots.
+- **Invasions are always tanks** (three of them), whatever icon the beat names, and the spread runs ahead
+  of them. Give a spread room with `for 6s` or more; the next beat waits for it.
+- **Boats and ships get no line under them** — only the icons cross the water. Unnamed points on a route
+  get no dot.
+- **Invading a place smaller than a country** — `| invade area a; b; c; …` spreads over a region drawn as
+  points (an island city such as Xiamen), cut to the coastline, framed by the region, without dimming the map:
+  `24.62, 118.08 -> 24.55, 118.12 -> 24.47, 118.11 | invade area 24.565, 118.06; 24.57, 118.15; … | for 3s | icon troops`.
+- **Camera only** — a beat with `camera only` moves the camera without dropping a marker on its point, so a
+  shot can be framed between two places (`Xiamen Bay 24.48, 118.26 | zoom 330 | camera only`). Close-ups go
+  to zoom 400; the coastline turns angular that close.
+- **A typed zoom on a route wins**: `| zoom 110` on a crossing inside a lit country frames the crossing,
+  not the whole country.
+- **Close-ups** — the camera zooms in to 200, close enough for a 10 km crossing (Kinmen, a beach). The
+  Natural Earth coastline turns angular that close, so keep very close shots short. A lit country stays
+  lit while any of it is still on screen, so zooming in on its coast keeps its colour.
+- **Army movement** — `| advance` draws a solid line through the stops and `| retreat` a dotted one,
+  with the units on it (`icon tanks`) and a ring marking where it ends. No arrows. A move that starts
+  where an earlier one left the same units carries them on, so they never show twice.
+- **Areas and lines** — `| area "OCCUPIED" 51,2.4; 49.7,-1.9; 47.2,6.1 hatched`,
+  `| box 38.6,124 to 37.4,129.6 "DMZ"`, `| line "FRONT" 49.3,-1.2; 49.1,-0.4 dashed` (or `dotted`),
+  `| parallel 38` or `| parallel 17 from 105 to 108` (named at its western end).
+- **Range rings and distances** — `| range 50 km from Seoul "ARTILLERY RANGE"` draws a true
+  distance ring (km, mi or nm; without `from` it rings the beat's place).
+  `| measure Taipei -> Xiamen` draws a scale bar labelled with the distance (`no label` hides it,
+  a quoted label replaces it).
+- **Historical borders** — keep the historical-basemaps files (`world_1938.geojson`, `world_bc323.geojson`
+  and so on) in the project's `geojson` folder. `| era 1938` loads that year's borders on build (the
+  nearest earlier year when there is no file for it: `era 1939` uses 1938; `era 323 BC` works too),
+  brings them in and fades today's; `| era off` goes back. The borders are simplified and kept in the
+  project, so rendering needs no files. Only the era's frontiers are drawn, and only on land, over the
+  map's own coastline; its countries (highlights, invasions, `historic`) fill along that coastline too,
+  so nothing spills into the sea. Use an era only when the borders really differed from today's. Files kept elsewhere can be imported under **Historical borders**.
+  `| historic "German Reich" hatched` fills one of that era's countries.
+- **Invasions** — `Berlin -> Poznan 52.41, 16.93 -> Warsaw | invade | icon tanks` pushes the colour
+  into the country along the stops, as a spearhead that widens behind it, with the units (three for
+  a plural) just behind the front and staying where they arrive. A later beat invading the same
+  country carries the front on from where it stopped. `Poland | spread from Germany` pours the
+  colour in from that side of the border; a plain `spread` comes from where the story just was.
+  Every invasion pushes on at a steady pace for the whole beat, finishing just before the next one,
+  so the front keeps moving while the narrator speaks; ground already taken holds still. Add
+  `for 8s` (or `invade Poland for 8s`, `for 1:05`) to set exactly how long it takes: later beats then
+  wait until it has finished, moving together so they keep their spacing (the build says which moved).
+- **Air strikes** — `Seoul -> Pyongyang | strike` (or just `Pyongyang | strike`) sends a fighter jet in on a
+  dotted track over the target; it drops the missile just before, flies on out, and the missile falls onto
+  the target with a flash, two shockwaves and a scorch mark. `icon missiles` drops several.
+- **Markers** — `| marker "PUSAN PERIMETER" at 35.4, 128.6` (or `site`, `pin`) marks a place with a point
+  and a name: the clean choice for a region that cannot be outlined exactly. A badge on the same spot
+  stands just above it.
+- **Weapons and vehicles stand bare** — `[ICON:tank]`, fighter jets, warships, missiles, troops and
+  the like are drawn on the map in their side's colour with no hexagon; other icons keep it.
+  `hex` keeps a hexagon, `bare` drops it.
+- **Names and framing** — every beat names what it shows: its countries (in capitals), its city with a
+  marker, every stop of a route as the line reaches it (stops alternate above and below the line). A
+  place already named on screen is not named again. `no labels` on a beat, or the story's "Name what
+  each beat shows" switch, turns names off. The camera always fits the countries a beat lights whole,
+  historic ones included (a typed zoom can pull back, never crop them), and a route inside a country
+  the story has just lit frames that country. Lit countries are plain fills, with no edge line.
+  `clear` clears everything before it, fills and routes included. Invasions, army moves and strikes
+  always take the camera to them.
+- Shapes can be edited by hand under **Areas, lines and rings**.
 
 ### Hexagon badges, links and the geopolitical look
 
@@ -582,3 +898,11 @@ out/                   rendered video and extracted frames (not committed)
 - `PROJECT_SPEC.md` — the specification this project is built against
 - `TASKS.md` — phase-by-phase checklist and current status
 - `ARCHITECTURE.md` — module boundaries, data flow and rendering decisions
+
+### Render speed
+
+Map frames are drawn with borders, coastlines, rivers and era borders cut into map tiles, so a
+close-up only draws what is in view, and the copies of a wrapping map either side are drawn only
+when the camera reaches past its edge. Renders draw several frames at once (half the processor
+cores, up to four); `RENDER_CONCURRENCY=1` goes back to one at a time. Every frame is still checked
+for flicker and redrawn if needed before encoding.
