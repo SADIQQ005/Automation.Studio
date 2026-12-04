@@ -1,0 +1,69 @@
+0:00 map | start close
+0:00 > Libya | names | zoom 5.0 | 3d | lay the flag of libya-1969 over Libya
+0:00.5 > Libya | names | zoom 5.6 | 3d | keep previous | pan over 10s
+0:10.6-0:13.3 hexagon "OIL" | picture brega-oil
+0:12.0 > Sirte Basin 29.00, 20.00 | zoom 20 | no highlight | keep previous | pan over 1s | lift flag of Libya
+0:13.2 > Sirte Basin 29.00, 20.00 | keep camera | keep previous | no highlight | [FLAG:united-states] "OASIS" at 29.45, 17.70 small
+0:13.4 > Sirte Basin 29.00, 20.00 | keep camera | keep previous | no highlight | [FLAG:united-states] "AMOSEAS" at 28.40, 18.50 small
+0:13.6 > Sirte Basin 29.00, 20.00 | keep camera | keep previous | no highlight | [FLAG:united-states] "MOBIL" at 30.20, 19.60 small
+0:13.8 > Sirte Basin 29.00, 20.00 | keep camera | keep previous | no highlight | [FLAG:united-states] "ESSO" at 28.90, 19.90 small
+0:14.0 > Sirte Basin 29.00, 20.00 | keep camera | keep previous | no highlight | [FLAG:united-states] "OCCIDENTAL" at 29.10, 21.30 small
+0:14.2 > Sirte Basin 29.00, 20.00 | keep camera | keep previous | no highlight | [FLAG:united-kingdom] "BP" at 27.60, 22.50 small
+0:15.0-0:17.7 shares "SHARE OF THE PROFITS" Libya 50% vs occidental
+0:17.6 document "The President's Daily Brief" "Libya" | date "15 May 1970" | tilt left
+0:17.8 > The government and the US oil companies appear to be on a collision course on Libyan oil prices. The Libyans are *demanding a 79-cent increase* in the posted price (now $2.23) per barrel of crude oil.
+0:17.9 year "1970"
+0:21.8 map | cut | start close
+0:21.8 > Libya | names
+0:21.9 > Sirte Basin 29.00, 20.00 | zoom 20 | keep previous | no highlight | [FLAG:united-states] "OASIS" at 29.45, 17.70 small | [FLAG:united-states] "AMOSEAS" at 28.40, 18.50 small | [FLAG:united-states] "MOBIL" at 30.20, 19.60 small | [FLAG:united-states] "ESSO" at 28.90, 19.90 small | [FLAG:united-states] "OCCIDENTAL" at 29.10, 21.30 small | [FLAG:united-kingdom] "BP" at 27.60, 22.50 small
+0:25.6 > Sirte Basin 29.00, 20.00 | keep camera | keep previous | no highlight | [FLAG:united-states] "OCCIDENTAL" at 29.10, 21.30 small bar "+30¢"
+0:29.1 > Sirte Basin 29.00, 20.00 | keep camera | keep previous | no highlight | [FLAG:united-states] "OASIS" at 29.45, 17.70 small bar
+0:29.3 > Sirte Basin 29.00, 20.00 | keep camera | keep previous | no highlight | [FLAG:united-states] "AMOSEAS" at 28.40, 18.50 small bar
+0:29.5 > Sirte Basin 29.00, 20.00 | keep camera | keep previous | no highlight | [FLAG:united-states] "MOBIL" at 30.20, 19.60 small bar
+0:29.7 > Sirte Basin 29.00, 20.00 | keep camera | keep previous | no highlight | [FLAG:united-states] "ESSO" at 28.90, 19.90 small bar
+0:29.9 > Sirte Basin 29.00, 20.00 | keep camera | keep previous | no highlight | [FLAG:united-kingdom] "BP" at 27.60, 22.50 small bar
+0:30.6 document "U.S. Embassy Tripoli, telegram 2299" "Oil Negotiations" | date "23 Sept. 1970" | tilt up
+0:30.7 > In addition, LARG not impressed by majors' argument that Libyan increase will set precedent; on contrary, they expect their action to be *followed by other Arab producers* and see such moves (in Libyan context at least) as "necessary rectifications."
+0:32.9 document "National Intelligence Estimate 36.5–71" "Libya" | date "30 April 1971" | tilt right
+0:33.0 > The 55 percent tax rate *rapidly was extended to most Persian Gulf producers*, whose posted prices also were increased somewhat. *Venezuela* unilaterally legislated higher posted prices and an increased tax rate.
+0:35.6 map | dissolve 0.5s | start close
+0:35.6 > Libya | names | zoom 5.6 | 3d
+0:35.7 > Libya | keep camera | keep previous | [ICON:coins] at 32.40, 13.40 small
+0:35.8 > Libya | keep camera | keep previous | [ICON:coins] at 31.20, 16.50 small
+0:35.9 > Libya | keep camera | keep previous | [ICON:coins] at 32.00, 20.40 small
+0:36.0 > Libya | keep camera | keep previous | [ICON:coins] at 29.60, 12.20 small
+0:36.1 > Libya | keep camera | keep previous | [ICON:coins] at 28.60, 18.80 small
+0:36.2 > Libya | keep camera | keep previous | [ICON:coins] at 30.20, 22.80 small
+0:36.3 > Libya | keep camera | keep previous | [ICON:coins] at 26.60, 14.60 small
+0:36.4 > Libya | keep camera | keep previous | [ICON:coins] at 25.80, 20.60 small
+0:36.5 > Libya | keep camera | keep previous | [ICON:coins] at 23.60, 23.00 small
+0:36.6 > Libya | keep camera | keep previous | [ICON:coins] at 24.40, 11.20 small
+0:39.3 > Libya, Egypt, Syria | names | zoom 3.0 | 3d | clear badges
+0:44.4 > Libya | names | keep camera | clear
+0:45.0 > Libya | keep camera | keep previous | [PORTRAIT:gaddafi-young] "GADDAFI" at 25.90, 17.60 large
+0:47.4 > Libya | names | zoom 5.4 | 3d | keep previous | pan over 3s
+0:51.7 year "1973"
+0:52.7 shot "Green Book seminar 1977" | dissolve 0.5s | push in | focus 50% 45% | grade archival | dust
+0:55.9 shot "Green Book copy" | dissolve 0.4s | push in | focus 62% 72% | grade film | dust
+0:58.3 map | dissolve 0.5s | start close
+0:58.3 > Libya | names | zoom 5.4 | 3d | lay the flag of jamahiriya over Libya
+0:59.3-0:62.7 statement "*JAMAHIRIYA*" "STATE OF THE MASSES"
+0:61.9 year "1977"
+0:63.5 > Libya | keep camera | keep previous | [ICON:crowd] at 32.70, 13.10 small
+0:63.7 > Libya | keep camera | keep previous | [ICON:crowd] at 32.10, 20.10 small
+0:63.9 > Libya | keep camera | keep previous | [ICON:crowd] at 32.30, 15.10 small
+0:64.1 > Libya | keep camera | keep previous | [ICON:crowd] at 27.00, 14.40 small
+0:64.3 > Libya | keep camera | keep previous | [ICON:crowd] at 31.10, 16.60 small
+0:64.5 > Libya | keep camera | keep previous | [ICON:crowd] at 24.20, 23.30 small
+0:64.7 > Libya | keep camera | keep previous | [ICON:crowd] at 32.70, 22.60 small
+0:64.9 > Libya | keep camera | keep previous | [ICON:crowd] at 25.00, 10.20 small
+0:66.7 year "1979"
+0:66.9-0:73.3 hexagon "GADDAFI" "NO OFFICIAL TITLE" | picture gaddafi-young | rank "SECRETARY-GENERAL" -> "LEADER OF THE REVOLUTION" at 4.2s
+0:73.6 > Libya | keep camera | keep previous | [PORTRAIT:gaddafi-young] "GADDAFI" at 29.20, 18.40 large waves
+0:77.8 map | dissolve 0.6s | start close
+0:77.8 > Libya | names | zoom 5.4 | 3d | no highlight
+0:78.4 > Libya | names | keep camera | spread | for 5s
+0:78.6 year "1980s"
+0:83.6 > Central Mediterranean 39.00, 14.50 | zoom 3.2 | 3d | keep previous | no highlight | pan over 2.6s
+0:86.9-0:89.6 statement "TENSION"
+0:89.6 end

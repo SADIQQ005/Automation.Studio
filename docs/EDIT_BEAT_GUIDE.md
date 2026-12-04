@@ -13,6 +13,10 @@ the time it is said, what to do, then settings after bars.
 
 Lines starting with `#` are notes and are skipped. Output is always 1080p at 30 fps, MP4, no sound.
 
+## Pictures folder
+
+Drop pictures into the project's `pictures/` folder (next to `src/`) instead of uploading them one by one. When you press **Build**, every file there whose name the beats use comes into the edit on its own: `portrait__british-army-1942.jpg` fills `[PORTRAIT:british-army-1942]`, and `Bedouin tent.jpg` fills `subject "Bedouin tent"`. Badge pictures (`portrait__`, `org__`, `logo__`, `flag__`) are stored smaller, because they only show small. A picture already in the edit under the same name is kept. To swap it, delete it from Pictures and build again.
+
 ## The look
 
 - Charcoal background, off-white text, and one green (#00D45A) for everything pointed out.
@@ -89,6 +93,12 @@ Other shot settings:
 | `lower "Name" "Who they are"` | A lower third, bottom left: a short green rule, the name, the description. It leaves after 5 s or at the next shot. |
 | `dateline "Place" "Year"` | Spaced capitals, top left, with the year in green. It leaves after 4 s. |
 | `card "42 Years"` | A short statement on the same dark plate as the year, at the same size, high in the middle of the frame over whatever is playing. It fades after 3 s unless the beat gives its own end. `\| danger` edges it in a soft blood red. |
+| `compare Libya "679,362 SQ MI" vs Alaska "665,384 SQ MI"` | Two places side by side at their true sizes (each in its own equal-area view, at one shared scale) over the darkened map: the first green, the second off-white, each named under it with its size. A country comes from the map; a state or province (Alaska) from the states shapes file. Give it its own end (`0:00.3-0:05 compare …`). |
+| `hexagon "THE ARMY" \| picture libyan-soldiers-2011` | One big hexagon photo in the middle of the frame over the darkened shot (a map stays faintly seen behind it). Its green rim draws round, the photo creeps in slowly, and the words rise in under it a moment later in large spaced capitals. `\| width 600` sets its size. Give it its own end (`1:21.6-1:24.4 hexagon …`). Two pictures stand side by side, each with its own name: `hexagon "GADDAFI" "THE ARMY" \| picture gaddafi-young, libyan-army-1960s \| next after 3.4s` (the first comes in alone in the middle and slides aside when the second arrives). The shot behind is blurred as well as darkened. |
+| `hexagon "GADDAFI" "AGE *27*" \| picture gaddafi-young \| rank "SIGNALS OFFICER" -> "COLONEL" at 3.9s` | One hexagon with a second line sits to the left, with the name, the line and the rank beside it. `rank` draws a red line through the old rank at the time given, then writes the new rank under it in green. Words in `*stars*` turn green. |
+| `statement "DAY OF *VENGEANCE*" "OCTOBER 1970"` | Words alone, large and centred over the blurred, darkened shot (a map stays faintly seen), with the second line smaller under them. Words in `*stars*` turn green. Give it its own end. |
+| `shares "SHARE OF THE PROFITS" Libya 50% vs occidental` | The country's shape and a company's logo side by side over the blurred, darkened shot, each filling from the bottom to its share, with the figure and name under each and the title above. The logo comes from `org__occidental.png` in the pictures folder. `\| then 55% at 3s` moves the split on later (55% / 45%). Give it its own end. |
+| `dim` | Only the blurred, darkened frame, for something to stand on over a map. Give it its own end (`0:04-0:09 dim`). |
 | `year 1969` | The year being talked about, alone, on a dark rounded plate in the top right corner. It shows for 4 s and fades (sooner if the next `year` comes first). `year 1969 \| keep` holds it until the next `year` or `year off`; a second time (`0:03-0:09 year 1969`) sets its own end. Use it whenever the narration names a year. |
 
 The year, cards and pinned notes are kept on a steady layer of their own at whole pixels, so they never blink over a moving map in the preview or a render.
@@ -125,8 +135,17 @@ Map beats use the edit's clock. Everything from the old Map page works after `>`
 - **Camera pace:** `pan over 6s` makes the camera take that long to reach the beat's view, for a slow, even pan or zoom (otherwise it moves in about 1.6 s).
 - **Strike on several spots:** `> Convoy 31.22, 16.05 | strike | hits 31.30, 15.55; 31.22, 16.05; 31.15, 16.55` is a bombing run: the jet passes over the spots and lets a bomb go over each in turn, so they land one after another along its path, the first on the beat's own time. Each has its own blast and scorch mark, and whatever stands on a spot fades out as its bomb lands.
 - **Clearing the badges:** `clear badges` fades out every badge, token and portrait still on the map, and what is left of any strike; the country fills, lines and names stay.
+- **Laying one country over another:** `lay Italy over Libya` lifts Italy's shape off its own place and glides it across onto Libya, in off-white with no outline or name. `lift Italy` on a later beat fades it away (so does `clear`). `lay the flag of Italy over Libya` covers Libya with Italy's flag instead, cut to Libya's shape and drawn down from its northern edge like a cloth laid over the land.
+- **A state's border:** `outline Sirte` draws the district's border round it like a pen line, with a faint wash inside, until `lift Sirte` or `clear`. The shape comes from `geojson/ne_10m_admin_1_states_provinces_shapes.geojson`, which `scripts/state_lines.py` makes from the Natural Earth states zip. Its English name works (Sirte for Surt).
+- **Crossing out a badge:** `cross 31.32, 15.95` draws a red pen X over the badge standing on that spot.
+- **A ribbon:** add `ribbon` to a line (`line "" 32.9, 12.1; 32.9, 13.2; … ribbon over 3s`) to draw it as a broad soft green band, like the strip of life along a coast.
+- **Tents and herds:** `tent`, `camel` and `goat` are tokens (`[ICON:tent]`, `[ICON:camel] side b`).
+- **Mosque, radio and protests:** `mosque`, `radio`, `radio-tower`, `crown` and `protest` (picket signs) are tokens too (`[ICON:mosque]`, `[ICON:radio-tower]`, `[ICON:protest] side b`).
+- **A bar beside a badge:** add `bar` to a badge (`[FLAG:united-states] "ESSO" at 28.90, 19.90 small bar`) and a slim off-white bar stands beside it and rises from low to full, like a price or fee going up; `bar "+30¢"` puts a figure on a plate over its top. Repeat a badge already on the map with `bar` added (same flag, name and place) and that same badge gets its bar at the new beat's time, so the bars can rise one after another.
+- **A flag laid over a country:** `lay the flag of libya-1969 over Libya` (or `jamahiriya`) works with any flag the badges know, not only a country's own; `lift flag of Libya` takes it off.
+- **Signal waves:** add `waves` to a badge (`[ICON:radio-tower] at 30.04, 31.24 large waves`) and rings keep spreading out on the ground under it, like a broadcast going out.
 - **Fading borders:** `fade borders Libya, Egypt, Syria over 6s` slowly wipes away the border lines around those countries (the coastline stays). Without `over`, it takes 4 s.
-- **Light beam:** `> Sirte 31.21, 16.59 | names | beam` raises a column of light from the town, a glow and slow rings spreading from its foot, with the town's name on a plate beside it. Add `label below` (or `label above`, `label left`, `label right`) to put the name on that side, e.g. inland of a town on the coast.
+- **Light beam:** `> Sirte 31.21, 16.59 | names | beam` raises a column of light from the town, a glow and slow rings spreading from its foot, with the town's name on a plate beside it. Add `label below` (or `label above`, `label left`, `label right`) to put the name on that side, e.g. inland of a town on the coast. `label below` works on any town beat too (`> Sirte ... | names | label below`): the name is set well off the spot, clear of the badges that gather there.
 - **A badge moving again:** write it at the spot its last move took it: `[PORTRAIT:x] at 31.26, 15.80 -> 31.05, 15.76`. It carries on as the same badge, at its own size.
 - **3D tilt:** `3d` or `tilt 40` (0 to 65 degrees) leans any beat back; `flat` lays it down again. A beat with `keep camera` keeps the tilt it was given; other beats go flat.
 - **Badges, sites and measures go after a bar**, never at the start of the line. The line starts with the place the camera is on:
@@ -141,7 +160,7 @@ Map beats use the edit's clock. Everything from the old Map page works after `>`
   - The quoted words become the plate under the badge, or the site's name. One site per beat.
   - `text "Fertile Crescent" "Plan" at 33.5, 40.0` puts words on the map on a dark rounded plate that stands upright above the map, facing the camera: the first quoted part bold, an optional second part lighter. The words show as typed. A `site` name sits on the same plate beside its point (add `left`, `right`, `top` or `bottom` to set the side).
   - `fade after 4.5s` takes a beat's site, map text and badges (flags, portraits) off that long after it comes in, while the shot carries on.
-  - A highlighted country's name is printed on its land at its own spot, like ink on a wall map: as the camera comes in it grows with the land and never moves, and once it is wider than the frame it fades away.
+  - Every country's name is one fixed size at every zoom and angle, pinned to its own spot: it never grows, shrinks or moves as the camera comes in or leans. A highlighted country's name always shows; another's shows where it fits clear of other names and inside its own land.
   - On a tilted map, badges float above their place with no line down to the ground.
   - `measure A -> B` shows the distance on its own; a quoted label replaces it ("ABOUT 10 KM"); `no label` hides it.
   - A new badge on the same subject replaces the one before. Add `keep previous` to build up the shot instead, as above; `clear` takes everything off.
@@ -150,7 +169,7 @@ Map beats use the edit's clock. Everything from the old Map page works after `>`
   - Vehicles and weapons (`tank`, `ship`, `warship`, `artillery`, `plane`, `missile`…) stand on the map bare, with no hexagon. Add `hex` to put one in a token, or `bare` to take a token's hexagon off.
   - A badge that already moved can move on again from where it went: `[ICON:soldier] at 31.16, 15.90 -> 31.13, 16.40`.
 - **Badges:**
-  - `[PORTRAIT:kim-il-sung] "KIM IL SUNG" at Pyongyang`, `[FLAG:north-korea]`, `[ICON:tank]`.
+  - `[PORTRAIT:kim-il-sung] "KIM IL SUNG" at Pyongyang`, `[FLAG:north-korea]`, `[ICON:tank]`. `[FLAG:libya-1969]` is Libya's red, white and black flag of 1969–72 (use it when a base or place passes to Gaddafi's Libya); `[FLAG:libya-1977]` (or `jamahiriya`) is the plain green flag of 1977–2011.
   - Links: `link a -> b`, `dashed a -> b`.
 - **Shapes:**
   - `area "OCCUPIED" lat,lon; lat,lon; … hatched`, `box … to … "DMZ"`, `line "FRONT" … dashed`.

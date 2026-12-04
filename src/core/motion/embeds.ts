@@ -1,4 +1,4 @@
-import type { CanvasSettings, ChartProject, ChartType, MapEra, MapProject, MapStateLabel, MapStoryStep, ThemeColors, ThemeSettings, TimelineProject } from '../types';
+import type { CanvasSettings, ChartProject, ChartType, MapEra, MapProject, MapStateLabel, MapStateShape, MapStoryStep, ThemeColors, ThemeSettings, TimelineProject } from '../types';
 import { SAMPLE_MAP_PROJECT, SAMPLE_PROJECTS, SAMPLE_TIMELINE_PROJECT } from '../project';
 import { clearedMapContent } from '../map/defaults';
 import { EDIT_MAP_PALETTE, recolorMapContent } from '../map/palettes';
@@ -73,6 +73,24 @@ export function recolorForEdit<T>(value: T): T {
   return value;
 }
 
+/**
+ * A state by name (or its English name), the one nearest the story when several share it: "Sirte" is
+ * Libya's Surt district.
+ */
+export function findStateShape(shapes: MapStateShape[], name: string, near?: [number, number, number, number] | null): MapStateShape | null {
+  const wanted = name.trim().toLowerCase();
+  const matches = shapes.filter((shape) => shape.name.toLowerCase() === wanted || shape.nameEn.toLowerCase() === wanted);
+  if (matches.length <= 1 || !near) return matches[0] ?? null;
+  const cx = (near[0] + near[2]) / 2;
+  const cy = (near[1] + near[3]) / 2;
+  const distance = (shape: MapStateShape) => {
+    const ring = shape.polygons[0]?.[0] ?? [];
+    const [x, y] = ring[0] ?? [0, 0];
+    return (x - cx) ** 2 + (y - cy) ** 2;
+  };
+  return [...matches].sort((a, b) => distance(a) - distance(b))[0];
+}
+
 /** The part of the world a map's beats look at: around each place, wider the further out the camera is. */
 function storyRegion(steps: MapStoryStep[]): [number, number, number, number] | null {
   let box: [number, number, number, number] | null = null;
@@ -110,6 +128,8 @@ export function editMapProject(
   startClose = false,
   /** State and province border lines from the geojson folder (all of them: only those near the story are kept). */
   stateLines: number[][] = [],
+  /** State and province shapes from the geojson folder, for beats that outline one ("outline Sirte"). */
+  stateShapes: MapStateShape[] = [],
 ): MapProject {
   const parsed = parseStoryScript(script);
   for (const problem of parsed.problems) problems.push(`${where} (map): ${problem}`);
@@ -140,6 +160,18 @@ export function editMapProject(
     const near = storyRegion(parsed.steps);
     const kept = near ? stateLines.filter((line) => lineNear(line, near)) : [];
     if (kept.length) (content as typeof content & { stateLines?: number[][] }).stateLines = kept;
+  }
+  // The shapes of the states the beats outline, kept with the shot under the name the beat used.
+  const outlined = [...new Set(parsed.steps.map((step) => step.outline).filter((name): name is string => Boolean(name)))];
+  if (outlined.length) {
+    const near = storyRegion(parsed.steps);
+    const kept: { name: string; polygons: number[][][][] }[] = [];
+    for (const name of outlined) {
+      const shape = findStateShape(stateShapes, name, near);
+      if (shape) kept.push({ name, polygons: shape.polygons });
+      else problems.push(`${where}: no state or province called "${name}" in the states shapes file (geojson/ne_10m_admin_1_states_provinces_shapes.geojson).`);
+    }
+    if (kept.length) (content as typeof content & { stateOutlines?: typeof kept }).stateOutlines = kept;
   }
   for (const warning of built.warnings) if (!warning.startsWith('The last step')) problems.push(`${where} (map): ${warning}`);
   const recolored = recolorForEdit(built.content);

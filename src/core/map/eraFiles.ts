@@ -1,4 +1,4 @@
-import type { MapEra, MapStateLabel, MapStoryStep } from '../types';
+import type { MapEra, MapStateLabel, MapStateShape, MapStoryStep } from '../types';
 import { geoCentroid } from 'd3';
 import { eraFileName, eraFromGeoJson, eraYear, pickEraYear } from './shapes';
 
@@ -82,7 +82,7 @@ export function loadStateLabels(fetcher: typeof fetch = fetch): Promise<{ labels
       const response = await fetcher(`${ERA_FOLDER_URL}index.json`);
       if (!response.ok) return { labels: [], note: null };
       const files = (await response.json()) as string[];
-      const file = files.find((name) => /admin_?1|states|provinces/i.test(name) && !/lines?\.(geo)?json$/i.test(name) && /\.(geo)?json$/i.test(name));
+      const file = files.find((name) => /admin_?1|states|provinces/i.test(name) && !/(lines?|shapes?)\.(geo)?json$/i.test(name) && /\.(geo)?json$/i.test(name));
       if (!file) return { labels: [], note: null };
       const data = await (await fetcher(`${ERA_FOLDER_URL}${file}`)).json();
       const labels: MapStateLabel[] = [];
@@ -153,4 +153,36 @@ export function loadStateLines(fetcher: typeof fetch = fetch): Promise<{ lines: 
     }
   })();
   return stateLineCache;
+}
+
+/**
+ * Every state's and province's own shape, from the states shapes file in the geojson folder
+ * (ne_10m_admin_1_states_provinces_shapes.geojson, made by scripts/state_lines.py), for beats that draw a
+ * state: a district's border on a map ("outline Sirte"), or Alaska beside Libya ("compare").
+ */
+let stateShapeCache: Promise<{ shapes: MapStateShape[]; note: string | null }> | null = null;
+export function loadStateShapes(fetcher: typeof fetch = fetch): Promise<{ shapes: MapStateShape[]; note: string | null }> {
+  stateShapeCache ??= (async () => {
+    try {
+      const response = await fetcher(`${ERA_FOLDER_URL}index.json`);
+      if (!response.ok) return { shapes: [], note: null };
+      const files = (await response.json()) as string[];
+      const file = files.find((name) => /(admin_?1|states|provinces).*shapes?\.(geo)?json$/i.test(name));
+      if (!file) return { shapes: [], note: 'No states shapes file in the geojson folder: run scripts/state_lines.py on the Natural Earth states zip.' };
+      const data = await (await fetcher(`${ERA_FOLDER_URL}${file}`)).json();
+      const shapes: MapStateShape[] = [];
+      for (const feature of data.features ?? []) {
+        const geometry = feature.geometry;
+        const props = feature.properties ?? {};
+        if (!geometry) continue;
+        const polygons: number[][][][] = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
+        if (!polygons.length) continue;
+        shapes.push({ name: String(props.name ?? ''), nameEn: String(props.name_en ?? props.name ?? ''), country: String(props.adm0_a3 ?? ''), polygons });
+      }
+      return { shapes, note: null };
+    } catch {
+      return { shapes: [], note: 'The states shapes file in the geojson folder could not be read.' };
+    }
+  })();
+  return stateShapeCache;
 }

@@ -1,4 +1,4 @@
-import type { MapStateLabel, MapStoryStep, MapEra,
+import type { MapStateLabel, MapStateShape, MapStoryStep, MapEra,
   AssetRef,
   BackgroundSettings,
   MotionItem,
@@ -23,7 +23,7 @@ import { BUILT_IN_ICONS, findBuiltInIcon, isBuiltInIcon } from './icons';
 import { FONT_FACES, FONT_PAIRS, findFontFace, findFontPair } from '../fonts';
 import { findFlag } from '../infographic/flags';
 import { findCountry } from '../map/data';
-import { editChartProject, editMapProject, editTimelineProject } from './embeds';
+import { editChartProject, editMapProject, editTimelineProject, findStateShape } from './embeds';
 import { parseCounterTarget } from '../text/counter';
 
 /** Everything the story builds carries this prefix, so a rebuild replaces only its own work. */
@@ -539,7 +539,7 @@ export function buildMotionStory(
   canvas: Pick<CanvasSettings, 'width' | 'height'>,
   defaults: Pick<MotionContent, 'storyEnter' | 'storyEnterSeconds'>,
   /** Historical borders already loaded from the geojson folder, for map shots with "era" beats. */
-  options: { eras?: MapEra[]; states?: MapStateLabel[]; stateLines?: number[][] } = {},
+  options: { eras?: MapEra[]; states?: MapStateLabel[]; stateLines?: number[][]; stateShapes?: MapStateShape[] } = {},
 ): MotionStoryResult {
   const W = canvas.width;
   const H = canvas.height;
@@ -732,6 +732,8 @@ export function buildMotionStory(
     let pulseSpeed: number | null = null;
     let pulseStrength: number | null = null;
     let pictureName: string | null = null;
+    let nextAfter: number | null = null;
+    let rankChange: { from: string; to: string; at: number } | null = null;
     let carried: string | null = null;
     let stagger: number | null = null;
     let token: string | null = null;
@@ -849,7 +851,9 @@ export function buildMotionStory(
       const segmentsMatch = /^segments\s+(\d+)$/.exec(key);
       const speedMatch = /^speed\s+(\d+(?:\.\d+)?)$/.exec(key);
       const strengthMatch = /^strength\s+(\d+(?:\.\d+)?)$/.exec(key);
-      const pictureMatch = /^(?:image|photo|picture)\s+["“]?(.+?)["”]?$/i.exec(option.trim());
+      const pictureMatch = /^(?:image|photo|picture|pictures)\s+["“]?(.+?)["”]?$/i.exec(option.trim());
+      const nextMatch = /^(?:second|next|then)\s+(?:after|in)\s+(\d+(?:\.\d+)?)\s*s?$/.exec(key);
+      const rankMatch = /^rank\s+["“](.+?)["”]\s*->\s*["“](.+?)["”](?:\s+(?:at|after)\s+(\d+(?:\.\d+)?)\s*s?)?$/i.exec(option.trim());
       const carryMatch = /^carry(?:ing)?\s+["“]?(.+?)["”]?$/i.exec(option.trim());
       const staggerMatch = /^(?:stagger|every)\s+(\d+(?:\.\d+)?)s?$/.exec(key);
       const fontMatch = /^(?:font|face|typeface)\s+(.+)$/.exec(key);
@@ -883,6 +887,8 @@ export function buildMotionStory(
       else if (speedMatch) pulseSpeed = Number(speedMatch[1]);
       else if (strengthMatch) pulseStrength = Number(strengthMatch[1]);
       else if (pictureMatch) pictureName = pictureMatch[1].trim();
+      else if (nextMatch) nextAfter = Number(nextMatch[1]);
+      else if (rankMatch) rankChange = { from: rankMatch[1], to: rankMatch[2], at: Number(rankMatch[3] ?? 2) };
       else if (carryMatch) carried = carryMatch[1].trim();
       else if (staggerMatch) stagger = Number(staggerMatch[1]);
       else if (tokenMatch) token = tokenMatch[1];
@@ -1164,6 +1170,167 @@ export function buildMotionStory(
         lastImage = element.id;
         break;
       }
+      case 'shares':
+      case 'share-split': {
+        // "shares "SHARE OF THE PROFITS" Libya 50% vs occidental | then 55% at 3s": the country's shape and a
+        // logo side by side over the blurred shot, each filled from the bottom to its share.
+        const [title = ''] = quoted(rest);
+        const body = rest.replace(/["“][^"”]*["”]/g, ' ').replace(/\s+/g, ' ').trim();
+        const match = /^(.+?)\s+(\d+(?:\.\d+)?)\s*%\s+(?:vs\.?|versus|against)\s+(.+)$/i.exec(body);
+        const country = match ? findCountry(match[1]) : null;
+        const logo = match ? findAsset(assets, `org__${match[3].trim()}`) ?? findAsset(assets, `logo__${match[3].trim()}`) ?? findAsset(assets, match[3].trim()) : null;
+        if (!match || !country) {
+          problems.push(`${where}: write it as shares "SHARE OF THE PROFITS" Libya 50% vs occidental.`);
+          break;
+        }
+        if (!logo) problems.push(`${where}: no picture called "${match[3].trim()}" for the other side (put org__${match[3].trim()}.png in pictures).`);
+        const thenMatch = /\|\s*then\s+(\d+(?:\.\d+)?)\s*%(?:\s+(?:at|after)\s+(\d+(?:\.\d+)?)\s*s?)?/i.exec(line);
+        const element = newMotionElement('hexagon', {
+          id: id('split'),
+          name: alias ?? `${country.name} vs ${match[3].trim()}`,
+          text: title,
+          hexItems: [],
+          hexSplit: {
+            countryId: country.id,
+            label: country.name.toUpperCase(),
+            share: Number(match[2]) / 100,
+            assetId: logo?.id ?? null,
+            otherLabel: match[3].trim().replace(/[-_]+/g, ' ').toUpperCase(),
+            ...(thenMatch ? { to: Number(thenMatch[1]) / 100, at: thenMatch[2] ? Number(thenMatch[2]) : 2.5 } : {}),
+          },
+          width: W,
+          height: H,
+          x: W / 2,
+          y: H / 2,
+          pinned: true,
+          loop: 'none',
+        });
+        push(timing(element, 'fade'));
+        element.enterDuration = enterSeconds ?? 0.6;
+        element.exit = 'fade';
+        element.exitDuration = 0.6;
+        break;
+      }
+      case 'statement':
+      case 'declare':
+      case 'dim':
+      case 'soften': {
+        // "dim" on its own: just the blurred, darkened frame, for figures or shapes to stand on over a map.
+        // "statement "DAY OF *VENGEANCE*" "OCTOBER 1970"": big spaced words alone in the middle of the frame over
+        // the shot behind, which blurs and darkens so it is only faintly seen. *word* is set in green.
+        const [label = '', note = ''] = quoted(rest);
+        const element = newMotionElement('hexagon', {
+          id: id('statement'),
+          name: alias ?? (label.replace(/\*/g, '').slice(0, 40) || 'dim'),
+          text: label,
+          hexItems: [],
+          ...(note ? { hexNote: note } : {}),
+          width: W,
+          height: H,
+          x: W / 2,
+          y: H / 2,
+          pinned: true,
+          loop: 'none',
+        });
+        push(timing(element, 'fade'));
+        element.enterDuration = enterSeconds ?? 0.6;
+        element.exit = 'fade';
+        element.exitDuration = 0.6;
+        break;
+      }
+      case 'hexagon':
+      case 'hex': {
+        // "hexagon "THE ARMY" | picture libyan-soldiers-2011": one big hexagon photo in the middle of the frame
+        // over a darkened shot (a map stays faintly seen behind it), the photo creeping in slowly, and its
+        // name in large spaced capitals under it a moment later.
+        // Two pictures ("picture gaddafi-1969, libyan-army-1960s") stand side by side, each with its own
+        // name ("YOUNG GADDAFI" "THE ARMY"); "next after 3.5s" brings the second in later, the first
+        // sliding aside to make room.
+        const labels = quoted(rest);
+        const [label = ''] = labels;
+        const names = (pictureName ?? (label || rest.replace(/["“”]/g, '').trim())).split(/\s*(?:,|\+|&)\s*/).filter(Boolean).slice(0, 2);
+        const wanted = names[0] ?? '';
+        const lookUp = (name: string) => {
+          // A badge upload named portrait__<name> is the exact picture; a looser match on the bare name could pick another person's photo.
+          const found = findAsset(assets, `portrait__${name}`) ?? findAsset(assets, name);
+          if (!found) {
+            missingPictures.push(name);
+            problems.push(`${where}: needs a picture of ${name}. Upload one named "${name}"; a grey hexagon shows until then.`);
+          }
+          return found;
+        };
+        const asset = lookUp(wanted);
+        const pair = names.length > 1 ? [{ assetId: asset?.id ?? null, label, delay: 0 }, { assetId: lookUp(names[1])?.id ?? null, label: labels[1] ?? '', delay: nextAfter ?? 0 }] : undefined;
+        const element = newMotionElement('hexagon', {
+          id: id('hexagon'),
+          name: alias ?? (label || wanted),
+          text: label,
+          assetId: asset?.id ?? null,
+          hexSize: sizeWidth ?? (pair ? 440 : 540),
+          ...(pair ? { hexItems: pair } : {}),
+          // One picture: a second quoted line goes under the name ("AGE 27"), and "rank "A" -> "B" at 3.9s"
+          // strikes out the old rank and writes the new one under it.
+          ...(!pair && labels[1] ? { hexNote: labels[1] } : {}),
+          ...(!pair && rankChange ? { hexRank: rankChange } : {}),
+          width: W,
+          height: H,
+          x: W / 2,
+          y: H / 2,
+          pinned: true,
+          loop: 'none',
+        });
+        push(timing(element, 'fade'));
+        element.enterDuration = enterSeconds ?? 0.6;
+        element.exit = 'fade';
+        element.exitDuration = 0.6;
+        lastImage = element.id;
+        break;
+      }
+      case 'compare':
+      case 'versus': {
+        // "compare Libya "679,362 SQ MI" vs Alaska "665,384 SQ MI"": the shapes side by side at their true
+        // sizes over a darkened frame, each named under it with its size. A country comes from the map
+        // data; a state or province (Alaska) from the states shapes file.
+        const parts = rest.split(/\s+(?:vs\.?|versus)\s+/i).map((part) => part.trim()).filter(Boolean);
+        const items: NonNullable<MotionElement['compareItems']> = [];
+        for (const part of parts) {
+          const [size = ''] = quoted(part);
+          const name = part.replace(/"[^"]*"|“[^”]*”/g, '').trim();
+          if (!name) continue;
+          const country = findCountry(name);
+          if (country) {
+            items.push({ name: country.name, size, countryId: country.id });
+            continue;
+          }
+          const shape = findStateShape(options.stateShapes ?? [], name);
+          if (shape) {
+            items.push({ name: shape.nameEn || shape.name, size, polygons: shape.polygons });
+            continue;
+          }
+          problems.push(`${where}: no country or state called "${name}" to compare (a state needs the states shapes file in the geojson folder).`);
+        }
+        if (items.length < 2) {
+          problems.push(`${where}: compare needs two places, as in compare Libya "679,362 SQ MI" vs Alaska "665,384 SQ MI".`);
+          break;
+        }
+        const element = newMotionElement('compare', {
+          id: id('compare'),
+          name: alias ?? items.map((item) => item.name).join(' vs '),
+          compareItems: items,
+          width: W,
+          height: H,
+          x: W / 2,
+          y: H / 2,
+          pinned: true,
+          loop: 'none',
+        });
+        push(timing(element, 'fade'));
+        element.enterDuration = enterSeconds ?? 0.5;
+        element.exit = 'fade';
+        element.exitDuration = 0.6;
+        lastImage = element.id;
+        break;
+      }
       case 'portion':
       case 'share':
       case 'level':
@@ -1239,7 +1406,10 @@ export function buildMotionStory(
             target = drafts[drafts.length - 1];
           }
         } else {
-          Object.assign(target.element, level);
+          // Already filled: it moves on from where it stands (50% → 55%), and keeps its caption.
+          const before = target.element.level;
+          Object.assign(target.element, level, before != null ? { levelFrom: before } : {});
+          if (before != null) break;
         }
         if (caption) {
           const text = newMotionElement('text', {
@@ -1923,7 +2093,7 @@ export function buildMotionStory(
           // world: for a sequence that picks up a map the one before it left off on.
           const startClose = flags.has('start close');
           entry.build = (seconds) => {
-            const project = editMapProject(entry.map.join('\n'), seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) }, title, problems, where, options.eras ?? [], options.states ?? [], startClose, options.stateLines ?? []);
+            const project = editMapProject(entry.map.join('\n'), seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) }, title, problems, where, options.eras ?? [], options.states ?? [], startClose, options.stateLines ?? [], options.stateShapes ?? []);
             if (globe) project.content.style = { ...project.content.style, shape: 'globe' };
             element.parallax!.scene = project;
           };

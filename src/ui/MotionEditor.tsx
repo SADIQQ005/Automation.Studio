@@ -15,10 +15,11 @@ import { EASING_OPTIONS } from '../core/animation';
 import { DEFAULT_BACKGROUND } from '../core/types';
 import { anchorAt, anchorTo, defaultMotionPalette, motionId, newCameraKey, newMotionElement } from '../core/motion/defaults';
 import { importMotionAsset } from '../core/motion/importAsset';
+import { pullFolderPictures } from '../core/motion/folderPictures';
 import { BUILT_IN_ICONS, DEFAULT_ICON_COLORS, iconDataUrl, isBuiltInIcon } from '../core/motion/icons';
 import { FLAG_COUNTRIES } from '../core/infographic/flags';
 import { buildMotionStory, editMapEras, editMapSteps, withoutStoryElements } from '../core/motion/story';
-import { loadStateLabels, loadStateLines, loadStoryEras } from '../core/map/eraFiles';
+import { loadStateLabels, loadStateLines, loadStateShapes, loadStoryEras } from '../core/map/eraFiles';
 import { EDIT_SAMPLES } from '../core/motion/samples';
 import { DropTarget, usePageDrop } from './FileDrop';
 import { lastMotionSecond } from '../core/motion/animate';
@@ -99,6 +100,8 @@ const KIND_LABEL: Record<MotionElementKind, string> = {
   stack: 'Money stack',
   balance: 'Balance scale',
   parallax: 'Parallax shot',
+  compare: 'Size comparison',
+  hexagon: 'Hexagon portrait',
 };
 
 const ENTER_OPTIONS: { value: MotionEnter; label: string }[] = [
@@ -326,8 +329,12 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
   const buildNow = async () => {
     // Map shots with "era 1938" beats need that year's borders from the geojson folder: build once to
     // see which eras the beats name, load the ones not already kept in the edit, then build with them.
+    // Pictures the beats name that sit in the project's pictures/ folder come in first, so badges and
+    // photo cards find them without uploading each one.
+    const pulled = await pullFolderPictures(script, project.assets);
+    const assets = pulled.added.length ? [...project.assets, ...pulled.added] : project.assets;
     const kept0 = editMapEras(project.content.elements);
-    let built = buildMotionStory(script, project.assets, project.canvas, project.content, { eras: kept0 });
+    let built = buildMotionStory(script, assets, project.canvas, project.content, { eras: kept0 });
     const steps = editMapSteps(built.elements);
     let eraNotes: string[] = [];
     let eras = kept0;
@@ -341,13 +348,20 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
     const states = hasMaps ? await loadStateLabels() : { labels: [], note: null };
     // ...and draws their borders when a states lines file sits there too.
     const stateLines = hasMaps ? await loadStateLines() : { lines: [], note: null };
-    if (eras !== kept0 || states.labels.length || stateLines.lines.length)
-      built = buildMotionStory(script, project.assets, project.canvas, project.content, { eras, states: states.labels, stateLines: stateLines.lines });
+    // ...and the states' own shapes, for a beat that outlines a district or compares a state with a country.
+    const wantsShapes = /\boutline\b|\bborder\s+(?!lines)|^\s*[\d:.\-]+\s+compare\b/im.test(script);
+    const stateShapes = wantsShapes ? await loadStateShapes() : { shapes: [], note: null };
+    if (stateShapes.note) eraNotes = [...eraNotes, stateShapes.note];
+    if (eras !== kept0 || states.labels.length || stateLines.lines.length || stateShapes.shapes.length)
+      built = buildMotionStory(script, assets, project.canvas, project.content, { eras, states: states.labels, stateLines: stateLines.lines, stateShapes: stateShapes.shapes });
     // Once borders have loaded, the "no borders found" warnings from the first pass no longer apply.
-    setProblems([...eraNotes.filter((note) => !note.startsWith('Loaded ')), ...built.problems]);
+    setProblems([...pulled.problems, ...eraNotes.filter((note) => !note.startsWith('Loaded ')), ...built.problems]);
     const kept = withoutStoryElements(project.content);
     updateMotion((current) => ({
       ...current,
+      ...(pulled.added.length
+        ? { assets: [...current.assets, ...pulled.added.filter((asset) => !current.assets.some((entry) => entry.name.toLowerCase() === asset.name.toLowerCase()))] }
+        : {}),
       ...(built.background ? { background: { ...current.background, ...built.background } } : {}),
       content: { ...current.content, ...(built.palette ? { palette: { ...current.content.palette, ...built.palette } } : {}), story: script, elements: [...kept.elements, ...built.elements], camera: [...kept.camera, ...built.camera] },
     }));
@@ -355,7 +369,10 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
     const seconds = built.endSecond ?? Math.max(built.lastSecond, lastMotionSecond(kept.elements)) + 1.5;
     if (fit) setDurationKeepTiming(Math.ceil(seconds * project.canvas.fps));
     setResult(
-      [`Built ${built.elements.length} elements and ${built.camera.length} camera moves${fit ? `; the clip now runs ${seconds.toFixed(1)}s` : ''}.`, ...eraNotes.filter((note) => note.startsWith('Loaded '))].join(' '),
+      [
+        `Built ${built.elements.length} elements and ${built.camera.length} camera moves${fit ? `; the clip now runs ${seconds.toFixed(1)}s` : ''}.`,
+        ...(pulled.added.length ? [`Added ${pulled.added.length} picture${pulled.added.length === 1 ? '' : 's'} from the pictures folder.`] : []),
+        ...eraNotes.filter((note) => note.startsWith('Loaded '))].join(' '),
     );
   };
 

@@ -131,6 +131,19 @@ function badgeFrames(
   return out;
 }
 
+/** How long a badge's bar takes to rise, its height before it rises, and its colour. */
+const BAR_FRAMES = 24;
+const BAR_LOW = 0.22;
+const BAR_LEAD = 8;
+/** Off-white, so the bar reads on a green country as well as on the dark map. */
+const BAR_COLOR = '#F2EFE8';
+/** The dark plate behind a bar's figure, like the map's other plates. */
+const PLATE_FILL = 'rgba(14,15,16,0.86)';
+/** Frames between one ring and the next going out from a badge with "waves". */
+const WAVE_PERIOD = 54;
+/** The rings' colour: the map's soft green, light enough to read on land and sea. */
+const WAVE_COLOR = '#7FE3A6';
+
 export const BadgeLayer: React.FC<{
   content: MapContent;
   assets: AssetRef[];
@@ -217,6 +230,37 @@ export const BadgeLayer: React.FC<{
           />
         ),
       )}
+      {/* "waves": rings spread out on the ground from the badge's foot, one after another, like a signal going out. */}
+      {frames.map((entry) => {
+        if (!entry.badge.waves || entry.raw <= 0 || entry.exit <= 0.001) return null;
+        const foot: Point = entry.ground ?? [entry.x, entry.y + entry.width * 0.5];
+        const flatten = entry.ground ? 0.38 : 0.55;
+        const since = frame - entry.badge.timing.startFrame;
+        const shown = Math.min(clamp01(entry.raw * 1.5), entry.exit);
+        return (
+          <g key={`${entry.badge.id}-waves`} opacity={shown}>
+            {[0, 1, 2].map((k) => {
+              const offset = (k * WAVE_PERIOD) / 3;
+              if (since < offset) return null;
+              const t = ((since - offset) / WAVE_PERIOD) % 1;
+              const rx = entry.width * (0.42 + t * 1.5);
+              return (
+                <ellipse
+                  key={k}
+                  cx={foot[0]}
+                  cy={foot[1]}
+                  rx={rx}
+                  ry={rx * flatten}
+                  fill="none"
+                  stroke={WAVE_COLOR}
+                  strokeWidth={Math.max(1.5, 3.2 * scale * (1 - t * 0.5))}
+                  opacity={0.9 * (1 - t) * Math.min(1, t * 6)}
+                />
+              );
+            })}
+          </g>
+        );
+      })}
       {frames.map((entry) =>
         entry.raw <= 0 || entry.exit <= 0.001 ? null : (
           <Badge
@@ -232,6 +276,35 @@ export const BadgeLayer: React.FC<{
           />
         ),
       )}
+      {/* "bar": a slim bar standing beside the badge rises from low to full, like a price going up. */}
+      {frames.map((entry) => {
+        const at = entry.badge.barFrame;
+        if (at == null || entry.raw <= 0 || entry.exit <= 0.001 || frame < at - BAR_LEAD) return null;
+        const grow = easeOutCubic(clamp01((frame - at) / BAR_FRAMES));
+        const level = BAR_LOW + (1 - BAR_LOW) * grow;
+        const w = entry.width;
+        const bw = Math.max(10 * scale, w * 0.24);
+        const full = w * 1.45;
+        const x0 = entry.x + w * 0.6;
+        const bottom = entry.y + w * 0.45;
+        // It comes in (low) just before it rises, so a badge given a bar later shows none until then.
+        const shown = Math.min(clamp01(entry.raw * 1.5), entry.exit, clamp01((frame - (at - BAR_LEAD)) / BAR_LEAD));
+        const label = entry.badge.barLabel?.trim();
+        const size = Math.max(16, 24 * scale);
+        const top = bottom - full * level;
+        return (
+          <g key={`${entry.badge.id}-bar`} opacity={shown}>
+            <rect x={x0} y={bottom - full} width={bw} height={full} rx={bw / 2} fill="rgba(14,15,16,0.86)" stroke="rgba(14,15,16,0.9)" strokeWidth={Math.max(1, 1.4 * scale)} />
+            <rect x={x0} y={top} width={bw} height={full * level} rx={bw / 2} fill={BAR_COLOR} />
+            {label ? (
+              <g opacity={clamp01((grow - 0.55) / 0.3)}>
+                <rect x={x0 + bw / 2 - (label.length * size * 0.36 + size * 0.5)} y={bottom - full - size * 1.9} width={label.length * size * 0.72 + size} height={size * 1.45} rx={3 * scale} fill={PLATE_FILL} />
+                <text x={x0 + bw / 2} y={bottom - full - size * 0.85} textAnchor="middle" fontFamily="var(--font-display, Montserrat, sans-serif)" fontWeight={700} fontSize={size} fill="#F2EFE8">{label}</text>
+              </g>
+            ) : null}
+          </g>
+        );
+      })}
       {/* Plates go on top of every badge, so a neighbour never hides a name. */}
       {frames.map((entry) =>
         entry.raw <= 0 || entry.exit <= 0.001 || !entry.badge.label.trim() ? null : (
@@ -403,6 +476,8 @@ const Badge: React.FC<{
   const plateStart = badge.timing.startFrame + badge.timing.durationInFrames * 0.45;
   const plateRaw = badge.timing.durationInFrames <= 0 ? 1 : clamp01((frame - plateStart) / Math.max(4, badge.timing.durationInFrames * 0.8));
   const label = badge.label.trim().toLocaleUpperCase();
+  // A red X drawing itself over the badge from the beat that crosses it out, over about 0.7 s.
+  const crossDraw = badge.crossFrame != null && frame >= badge.crossFrame ? clamp01((frame - badge.crossFrame) / 21) : 0;
 
   if (part === 'plate') {
     return (
@@ -448,8 +523,25 @@ const Badge: React.FC<{
               strokeDasharray={rimDraw < 1 ? `${perimeter * rimDraw} ${perimeter}` : undefined}
             />
           ) : null}
+          {crossDraw > 0 ? <RedCross size={width} progress={crossDraw} /> : null}
         </g>,
       )}
+    </g>
+  );
+};
+
+/** A red pen X drawn over a badge ("cross" on a beat): two bowed strokes, one after the other. */
+const RedCross: React.FC<{ size: number; progress: number }> = ({ size, progress }) => {
+  const first = Math.max(0, Math.min(1, progress * 2));
+  const second = Math.max(0, Math.min(1, progress * 2 - 1));
+  const r = size * 0.78;
+  const stroke = Math.max(4, size * 0.13);
+  const a = `M ${-r} ${-r} Q ${-r * 0.05} ${-r * 0.1} ${r} ${r}`;
+  const b = `M ${r} ${-r * 0.95} Q ${r * 0.08} ${r * 0.05} ${-r * 0.95} ${r}`;
+  return (
+    <g>
+      <path d={a} fill="none" stroke="#E5322D" strokeWidth={stroke} strokeLinecap="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - first} />
+      <path d={b} fill="none" stroke="#E5322D" strokeWidth={stroke} strokeLinecap="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - second} />
     </g>
   );
 };

@@ -703,6 +703,8 @@ export interface MapOverlayShape {
   fillOpacity: number;
   /** Diagonal stripes over the area, for occupied or contested ground. */
   hatched: boolean;
+  /** "ribbon": a line drawn as a broad soft band in the highlight green. */
+  ribbon?: boolean;
   /** Line width in pixels at 1080p. */
   width: number;
   dash: MapStrokeDash;
@@ -759,6 +761,7 @@ export interface MapShapeRequest {
   radiusKm: number;
   dash: MapStrokeDash | null;
   hatched: boolean;
+  ribbon?: boolean;
   /** A historical country named with "historic". */
   historic?: string | null;
   showLength?: boolean;
@@ -852,6 +855,14 @@ export interface MapBadge {
   exitFrame: number | null;
   exitDuration: number;
   enabled: boolean;
+  /** The frame a red X starts to draw itself over the badge ("cross" on a later beat). */
+  crossFrame?: number | null;
+  /** Rings spreading out on the ground under the badge, like a broadcast going out ("waves"). */
+  waves?: boolean;
+  /** "bar": a slim bar beside the badge rises from low to full from this frame (a price or fee going up). */
+  barFrame?: number | null;
+  /** A short figure on a plate over the bar's top ("+30¢"). */
+  barLabel?: string;
 }
 
 /** A line between two badges: solid for a documented link, dashed for a reported or uncertain one. */
@@ -900,6 +911,11 @@ export interface MapBadgeRequest {
   scale?: number | null;
   /** true "bare" draws an icon with no hexagon; false "hex" keeps one; null lets the icon decide. */
   bare?: boolean | null;
+  /** "waves": rings spread out on the ground under the badge, like a signal going out. */
+  waves?: boolean | null;
+  /** "bar" / "bar "+30¢"": a slim bar beside the badge rises, with an optional figure over it. */
+  bar?: boolean | null;
+  barLabel?: string | null;
   /** "at A -> B": the badge moves from A to B (troops closing in), leaving a dotted trail. */
   moveTo?: MapPlace | null;
 }
@@ -1362,6 +1378,14 @@ export interface MapStoryStep {
   beam?: boolean;
   /** "label below" (above, left, right): which side of the town its name goes, e.g. inland of a coastal town. */
   labelSide?: 'top' | 'bottom' | 'left' | 'right';
+  /** "lay Italy over Libya": a country's shape lifts off its own place and settles over another. */
+  overlay?: { countryId: string; ontoId: string; flag?: boolean; flagName?: string };
+  /** "outline Sirte": a state's or province's border drawn on the map (from the states shapes file). */
+  outline?: string;
+  /** "lift Italy", "lift Sirte": a laid-over shape or a drawn border fades away. */
+  lift?: string[];
+  /** "cross 31.0, 16.6": a red X is drawn over the badge standing on each spot. */
+  cross?: MapPlace[];
 }
 
 /**
@@ -1424,6 +1448,17 @@ export interface MapStory {
 }
 
 /** One state or province name: where it sits and how important it is (lower ranks show first). */
+/** A state's or province's own shape, from the states shapes file in the geojson folder. */
+export interface MapStateShape {
+  name: string;
+  /** Its English name, when the file gives one (Surt is Sirte). */
+  nameEn: string;
+  /** The country's three-letter code (LBY, USA). */
+  country: string;
+  /** Polygons of rings of [longitude, latitude] points. */
+  polygons: number[][][][];
+}
+
 export interface MapStateLabel {
   name: string;
   lon: number;
@@ -1463,6 +1498,8 @@ export interface MapContent {
    * geojson folder: each line is longitude, latitude, longitude, latitude... Drawn thin once in close.
    */
   stateLines?: number[][];
+  /** The shapes of the states a beat outlines ("outline Sirte"), by the name the beat used. */
+  stateOutlines?: { name: string; polygons: number[][][][] }[];
   /** How each uploaded picture is framed in its badges, by asset id; set once, used by every badge. */
   assetFraming?: Record<string, MapAssetFraming>;
   /** The channel logo in a corner. */
@@ -1716,6 +1753,8 @@ export type MotionElementKind =
   | 'line'
   | 'shape'
   | 'country'
+  | 'compare'
+  | 'hexagon'
   | 'branches'
   | 'person'
   | 'chain'
@@ -1950,6 +1989,18 @@ export interface MotionElement {
   items?: MotionItem[];
   /** Country shape: the country's id or name in the map data. */
   countryId?: string;
+  /** "compare Libya "679,362 SQ MI" vs Alaska "665,384 SQ MI"": shapes side by side at their true sizes. */
+  compareItems?: { name: string; size: string; countryId?: string; polygons?: number[][][][] }[];
+  /** A big hexagon photo's width in pixels ("hexagon"). */
+  hexSize?: number;
+  /** Two hexagons side by side ("hexagon" with two pictures): each photo and its name; the second comes in `delay` seconds after the first. */
+  hexItems?: { assetId: string | null; label: string; delay: number }[];
+  /** "split": a country and a company's logo side by side, each filled to its share (50% / 50%), which may move later. */
+  hexSplit?: { countryId: string; label: string; share: number; assetId: string | null; otherLabel: string; to?: number | null; at?: number | null };
+  /** A line under a single hexagon's name ("AGE 27"). */
+  hexNote?: string;
+  /** A rank crossed out and replaced under the hexagon: the old one is struck through `at` seconds in, the new one written under it. */
+  hexRank?: { from: string; to: string; at: number };
   /** Seconds a red pen X is drawn across the element. */
   crossAt?: number | null;
   /** Seconds the element fades back to grey, once the story has moved past it. */
@@ -2005,6 +2056,8 @@ export interface MotionElement {
   level?: number;
   /** …starting at this second… */
   levelAt?: number | null;
+  /** …from this share, when a later "portion" line moves an object already filled (0.5 → 0.55). */
+  levelFrom?: number | null;
   /** …with this figure riding the fill line ("72%", "7 in 10"). */
   levelLabel?: string;
   /** Stays fixed on screen while the camera moves (the corner note). */

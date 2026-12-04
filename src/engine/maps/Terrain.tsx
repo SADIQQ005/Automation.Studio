@@ -5,8 +5,7 @@ import type { GeoProjection } from 'd3';
 /**
  * Terrain on the land: Natural Earth's shaded relief, cut into map tiles by scripts/terrain_tiles.py and
  * served from the project's terrain/ folder. Each tile is a grey picture (middle grey is flat ground and the
- * sea); here it is turned once into light and shadow that is see-through where the ground is flat, so it
- * lies over the map's own colours (the charcoal land, a green country) without changing them.
+ * sea), blended over the map's own colours (see TerrainLayer).
  */
 
 interface TerrainIndex {
@@ -48,71 +47,8 @@ function loadIndex(): Promise<TerrainIndex | null> {
   return indexJob;
 }
 
-/** The tile pictures once turned into light and shadow, by address. */
-const baked = new Map<string, string>();
-const baking = new Map<string, Promise<string | null>>();
-function bakeTile(url: string): Promise<string | null> {
-  const done = baked.get(url);
-  if (done) return Promise.resolve(done);
-  const pending = baking.get(url);
-  if (pending) return pending;
-  const work = new Promise<string | null>((resolve) => {
-    const picture = new Image();
-    picture.crossOrigin = 'anonymous';
-    picture.onload = () => {
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = picture.naturalWidth;
-        canvas.height = picture.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true });
-        if (!context) return resolve(null);
-        context.drawImage(picture, 0, 0);
-        const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-        const data = pixels.data;
-        for (let i = 0; i < data.length; i += 4) {
-          const step = data[i] - 128;
-          // Light where a slope faces the light, shadow where it faces away; nothing where it is flat.
-          const tone = step > 0 ? 255 : 0;
-          data[i] = tone;
-          data[i + 1] = tone;
-          data[i + 2] = tone;
-          data[i + 3] = Math.min(255, Math.abs(step) * 2);
-        }
-        context.putImageData(pixels, 0, 0);
-        resolve(canvas.toDataURL('image/png'));
-      } catch {
-        resolve(null);
-      }
-    };
-    picture.onerror = () => resolve(null);
-    picture.src = url;
-  }).then((result) => {
-    if (result) baked.set(url, result);
-    baking.delete(url);
-    return result;
-  });
-  baking.set(url, work);
-  return work;
-}
-
 const TerrainTile: React.FC<{ url: string; x: number; y: number; width: number; height: number }> = ({ url, x, y, width, height }) => {
   const rendering = getRemotionEnvironment().isRendering;
-  const [ready, setReady] = useState<string | null>(() => baked.get(url) ?? null);
-  useLayoutEffect(() => {
-    if (baked.get(url)) {
-      setReady(baked.get(url)!);
-      return;
-    }
-    let live = true;
-    const handle = rendering ? delayRender('Preparing a terrain tile', { timeoutInMilliseconds: 60000 }) : null;
-    bakeTile(url).then((result) => {
-      if (live && result) setReady(result);
-      if (handle !== null) continueRender(handle);
-    });
-    return () => {
-      live = false;
-    };
-  }, [url, rendering]);
   // In a render, hold the frame until the picture is drawn on the page, every time it is put there.
   const waiting = useRef<number | null>(null);
   const release = () => {
@@ -122,17 +58,17 @@ const TerrainTile: React.FC<{ url: string; x: number; y: number; width: number; 
     }
   };
   useLayoutEffect(() => {
-    if (!rendering || !ready) return;
+    if (!rendering) return;
     waiting.current = delayRender('Drawing a terrain tile', { timeoutInMilliseconds: 60000 });
     const fallback = window.setTimeout(release, 8000);
     return () => {
       window.clearTimeout(fallback);
       release();
     };
-  }, [ready, rendering]);
-  if (!ready) return null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url, rendering]);
   // A hair larger than the tile, so no seam shows between neighbours.
-  return <image href={ready} x={x - 0.02} y={y - 0.02} width={width + 0.04} height={height + 0.04} preserveAspectRatio="none" onLoad={release} onError={release} />;
+  return <image href={url} x={x - 0.02} y={y - 0.02} width={width + 0.04} height={height + 0.04} preserveAspectRatio="none" onLoad={release} onError={release} />;
 };
 
 const tileLon = (x: number, n: number) => (x / n) * 360 - 180;
@@ -144,10 +80,20 @@ const tileY = (lat: number, n: number) => {
   return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
 };
 
+/** The most tiles drawn at once, at each of the two levels. */
+const MAX_TILES = 400;
+
 /**
  * The tiles in view, drawn in the map's own coordinates (inside the camera's transform): `k` is the camera's
- * scale, `box` the part of the world in view (west, south, east, north). Tiles are picked so each of their
- * pixels is about one pixel on screen.
+ * scale, `box` the part of the world in view (west, south, east, north).
+ *
+ * The tiles are grey pictures (middle grey is flat ground and the sea) laid over the land with a soft-light
+ * blend: lighter grey lifts the colour beneath where a slope faces the light, darker grey deepens it where
+ * one faces away, and middle grey changes nothing, so the charcoal land and a green country keep their own
+ * colours. Two levels are drawn in one group: a coarse one (a quarter of the detail) that is always there,
+ * and over it the level whose pixels are about one on screen. The group is blended as one, so where a sharp
+ * tile has not loaded yet (in the preview, while the camera zooms) the coarse one shows through and the
+ * terrain never drops out or doubles. A render waits for every tile before the frame is taken.
  */
 export const TerrainLayer: React.FC<{ projection: GeoProjection; k: number; box: [number, number, number, number]; opacity: number }> = ({ projection, k, box, opacity }) => {
   const rendering = getRemotionEnvironment().isRendering;
@@ -164,25 +110,41 @@ export const TerrainLayer: React.FC<{ projection: GeoProjection; k: number; box:
     });
   }, [rendering]);
   if (!index || opacity <= 0.001) return null;
-  const worldOnScreen = 2 * Math.PI * projection.scale() * k;
-  const zoom = Math.max(0, Math.min(index.maxZoom, Math.round(Math.log2(worldOnScreen / 256) + 0.3)));
-  const n = 2 ** zoom;
-  const have = index.tiles[String(zoom)];
-  if (!have) return null;
-  const x0 = Math.max(0, tileX(box[0], n));
-  const x1 = Math.min(n - 1, tileX(box[2], n));
-  const y0 = Math.max(0, tileY(box[3], n));
-  const y1 = Math.min(n - 1, tileY(box[1], n));
+
   const base = terrainBase();
-  const tiles: React.ReactNode[] = [];
-  for (let x = x0; x <= x1 && tiles.length < 160; x += 1) {
-    for (let y = y0; y <= y1 && tiles.length < 160; y += 1) {
-      if (!have.has(x * n + y)) continue;
+  const worldOnScreen = 2 * Math.PI * projection.scale() * k;
+  const sharp = Math.max(0, Math.min(index.maxZoom, Math.round(Math.log2(worldOnScreen / 256) + 0.3)));
+  const coarse = Math.max(0, sharp - 2);
+  const level = (zoom: number) => {
+    const n = 2 ** zoom;
+    const have = index.tiles[String(zoom)];
+    if (!have) return [] as React.ReactNode[];
+    const x0 = Math.max(0, tileX(box[0], n));
+    const x1 = Math.min(n - 1, tileX(box[2], n));
+    const y0 = Math.max(0, tileY(box[3], n));
+    const y1 = Math.min(n - 1, tileY(box[1], n));
+    // Nearest the middle of the view first, so a cap on the count never leaves the middle bare.
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    const all: { x: number; y: number; d: number }[] = [];
+    for (let x = x0; x <= x1; x += 1) {
+      for (let y = y0; y <= y1; y += 1) if (have.has(x * n + y)) all.push({ x, y, d: (x - cx) ** 2 + (y - cy) ** 2 });
+    }
+    all.sort((a, b) => a.d - b.d);
+    const out: React.ReactNode[] = [];
+    for (const { x, y } of all.slice(0, MAX_TILES)) {
       const nw = projection([tileLon(x, n), tileLat(y, n)]);
       const se = projection([tileLon(x + 1, n), tileLat(y + 1, n)]);
       if (!nw || !se) continue;
-      tiles.push(<TerrainTile key={`${zoom}/${x}/${y}`} url={`${base}${zoom}/${x}/${y}.jpg`} x={nw[0]} y={nw[1]} width={se[0] - nw[0]} height={se[1] - nw[1]} />);
+      const url = `${base}${zoom}/${x}/${y}.jpg`;
+      out.push(<TerrainTile key={url} url={url} x={nw[0]} y={nw[1]} width={se[0] - nw[0]} height={se[1] - nw[1]} />);
     }
-  }
-  return <g opacity={opacity}>{tiles}</g>;
+    return out;
+  };
+  return (
+    <g opacity={opacity} style={{ mixBlendMode: 'soft-light' }}>
+      {coarse !== sharp ? level(coarse) : null}
+      {level(sharp)}
+    </g>
+  );
 };

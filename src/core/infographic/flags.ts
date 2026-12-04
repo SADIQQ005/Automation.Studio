@@ -275,6 +275,18 @@ const DEFS: Record<string, Omit<FlagDefinition, 'iso2'>> = {
       crescent(28, 20, 6, '#FFFFFF', '#000000') +
       star(33.5, 20, 2.6, '#FFFFFF'),
   },
+  XL: {
+    name: 'Libyan Arab Republic',
+    aliases: ['libya 1969', 'libya-1969', 'libyan arab republic', 'libya revolution', 'libya 1970'],
+    // Red, white and black bands: the flag Gaddafi's republic flew from 1969 to 1972 (no emblem).
+    draw: () => rect(0, 0, 60, 13.34, '#CE1126') + rect(0, 13.33, 60, 13.34, '#FFFFFF') + rect(0, 26.66, 60, 13.34, '#000000'),
+  },
+  XG: {
+    name: 'Libyan Arab Jamahiriya',
+    aliases: ['libya 1977', 'libya-1977', 'jamahiriya', 'libyan arab jamahiriya', 'green flag'],
+    // Plain green: the Jamahiriya's flag from 1977 to 2011.
+    draw: () => rect(0, 0, 60, 40, '#009A00'),
+  },
   SA: {
     name: 'Saudi Arabia',
     aliases: ['saudi', 'ksa', 'saudi arabian'],

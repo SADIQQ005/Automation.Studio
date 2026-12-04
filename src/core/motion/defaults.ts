@@ -178,6 +178,8 @@ const KIND_DEFAULTS: Record<MotionElementKind, Partial<MotionElement>> = {
   tray: { width: 420, height: 160, enter: 'pop', enterDuration: 0.5, text: '', font: 'sans', fontSize: 26, fontWeight: 600, items: [] },
   grid: { width: 520, height: 650, enter: 'pop', enterDuration: 1.2, count: 12 },
   parallax: { width: 1920, height: 1080, enter: 'fade', enterDuration: 0.5 },
+  compare: { width: 1920, height: 1080, enter: 'fade', enterDuration: 0.5 },
+  hexagon: { width: 1920, height: 1080, enter: 'fade', enterDuration: 0.6 },
   stack: { width: 380, height: 260, enter: 'rise', enterDuration: 1.2, count: 8 },
   chain: { width: 1000, height: 420, enter: 'type', enterDuration: 0.9, font: 'mono', fontSize: 46, fontWeight: 600, align: 'center', strokeWidth: 3, items: [] },
   balance: {

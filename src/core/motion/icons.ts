@@ -830,6 +830,111 @@ const ICONS: Record<string, IconDef> = {
       p('M44 134 Q46 116 62 112', 'none', 'stroke-width="3" stroke-linecap="round" opacity="0.5"') +
       r(12, 172, 176, 10, k.light, 'rx="3"'),
   },
+  tent: {
+    label: 'Tent',
+    aliases: ['tents', 'bedouin tent', 'nomad tent', 'camp', 'encampment', 'shelter'],
+    // A low Bedouin goat-hair tent: a long ridged roof on poles, its front open and dark.
+    draw: (k) =>
+      p('M18 150 Q40 92 100 74 Q160 92 182 150 Z', k.mid) +
+      p('M18 150 Q40 92 100 74 L100 150 Z', k.light, 'opacity="0.35"') +
+      p('M72 150 Q86 112 100 104 Q114 112 128 150 Z', k.hole ?? k.ink) +
+      l(100, 60, 100, 76, 'stroke-width="5" stroke-linecap="round"') +
+      l(10, 158, 190, 158, 'stroke-width="5" stroke-linecap="round"') +
+      l(30, 150, 18, 166, 'stroke-width="3"') + l(170, 150, 182, 166, 'stroke-width="3"'),
+  },
+  mosque: {
+    label: 'Mosque',
+    aliases: ['mosques', 'masjid', 'prayer hall', 'minaret', 'koranic school', 'quranic school'],
+    // A small town mosque: a dome on a square hall with an arched door, a slim minaret at one side.
+    draw: (k) =>
+      r(46, 100, 108, 70, k.mid) +
+      p('M58 100 Q58 52 100 46 Q142 52 142 100 Z', k.light) +
+      l(100, 30, 100, 46, 'stroke-width="4" stroke-linecap="round"') +
+      c(100, 27, 4, k.accent) +
+      p('M86 170 L86 140 Q86 124 100 124 Q114 124 114 140 L114 170 Z', k.hole ?? k.ink) +
+      r(158, 64, 18, 106, k.mid) +
+      p('M154 64 L167 40 L180 64 Z', k.light) +
+      r(154, 92, 26, 6, k.light) +
+      l(36, 172, 186, 172, 'stroke-width="5" stroke-linecap="round"'),
+  },
+  radio: {
+    label: 'Radio',
+    aliases: ['radios', 'wireless', 'transistor', 'speaker', 'radio set'],
+    // An old valve radio: a rounded cabinet, a cloth speaker grille, two dials and an aerial giving off waves.
+    draw: (k) =>
+      r(34, 80, 132, 90, k.mid, 'rx="14"') +
+      c(80, 125, 30, k.hole ?? k.ink) +
+      l(58, 114, 102, 114, 'stroke-width="3" opacity="0.45"') + l(52, 125, 108, 125, 'stroke-width="3" opacity="0.45"') + l(58, 136, 102, 136, 'stroke-width="3" opacity="0.45"') +
+      c(136, 108, 10, k.light) +
+      c(136, 142, 10, k.light) +
+      l(140, 80, 160, 36, 'stroke-width="4" stroke-linecap="round"') +
+      p('M168 26 Q180 38 172 52 M178 16 Q196 38 182 60', 'none', 'stroke-width="4" stroke-linecap="round"') +
+      c(160, 36, 4, k.accent),
+  },
+  'radio-tower': {
+    label: 'Radio tower',
+    aliases: ['radio towers', 'transmitter', 'broadcast', 'broadcasts', 'radio broadcast', 'radio station', 'radio mast', 'broadcast tower', 'antenna', 'aerial'],
+    // A lattice radio mast on a wide foot, a light at its tip and signal arcs going out from either side.
+    draw: (k) =>
+      p('M100 38 L70 176 L130 176 Z', 'none', 'stroke-width="6" stroke-linejoin="round"') +
+      l(88, 92, 112, 92, 'stroke-width="4"') + l(80, 132, 120, 132, 'stroke-width="4"') +
+      l(91, 82, 117, 132, 'stroke-width="3"') + l(109, 82, 83, 132, 'stroke-width="3"') +
+      l(84, 112, 124, 172, 'stroke-width="3"') + l(116, 112, 76, 172, 'stroke-width="3"') +
+      c(100, 34, 8, k.accent) +
+      p('M76 22 Q64 34 76 46 M58 12 Q38 34 58 56', 'none', 'stroke-width="5" stroke-linecap="round"') +
+      p('M124 22 Q136 34 124 46 M142 12 Q162 34 142 56', 'none', 'stroke-width="5" stroke-linecap="round"') +
+      l(54, 176, 146, 176, 'stroke-width="5" stroke-linecap="round"'),
+  },
+  crown: {
+    label: 'Crown',
+    aliases: ['crowns', 'king', 'kingdom', 'monarchy', 'royal', 'royalty', 'throne', 'queen'],
+    // A royal crown: five points tipped with pearls on a jewelled band.
+    draw: (k) =>
+      p('M34 146 L26 70 L66 104 L100 52 L134 104 L174 70 L166 146 Z', k.mid, 'stroke-linejoin="round"') +
+      p('M34 146 L26 70 L66 104 L100 52 L100 146 Z', k.light, 'opacity="0.3"') +
+      r(32, 140, 136, 24, k.light, 'rx="4"') +
+      c(26, 66, 8, k.light) + c(66, 100, 6, k.light) + c(100, 46, 9, k.light) + c(134, 100, 6, k.light) + c(174, 66, 8, k.light) +
+      c(70, 152, 6, k.accent) + c(100, 152, 7, k.accent) + c(130, 152, 6, k.accent),
+  },
+  protest: {
+    label: 'Picket sign',
+    aliases: ['protests', 'picket', 'picket signs', 'placard', 'placards', 'demonstration', 'demonstrators', 'rally', 'student protests'],
+    // Two placards on poles held up over a crowd line, the front one with a bold bar of writing.
+    draw: (k) =>
+      l(70, 96, 70, 176, 'stroke-width="6" stroke-linecap="round"') +
+      r(28, 40, 84, 58, k.mid, 'rx="4"') +
+      r(40, 58, 60, 8, k.hole ?? k.ink) + r(40, 74, 42, 8, k.hole ?? k.ink) +
+      l(134, 110, 134, 176, 'stroke-width="6" stroke-linecap="round"') +
+      r(98, 60, 72, 52, k.light, 'rx="4"') +
+      r(110, 78, 48, 7, k.accent) +
+      l(20, 176, 182, 176, 'stroke-width="5" stroke-linecap="round"'),
+  },
+  camel: {
+    label: 'Camel',
+    aliases: ['camels', 'dromedary', 'dromedaries', 'caravan', 'herd'],
+    // A dromedary walking: one hump, long neck up to a small head, four thin legs.
+    draw: (k) =>
+      p('M50 112 Q54 70 92 66 Q112 50 128 72 Q138 92 140 108 L140 122 Q100 132 54 124 Z', k.mid) +
+      p('M136 96 Q152 84 154 58 Q156 42 170 40 L182 46 Q184 52 176 54 L166 56 Q166 84 148 112 Z', k.mid) +
+      r(58, 118, 9, 52, k.mid, 'rx="4"') + r(76, 120, 9, 50, k.mid, 'rx="4"') +
+      r(118, 118, 9, 52, k.mid, 'rx="4"') + r(134, 116, 9, 54, k.mid, 'rx="4"') +
+      p('M50 100 Q36 110 38 130', 'none', 'stroke-width="5" stroke-linecap="round"') +
+      c(174, 46, 3, k.accent),
+  },
+  goat: {
+    label: 'Goat',
+    aliases: ['goats', 'sheep', 'flock', 'livestock', 'herds', 'animals'],
+    // A goat side on: stocky body, short legs, swept-back horns and a little beard.
+    draw: (k) =>
+      p('M52 92 Q54 74 80 72 L132 72 Q150 74 150 92 L150 116 Q100 126 54 116 Z', k.mid) +
+      p('M140 82 Q146 56 162 56 Q176 58 176 74 Q170 86 156 90 Z', k.mid) +
+      p('M156 58 Q150 34 128 30 M164 58 Q162 36 144 26', 'none', 'stroke-width="5" stroke-linecap="round"') +
+      p('M164 86 L160 102 L168 90 Z', k.light) +
+      r(62, 112, 9, 46, k.mid, 'rx="4"') + r(80, 114, 9, 44, k.mid, 'rx="4"') +
+      r(120, 114, 9, 44, k.mid, 'rx="4"') + r(138, 112, 9, 46, k.mid, 'rx="4"') +
+      p('M54 84 L40 72', 'none', 'stroke-width="5" stroke-linecap="round"') +
+      c(166, 70, 3, k.accent),
+  },
   radar: {
     label: 'Radar',
     aliases: ['radar station', 'early warning', 'surveillance', 'air defence', 'air defense', 'sam', 'anti-aircraft'],

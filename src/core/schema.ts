@@ -825,6 +825,7 @@ export const mapShapeSchema = z.object({
   color: hexColor.default('#B5655A'),
   fillOpacity: z.number().min(0).max(1).default(0.35),
   hatched: z.boolean().default(false),
+  ribbon: z.boolean().optional(),
   width: z.number().min(0.5).max(40).default(3),
   dash: z.enum(['solid', 'dashed', 'dotted']).default('solid'),
   drawOn: z.boolean().default(true),
@@ -857,6 +858,7 @@ export const mapShapeRequestSchema = z.object({
   radiusKm: z.number().min(0).default(0),
   dash: z.enum(['solid', 'dashed', 'dotted']).nullable().default(null),
   hatched: z.boolean().default(false),
+  ribbon: z.boolean().optional(),
   historic: z.string().nullable().optional(),
   showLength: z.boolean().optional(),
 });
@@ -895,6 +897,10 @@ export const mapBadgeSchema = z.object({
   exitFrame: exitFrameSchema,
   exitDuration: z.number().int().min(0).default(12),
   enabled: z.boolean().default(true),
+  crossFrame: z.number().nullable().optional(),
+  waves: z.boolean().optional(),
+  barFrame: z.number().nullable().optional(),
+  barLabel: z.string().optional(),
 });
 
 export const mapConnectorSchema = z.object({
@@ -981,6 +987,10 @@ export const mapStoryStepSchema = z.object({
   hits: z.array(mapPlaceSchema).optional(),
   clearBadges: z.boolean().optional(),
   fadeBorders: z.object({ countryIds: z.array(z.string()), seconds: z.number().positive() }).optional(),
+  overlay: z.object({ countryId: z.string(), ontoId: z.string(), flag: z.boolean().optional(), flagName: z.string().optional() }).optional(),
+  outline: z.string().optional(),
+  lift: z.array(z.string()).optional(),
+  cross: z.array(mapPlaceSchema).optional(),
   beam: z.boolean().optional(),
   labelSide: z.enum(['top', 'bottom', 'left', 'right']).optional(),
   via: z.array(mapPlaceSchema).optional(),
@@ -1039,6 +1049,7 @@ export const mapContentSchema = z.object({
   shapes: z.array(mapShapeSchema).default([]),
   stateLabels: z.array(z.object({ name: z.string(), lon: z.number(), lat: z.number(), rank: z.number(), country: z.string(), bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional() })).optional(),
   stateLines: z.array(z.array(z.number())).optional(),
+  stateOutlines: z.array(z.object({ name: z.string(), polygons: z.array(z.array(z.array(z.array(z.number())))) })).optional(),
     eras: z.array(mapEraSchema).default([]),
   assetAliases: z.record(z.string(), z.array(z.string())).default({}),
   assetFraming: z
@@ -1179,7 +1190,7 @@ const motionExitSchema = z.enum(['none', 'fade', 'sink', 'to-left', 'to-right', 
 export const motionElementSchema = z.object({
   id: z.string().min(1),
   name: z.string().default(''),
-  kind: z.enum(['image', 'text', 'stat', 'meter', 'flag', 'pulse', 'arrow', 'flow', 'line', 'shape', 'country', 'branches', 'person', 'chain', 'node', 'wire', 'tray', 'grid', 'stack', 'balance', 'parallax']),
+  kind: z.enum(['image', 'text', 'stat', 'meter', 'flag', 'pulse', 'arrow', 'flow', 'line', 'shape', 'country', 'compare', 'hexagon', 'branches', 'person', 'chain', 'node', 'wire', 'tray', 'grid', 'stack', 'balance', 'parallax']),
   enabled: z.boolean().default(true),
   x: z.number().default(motionBase.x),
   y: z.number().default(motionBase.y),
@@ -1263,6 +1274,14 @@ export const motionElementSchema = z.object({
     )
     .optional(),
   countryId: z.string().optional(),
+  hexSize: z.number().optional(),
+  hexItems: z.array(z.object({ assetId: z.string().nullable(), label: z.string(), delay: z.number() })).optional(),
+  hexSplit: z
+    .object({ countryId: z.string(), label: z.string(), share: z.number(), assetId: z.string().nullable(), otherLabel: z.string(), to: z.number().nullable().optional(), at: z.number().nullable().optional() })
+    .optional(),
+  hexNote: z.string().optional(),
+  hexRank: z.object({ from: z.string(), to: z.string(), at: z.number() }).optional(),
+  compareItems: z.array(z.object({ name: z.string(), size: z.string(), countryId: z.string().optional(), polygons: z.array(z.array(z.array(z.array(z.number())))).optional() })).optional(),
   crossAt: z.number().min(0).nullable().optional(),
   dimAt: z.number().min(0).nullable().optional(),
   carry: z.string().optional(),
@@ -1293,6 +1312,7 @@ export const motionElementSchema = z.object({
   fontFace: z.string().optional(),
   level: z.number().min(0).max(1).optional(),
   levelAt: z.number().min(0).nullable().optional(),
+  levelFrom: z.number().min(0).max(1).nullable().optional(),
   levelLabel: z.string().optional(),
   pinned: z.boolean().optional(),
   photoAspect: z.number().min(0.3).max(3).optional(),

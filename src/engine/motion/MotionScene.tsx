@@ -1,5 +1,5 @@
 import React from 'react';
-import { geoMercator, geoPath } from 'd3';
+import { geoAzimuthalEqualArea, geoCentroid, geoMercator, geoPath } from 'd3';
 import { AbsoluteFill, Img, Sequence, useCurrentFrame } from 'remotion';
 import { MapScene } from '../maps/MapScene';
 import { ChartScene } from '../charts/ChartScene';
@@ -312,8 +312,11 @@ const Disc: React.FC<{ element: MotionElement; palette: MotionPalette }> = ({ el
 };
 
 /** How full an object is at this moment (0 to its level), rising smoothly over about 1.6 s. */
-const levelNow = (element: MotionElement, t: number) =>
-  element.level === undefined || element.level === null ? null : element.level * smooth(progressFrom(element.levelAt ?? element.enterAt, t, 1.6));
+const levelNow = (element: MotionElement, t: number) => {
+  if (element.level === undefined || element.level === null) return null;
+  const from = element.levelFrom ?? 0;
+  return from + (element.level - from) * smooth(progressFrom(element.levelAt ?? element.enterAt, t, 1.6));
+};
 
 /** Built-in drawings leave a margin in their square; the fill runs over the drawing itself. */
 const drawingSpan = (element: MotionElement) => (isBuiltInIcon(element.assetId ?? '') ? { top: 0.1, bottom: 0.9 } : { top: 0, bottom: 1 });
@@ -327,7 +330,7 @@ const LevelLabel: React.FC<{ element: MotionElement; level: number; top: number;
   const done = full > 0 ? level / full : 1;
   const raw = element.levelLabel ?? '';
   const number = /^(\d+(?:\.\d+)?)%$/.exec(raw);
-  const shown = number ? `${Math.round(Number(number[1]) * done)}%` : raw;
+  const shown = number ? `${Math.round(level * 100)}%` : raw;
   const size = Math.max(30, Math.min(64, element.width * 0.12));
   return (
     <div style={{ position: 'absolute', left, top, transform: 'translateY(-50%)', display: 'flex', alignItems: 'center', gap: size * 0.3, opacity: clamp01(done * 4), pointerEvents: 'none' }}>
@@ -1398,6 +1401,317 @@ const Tick: React.FC<{ size: number; color: string; progress: number }> = ({ siz
     <path d="M3 13 L9.5 19 L21.5 5" fill="none" stroke={color} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - progress} />
   </svg>
 );
+
+/**
+ * Places side by side at their true sizes ("compare Libya ... vs Alaska ..."): each drawn in its own
+ * equal-area projection, centred on itself, at one shared scale, so the areas compare fairly (a world map
+ * would swell Alaska). The map behind darkens; the first shape is green, the others off-white, each named
+ * under it in spaced capitals with its size beneath. They come in one after the other.
+ */
+/** The map's own lettering, so the names read like the country names on the map behind. */
+const COMPARE_FONT = "'Montserrat Variable', Montserrat, sans-serif";
+
+const CompareElement: React.FC<{ element: MotionElement; state: ElementState; width: number; height: number }> = ({ element, state, width, height }) => {
+  const items = element.compareItems ?? [];
+  const drawn = React.useMemo(() => {
+    const shapes = items.map((item) => {
+      const polygons = item.polygons ?? (item.countryId ? mainPolygonsLonLat(item.countryId) : []);
+      const feature = { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: polygons } } as const;
+      const [lon, lat] = geoCentroid(feature as never);
+      const projection = geoAzimuthalEqualArea().rotate([-lon, -lat]).scale(1).translate([0, 0]);
+      const bounds = geoPath(projection).bounds(feature as never);
+      return { feature, projection, bounds };
+    });
+    // One scale for all: the biggest that fits every shape in its own slot.
+    const slotW = (width * 0.8) / Math.max(1, items.length);
+    const slotH = height * 0.5;
+    const scale = Math.min(
+      ...shapes.map(({ bounds }) => {
+        const w = Math.max(1e-9, bounds[1][0] - bounds[0][0]);
+        const h = Math.max(1e-9, bounds[1][1] - bounds[0][1]);
+        return Math.min((slotW * 0.86) / w, slotH / h);
+      }),
+    );
+    const baseline = height * 0.66;
+    return shapes.map(({ feature, projection, bounds }, index) => {
+      const cx = width * 0.1 + slotW * (index + 0.5);
+      const w = (bounds[1][0] - bounds[0][0]) * scale;
+      const h = (bounds[1][1] - bounds[0][1]) * scale;
+      // Centred in its slot, standing on a shared baseline.
+      const left = cx - w / 2;
+      const top = baseline - h;
+      projection.scale(scale).translate([left - bounds[0][0] * scale, top - bounds[0][1] * scale]);
+      return { d: geoPath(projection)(feature as never) ?? '', cx, top, bottom: baseline };
+    });
+  }, [items, width, height]);
+  const since = state.since;
+  const ease = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+  return (
+    <div style={{ position: 'absolute', left: 0, top: 0, width, height, opacity: state.opacity, pointerEvents: 'none' }}>
+      <div style={{ position: 'absolute', inset: 0, background: '#0E0F10', opacity: 0.84 }} />
+      <svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
+        {drawn.map((shape, index) => {
+          const t = ease((since - index * 0.7) / 0.6);
+          if (t <= 0) return null;
+          const fill = index === 0 ? '#1FCB64' : '#ECE9E1';
+          return (
+            <g key={index} opacity={t} transform={`translate(${shape.cx} ${shape.bottom}) scale(${0.9 + 0.1 * t}) translate(${-shape.cx} ${-shape.bottom})`}>
+              <path d={shape.d} fill={fill} fillOpacity={index === 0 ? 0.95 : 0.9} strokeLinejoin="round" />
+            </g>
+          );
+        })}
+      </svg>
+      {drawn.map((shape, index) => {
+        const t = ease((since - index * 0.7 - 0.35) / 0.5);
+        if (t <= 0) return null;
+        const item = items[index];
+        return (
+          <div key={index} style={{ position: 'absolute', left: shape.cx, top: shape.bottom + 34, transform: `translate(-50%, ${(1 - t) * 10}px)`, opacity: t, textAlign: 'center', whiteSpace: 'nowrap' }}>
+            <div style={{ fontFamily: COMPARE_FONT, fontSize: 42, fontWeight: 800, letterSpacing: '0.2em', color: '#F2EFE8', textTransform: 'uppercase', marginRight: '-0.2em' }}>{item.name}</div>
+            {item.size ? <div style={{ fontFamily: COMPARE_FONT, fontSize: 27, fontWeight: 500, letterSpacing: '0.12em', color: '#F2EFE8', opacity: 0.68, marginTop: 10, textTransform: 'uppercase' }}>{item.size}</div> : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+/**
+ * "split": a country's shape and a company's logo side by side over the blurred shot, each filled from the
+ * bottom to its share, the figure under each counting with it. A later share ("then 55% at 3s") moves both.
+ */
+const SplitShares: React.FC<{ element: MotionElement; since: number; assets: AssetRef[]; width: number; height: number }> = ({ element, since, assets, width, height }) => {
+  const split = element.hexSplit!;
+  const ease = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+  const smoothStep = (t: number) => {
+    const c = Math.max(0, Math.min(1, t));
+    return c * c * (3 - 2 * c);
+  };
+  const box = Math.min(height * 0.46, width * 0.26);
+  const cy = height * 0.5;
+  const leftX = width * 0.33;
+  const rightX = width * 0.67;
+  const shape = React.useMemo(() => {
+    const polygons = mainPolygonsLonLat(split.countryId);
+    const feature = { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: polygons } } as const;
+    const [lon, lat] = geoCentroid(feature as never);
+    const projection = geoAzimuthalEqualArea().rotate([-lon, -lat]).scale(1).translate([0, 0]);
+    const bounds = geoPath(projection).bounds(feature as never);
+    const w = Math.max(1e-9, bounds[1][0] - bounds[0][0]);
+    const h = Math.max(1e-9, bounds[1][1] - bounds[0][1]);
+    const scale = Math.min(box / w, box / h);
+    const left = leftX - (w * scale) / 2;
+    const top = cy - (h * scale) / 2;
+    projection.scale(scale).translate([left - bounds[0][0] * scale, top - bounds[0][1] * scale]);
+    return { d: geoPath(projection)(feature as never) ?? '', top, bottom: top + h * scale, left, right: left + w * scale };
+  }, [split.countryId, box, leftX, cy]);
+  const asset = split.assetId ? assets.find((entry) => entry.id === split.assetId) ?? null : null;
+  const aspect = asset?.width && asset?.height ? asset.width / asset.height : 1;
+  const logoW = aspect >= 1 ? box : box * aspect;
+  const logoH = aspect >= 1 ? box / aspect : box;
+  const logoTop = cy - logoH / 2;
+  // Shares: they fill up together from nothing, then move on to the later share if one is given.
+  const fillIn = smoothStep((since - 0.9) / 1.4);
+  const move = split.to != null ? smoothStep((since - (split.at ?? 2.5)) / 1.2) : 0;
+  const share = (split.share + ((split.to ?? split.share) - split.share) * move) * fillIn;
+  const other = (1 - split.share + ((1 - (split.to ?? split.share)) - (1 - split.share)) * move) * fillIn;
+  const shownL = ease((since - 0.3) / 0.6);
+  const shownR = ease((since - 0.55) / 0.6);
+  const titleIn = ease((since - 0.1) / 0.6);
+  const clipL = `${element.id}-split-l`;
+  const clipR = `${element.id}-split-r`;
+  const shapeH = shape.bottom - shape.top;
+  const font = COMPARE_FONT;
+  const figure = (value: number, x: number, y: number, shown: number, green: boolean, label: string) => (
+    <div style={{ position: 'absolute', left: x, top: y, transform: `translate(-50%, ${(1 - shown) * 12}px)`, opacity: shown, textAlign: 'center', whiteSpace: 'nowrap' }}>
+      <div style={{ fontFamily: font, fontSize: 84, fontWeight: 800, color: green ? '#1FCB64' : '#F2EFE8', fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{Math.round(value * 100)}%</div>
+      <div style={{ fontFamily: font, fontSize: 40, fontWeight: 800, letterSpacing: '0.22em', marginRight: '-0.22em', color: '#F2EFE8', marginTop: 14 }}>{label}</div>
+    </div>
+  );
+  return (
+    <>
+      {element.text ? (
+        <div style={{ position: 'absolute', left: 0, width, top: height * 0.1, textAlign: 'center', opacity: titleIn, transform: `translateY(${(1 - titleIn) * 12}px)`, fontFamily: font, fontSize: 52, fontWeight: 800, letterSpacing: '0.2em', marginRight: '-0.2em', color: '#F2EFE8', textTransform: 'uppercase' }}>
+          {element.text}
+        </div>
+      ) : null}
+      <svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
+        <defs>
+          <clipPath id={clipL}>
+            <rect x={shape.left - 20} y={shape.bottom - shapeH * share} width={shape.right - shape.left + 40} height={shapeH * share + 4} />
+          </clipPath>
+          <clipPath id={clipR}>
+            <rect x={rightX - logoW / 2 - 20} y={logoTop + logoH * (1 - other)} width={logoW + 40} height={logoH * other + 4} />
+          </clipPath>
+        </defs>
+        <g opacity={shownL}>
+          <path d={shape.d} fill="#F2EFE8" fillOpacity={0.14} stroke="#F2EFE8" strokeOpacity={0.45} strokeWidth={2} strokeLinejoin="round" />
+          <path d={shape.d} fill="#1FCB64" clipPath={`url(#${clipL})`} />
+        </g>
+        {asset?.dataUrl ? (
+          <g opacity={shownR}>
+            <image href={asset.dataUrl} x={rightX - logoW / 2} y={logoTop} width={logoW} height={logoH} preserveAspectRatio="xMidYMid meet" opacity={0.22} style={{ filter: 'grayscale(1) brightness(1.6)' }} />
+            <image href={asset.dataUrl} x={rightX - logoW / 2} y={logoTop} width={logoW} height={logoH} preserveAspectRatio="xMidYMid meet" clipPath={`url(#${clipR})`} />
+          </g>
+        ) : null}
+      </svg>
+      {figure(share, leftX, Math.max(shape.bottom, logoTop + logoH) + 40, shownL, true, split.label)}
+      {figure(other, rightX, Math.max(shape.bottom, logoTop + logoH) + 40, shownR, false, split.otherLabel)}
+    </>
+  );
+};
+
+/**
+ * One big hexagon photo in the middle of the frame ("hexagon"): the shot behind darkens so it is only faintly
+ * seen, the hexagon settles in with its rim drawing round, the photo inside creeps in and drifts slowly, and
+ * the name rises in under it in large spaced capitals a moment later.
+ */
+const HexagonElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; width: number; height: number }> = ({ element, state, assets, width, height }) => {
+  const since = state.since;
+  const ease = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+  // "statement": words alone over the blurred shot, no picture.
+  const wordsOnly = Array.isArray(element.hexItems) && element.hexItems.length === 0;
+  const items = wordsOnly ? [] : element.hexItems?.length ? element.hexItems : [{ assetId: element.assetId, label: element.text ?? '', delay: 0 }];
+  // One hexagon with notes under its name (age, a rank changing) stands left of centre with the words beside it.
+  const beside = items.length === 1 && Boolean(element.hexNote || element.hexRank);
+  const size = element.hexSize ?? (items.length > 1 ? 440 : 540);
+  const cy = height * 0.45;
+  const r = size / 2;
+  // With two, the first stands alone in the middle until the second arrives, then slides aside for it.
+  const gap = size * 0.62;
+  const second = items.length > 1 ? ease((since - items[1].delay) / 0.9) : 0;
+  const centres = items.length > 1 ? [width / 2 - gap * (items[1].delay > 0 ? second : 1), width / 2 + gap] : [beside ? width * 0.36 : width / 2];
+  const greenWords = (text: string) =>
+    text.split(/(\*[^*]+\*)/).map((part, index) =>
+      part.startsWith('*') && part.endsWith('*') ? (
+        <span key={index} style={{ color: '#1FCB64' }}>
+          {part.slice(1, -1)}
+        </span>
+      ) : (
+        <React.Fragment key={index}>{part}</React.Fragment>
+      ),
+    );
+  const textStyle: React.CSSProperties = { fontFamily: COMPARE_FONT, fontWeight: 800, color: '#F2EFE8', textTransform: 'uppercase', whiteSpace: 'nowrap' };
+  return (
+    <div style={{ position: 'absolute', left: 0, top: 0, width, height, opacity: state.opacity, pointerEvents: 'none' }}>
+      {/* The shot behind softens and darkens, so it is still faintly seen. */}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background: `rgba(14, 15, 16, ${0.62 * ease(since / 0.8)})`,
+          backdropFilter: `blur(${(9 * ease(since / 0.8)).toFixed(2)}px)`,
+          WebkitBackdropFilter: `blur(${(9 * ease(since / 0.8)).toFixed(2)}px)`,
+        }}
+      />
+      {items.map((item, index) => {
+        const local = since - item.delay;
+        if (local <= 0) return null;
+        const asset = item.assetId ? assets.find((entry) => entry.id === item.assetId) ?? null : null;
+        const cx = centres[index];
+        const grow = ease(local / 0.9);
+        const rim = ease((local - 0.2) / 1.1);
+        const word = ease((local - (items.length > 1 ? 0.6 : 1.2)) / 0.7);
+        const points = Array.from({ length: 6 }, (_, i) => {
+          const a = (Math.PI / 3) * i - Math.PI / 2;
+          return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+        });
+        const pointText = points.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ');
+        const perimeter = 6 * r;
+        // The photo creeps in and drifts across over the whole time it is on screen.
+        const creep = 1.06 + Math.min(1, local / 9) * 0.08;
+        const drift = Math.min(1, local / 9) * size * 0.03 * (index % 2 === 0 ? 1 : -1);
+        const clipId = `hexclip-${element.id.replace(/[^a-zA-Z0-9_-]/g, '')}-${index}`;
+        const photoW = size * creep;
+        const photoH = ((size * 2) / Math.sqrt(3)) * creep;
+        return (
+          <React.Fragment key={index}>
+            <svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
+              <defs>
+                <clipPath id={clipId}>
+                  <polygon points={pointText} />
+                </clipPath>
+              </defs>
+              <g opacity={grow} transform={`translate(${cx} ${cy}) scale(${0.92 + 0.08 * grow}) translate(${-cx} ${-cy})`}>
+                <polygon points={pointText} fill="#1B1D1C" transform="translate(14 22)" opacity={0.55} style={{ filter: 'blur(14px)' }} />
+                <polygon points={pointText} fill="#2A2C2B" />
+                {asset?.dataUrl ? (
+                  <image
+                    href={asset.dataUrl}
+                    x={cx - photoW / 2 - drift}
+                    y={cy - photoH / 2}
+                    width={photoW}
+                    height={photoH}
+                    preserveAspectRatio="xMidYMid slice"
+                    clipPath={`url(#${clipId})`}
+                    style={{ filter: 'grayscale(0.35) contrast(1.05)' }}
+                  />
+                ) : null}
+                <polygon points={pointText} fill="none" stroke="#1FCB64" strokeWidth={7} strokeLinejoin="round" strokeDasharray={rim < 1 ? `${perimeter * rim} ${perimeter}` : undefined} />
+              </g>
+            </svg>
+            {item.label && !beside ? (
+              <div style={{ position: 'absolute', left: cx, top: cy + r + 40, transform: `translate(-50%, ${(1 - word) * 14}px)`, opacity: word, whiteSpace: 'nowrap', fontFamily: COMPARE_FONT, fontSize: items.length > 1 ? 50 : 64, fontWeight: 800, letterSpacing: '0.22em', marginRight: '-0.22em', color: '#F2EFE8', textTransform: 'uppercase' }}>
+                {item.label}
+              </div>
+            ) : null}
+          </React.Fragment>
+        );
+      })}
+      {beside
+        ? (() => {
+            const left = centres[0] + r + 80;
+            const rank = element.hexRank;
+            const nameIn = ease((since - 0.7) / 0.7);
+            const noteIn = ease((since - 1.1) / 0.7);
+            const rankIn = ease((since - 1.5) / 0.7);
+            const strike = rank ? ease((since - rank.at) / 0.5) : 0;
+            const newRank = rank ? ease((since - rank.at - 0.45) / 0.7) : 0;
+            const rankWidth = rank ? rank.from.length * 40 * 0.86 : 0;
+            // A long new rank ("LEADER OF THE REVOLUTION") comes down in size to fit beside the hexagon, and
+            // wraps onto a second line rather than run off the frame.
+            const room = width - left - 90;
+            const newSize = rank ? Math.max(44, Math.min(64, room / Math.max(1, rank.to.length * 0.9))) : 64;
+            return (
+              <div style={{ position: 'absolute', left, top: cy - 150 }}>
+                <div style={{ ...textStyle, fontSize: 72, letterSpacing: '0.16em', opacity: nameIn, transform: `translateY(${(1 - nameIn) * 14}px)` }}>{items[0].label}</div>
+                {element.hexNote ? (
+                  <div style={{ ...textStyle, fontSize: 40, letterSpacing: '0.24em', marginTop: 18, opacity: noteIn * 0.9, transform: `translateY(${(1 - noteIn) * 12}px)` }}>{greenWords(element.hexNote)}</div>
+                ) : null}
+                {rank ? (
+                  <div style={{ marginTop: 34, opacity: rankIn, transform: `translateY(${(1 - rankIn) * 12}px)` }}>
+                    <div style={{ position: 'relative', display: 'inline-block' }}>
+                      <div style={{ ...textStyle, fontSize: 40, letterSpacing: '0.2em', opacity: 1 - strike * 0.45 }}>{rank.from}</div>
+                      {/* The old rank is struck through with one hand-drawn red line. */}
+                      <svg width={rankWidth + 40} height={60} style={{ position: 'absolute', left: -20, top: -6, overflow: 'visible' }}>
+                        <path d={`M4 34 Q ${(rankWidth + 40) / 2} 22 ${rankWidth + 36} 30`} fill="none" stroke="#E5322D" strokeWidth={7} strokeLinecap="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - strike} />
+                      </svg>
+                    </div>
+                    <div style={{ ...textStyle, fontSize: newSize, letterSpacing: '0.18em', color: '#1FCB64', marginTop: 16, maxWidth: room, whiteSpace: 'normal', lineHeight: 1.15, opacity: newRank, transform: `translateY(${(1 - newRank) * 14}px)` }}>{rank.to}</div>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })()
+        : null}
+      {element.hexSplit ? <SplitShares element={element} since={since} assets={assets} width={width} height={height} /> : null}
+      {wordsOnly && element.text && !element.hexSplit
+        ? (() => {
+            const words = ease((since - 0.35) / 0.8);
+            const note = ease((since - 0.9) / 0.7);
+            return (
+              <div style={{ position: 'absolute', left: 0, width, top: height * 0.42, textAlign: 'center', transform: `translateY(-50%)` }}>
+                <div style={{ ...textStyle, fontSize: 104, letterSpacing: '0.16em', marginRight: '-0.16em', opacity: words, transform: `translateY(${(1 - words) * 18}px)` }}>{greenWords(element.text)}</div>
+                {element.hexNote ? (
+                  <div style={{ ...textStyle, fontSize: 36, letterSpacing: '0.3em', marginRight: '-0.3em', marginTop: 26, opacity: note * 0.85 }}>{greenWords(element.hexNote)}</div>
+                ) : null}
+              </div>
+            );
+          })()
+        : null}
+    </div>
+  );
+};
 
 /** A country's outline, filled in the scene's main colour, with its name inside. */
 const CountryElement: React.FC<{ element: MotionElement; state: ElementState; palette: MotionPalette }> = ({ element, state, palette }) => {
@@ -3498,6 +3812,10 @@ const SceneLayer: React.FC<{ project: MotionProject; t: number; clipSeconds: num
             return <LineElement key={element.id} element={element} state={state} elements={elements} palette={palette} width={width} height={height} />;
           case 'country':
             return <CountryElement key={element.id} element={element} state={state} palette={palette} />;
+          case 'compare':
+            return <CompareElement key={element.id} element={element} state={state} width={width} height={height} />;
+          case 'hexagon':
+            return <HexagonElement key={element.id} element={element} state={state} assets={project.assets} width={width} height={height} />;
           case 'branches':
             return <BranchesElement key={element.id} element={element} state={state} elements={elements} palette={palette} />;
           case 'person':

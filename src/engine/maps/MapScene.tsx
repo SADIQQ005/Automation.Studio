@@ -73,6 +73,7 @@ import { TerrainLayer } from './Terrain';
 import { BadgeLayer } from './Badges';
 import { measureText } from './measure';
 import type { MapStateLabel } from '../../core/types';
+import { mainPolygonsLonLat } from '../../core/map/story';
 import { PLATE_COLOR, defaultMapWatermark, watermarkAsset } from '../../core/map/badges';
 import { shapeGeometry, shapeLabelPoint, shapeOutline, shapeText } from '../../core/map/shapes';
 import { defaultLabelStyle } from '../../core/map/defaults';
@@ -700,6 +701,9 @@ function stateSpots(state: MapStateLabel, states: MapStateLabel[]): [number, num
   return spots;
 }
 
+/** The one size every country's name is set at, on screen, at every zoom. */
+const COUNTRY_NAME_SIZE = 28;
+
 const BasemapLabels: React.FC<{
   screen: (lon: number, lat: number) => Point | null;
   /** Screen point back to lon/lat, for checking a name sits inside its borders (null on the globe). */
@@ -767,7 +771,13 @@ const BasemapLabels: React.FC<{
             fontWeight={item.weight}
             letterSpacing={item.spacing}
           >
-            {item.text}
+            {item.text.includes('\n')
+              ? item.text.split('\n').map((line, index, lines) => (
+                  <tspan key={index} x={at[0]} dy={index === 0 ? `${(-(lines.length - 1) * 1.2) / 2}em` : '1.2em'}>
+                    {line}
+                  </tspan>
+                ))
+              : item.text}
           </text>
         );
       })}
@@ -791,6 +801,14 @@ interface BasemapLabelItem {
   spacing: string;
   italic: boolean;
 }
+
+/**
+ * Where a highlighted country's name may move when several are lit at once and its usual spot runs into
+ * another name or over the sea: sideways in name widths, up and down in name heights, nearest first.
+ */
+const SHARED_NAME_NUDGES: [number, number][] = [
+  [0, 0], [0.2, 0], [-0.2, 0], [0, 1.3], [0, -1.3], [0.2, 1.3], [-0.2, 1.3], [0.2, -1.3], [-0.2, -1.3], [0, 2.4], [0, -2.4], [0.35, 0], [-0.35, 0],
+];
 
 function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, sticky, fontFamily, reserved }: {
   screen: (lon: number, lat: number) => Point | null;
@@ -826,6 +844,29 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
       if (!at) return false;
       if (at[0] < w - 0.5 || at[0] > e + 0.5 || at[1] < s - 0.5 || at[1] > n + 0.5) return false;
       return onCountryLand(id, country.polygons as [number, number][][][], at[0], at[1]);
+    });
+  };
+  const centredOnLand = (id: string, box: [number, number, number, number]) => {
+    if (!toLonLat) return true;
+    const country = countryById(id);
+    if (!country) return false;
+    const at = toLonLat([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]);
+    return !!at && onCountryLand(id, country.polygons as [number, number][][][], at[0], at[1]);
+  };
+  // Both ends of a name on lit-up land (its own or a highlighted neighbour's), so it never hangs out over the sea.
+  const endsOnLitLand = (box: [number, number, number, number]) => {
+    if (!toLonLat) return true;
+    const cy = (box[1] + box[3]) / 2;
+    const span = box[2] - box[0] - 12;
+    const steps = Math.max(4, Math.ceil(span / 18));
+    return (Array.from({ length: steps + 1 }, (_, i) => [box[0] + 6 + (span * i) / steps, cy]) as Point[]).every((point) => {
+      const at = toLonLat(point);
+      if (!at) return false;
+      for (const id of filled) {
+        const lit = countryById(id);
+        if (lit && onCountryLand(id, lit.polygons as [number, number][][][], at[0], at[1])) return true;
+      }
+      return false;
     });
   };
   const out: BasemapLabelItem[] = [];
@@ -901,53 +942,67 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
     const list = mapCountries()
       .filter((country) => which(country.id) && country.labelRank <= rankLimit && !skip.has(country.id) && !named?.has(country.name.toLowerCase()) && namedOnMap(country))
       .sort((a, b) => a.labelRank - b.labelRank);
+    // Several lit at once: the biggest lands are named first, so a small neighbour's name never takes the
+    // room a big country needs.
+    if (filled.size > 1 && list.length && filled.has(list[0].id)) {
+      const extent = (id: string) => {
+        const [w, s, e, n] = labelCountryBox(id);
+        return (e - w) * Math.cos((((s + n) / 2) * Math.PI) / 180) * (n - s);
+      };
+      list.sort((a, b) => extent(b.id) - extent(a.id));
+    }
     for (const country of list) {
       const at = screen(country.labelPoint[0], country.labelPoint[1]);
       if (!at) continue;
-      const base = country.labelRank <= 2 ? 22 : country.labelRank <= 4 ? 18 : 15;
       const text = country.name.toLocaleUpperCase();
-      // Once a country fills much of the frame its name is printed big across its land, like a wall map;
-      // from far out it stays a quiet small name. It tries the big size first and steps down to fit.
-      const [west, , east] = labelCountryBox(country.id);
-      const left = screen(west, country.labelPoint[1]);
-      const right = screen(east, country.labelPoint[1]);
-      const span = left && right ? Math.abs(right[0] - left[0]) : 0;
-      // A highlighted country's name is printed on its land at its own spot, like ink on a wall map: as the
-      // camera comes in it grows with the land and never moves to another spot, and once it is wider than the
-      // frame it fades away (the camera is then well inside the country).
-      if (filled.has(country.id)) {
-        const printed = (span * 0.62) / Math.max(1, text.length * 0.92);
-        if (printed > base * 1.6) {
-          const w = measureText(text, printed, 800, fontFamily, 0.22);
-          const box: [number, number, number, number] = [at[0] - w / 2 - 6, at[1] - printed * 0.62, at[0] + w / 2 + 6, at[1] + printed * 0.62];
-          const fade = Math.max(0, Math.min(1, (0.95 - w / width) / 0.3));
-          if (fade <= 0) continue;
-          taken.push(box);
-          out.push({ key: `cn-${country.id}`, country: country.id, lon: country.labelPoint[0], lat: country.labelPoint[1], text, size: printed / zoom, scales: true, onFill: true, opacity: 0.85 * fade, weight: 800, spacing: '0.22em', italic: false });
-          continue;
-        }
-      }
-      const big = Math.min(150, (span * 0.62) / Math.max(1, text.length * 0.92));
-      const kept = sticky.get(country.id);
-      const sizes = big > base * 1.6 ? [...(kept && kept * zoom > base * 1.6 && kept * zoom <= 150 ? [kept * zoom] : []), big, big * 0.72, big * 0.5, base] : [base];
-      let placed: { size: number; box: [number, number, number, number] } | null = null;
-      for (const size of sizes) {
-        const spacing = size > base * 1.6 ? 0.22 : 0.16;
-        const w = measureText(text, size, size > base * 1.6 ? 800 : 600, fontFamily, spacing);
-        const box: [number, number, number, number] = [at[0] - w / 2 - 6, at[1] - size * 0.62, at[0] + w / 2 + 6, at[1] + size * 0.62];
-        if (clearOfOthers(box) && withinCountry(country.id, box)) {
-          placed = { size, box };
-          break;
-        }
-      }
-      if (!placed) continue;
-      const { size, box } = placed;
-      const large = size > base * 1.6;
-      taken.push(box);
+      // Every country's name is one fixed size at every zoom and angle, pinned to a spot on its own land: it
+      // never grows or shrinks as the camera comes in or leans. A country highlighted on its own always shows
+      // its name at its usual spot. When several are highlighted at once (a whole region lit up), names never
+      // pile on top of each other: the bigger countries are named first, and a name that would run into one
+      // already placed moves up or down within its own land to a clear spot, or is left off. Any other
+      // country is named only where it fits clear of other names and inside its own land.
       const onFill = filled.has(country.id);
-      if (large) sticky.set(country.id, size / zoom);
-      else sticky.delete(country.id);
-      out.push({ key: `cn-${country.id}`, country: country.id, lon: country.labelPoint[0], lat: country.labelPoint[1], text, size: large ? size / zoom : size, scales: large, onFill, opacity: onFill ? 0.85 : large ? 0.42 : 0.62, weight: large ? 800 : 600, spacing: large ? '0.22em' : '0.16em', italic: false });
+      const size = COUNTRY_NAME_SIZE;
+      const w = measureText(text, size, 800, fontFamily, 0.22);
+      const boxAt = (p: Point): [number, number, number, number] => [p[0] - w / 2 - 6, p[1] - size * 0.62, p[0] + w / 2 + 6, p[1] + size * 0.62];
+      let spot: [number, number] = [country.labelPoint[0], country.labelPoint[1]];
+      let box = boxAt(at);
+      let shown = text;
+      const alone = onFill && filled.size <= 1;
+      if (!alone) {
+        if (onFill) {
+          // A little room around each name, so neighbouring names read as separate words.
+          const spaced = (b: [number, number, number, number]): [number, number, number, number] => [b[0] - 14, b[1] - 6, b[2] + 14, b[3] + 6];
+          let found = false;
+          // A long name of two or more words may also go on two lines, at the same size, to fit its land.
+          const words = text.split(' ');
+          const layouts: { text: string; w: number; lines: number }[] = [{ text, w, lines: 1 }];
+          if (words.length > 1) {
+            const cut = Math.ceil(words.length / 2);
+            const lines = [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
+            layouts.push({ text: lines.join('\n'), w: Math.max(...lines.map((line) => measureText(line, size, 800, fontFamily, 0.22))), lines: 2 });
+          }
+          for (const layout of layouts) {
+            const layoutBox = (p: Point): [number, number, number, number] => [p[0] - layout.w / 2 - 6, p[1] - size * 0.62 * layout.lines - (layout.lines - 1) * size * 0.1, p[0] + layout.w / 2 + 6, p[1] + size * 0.62 * layout.lines + (layout.lines - 1) * size * 0.1];
+            for (const [dx, dy] of SHARED_NAME_NUDGES) {
+              const p: Point = [at[0] + dx * layout.w, at[1] + dy * size];
+              const candidate = layoutBox(p);
+              if (!clearOfOthers(spaced(candidate)) || !centredOnLand(country.id, candidate) || !endsOnLitLand(candidate)) continue;
+              const ll = dx === 0 && dy === 0 ? spot : toLonLat ? toLonLat(p) : null;
+              if (!ll) continue;
+              spot = [ll[0], ll[1]];
+              box = candidate;
+              shown = layout.text;
+              found = true;
+              break;
+            }
+            if (found) break;
+          }
+          if (!found) continue;
+        } else if (!(clearOfOthers(box) && withinCountry(country.id, box))) continue;
+      }
+      taken.push(box);
+      out.push({ key: `cn-${country.id}`, country: country.id, lon: spot[0], lat: spot[1], text: shown, size, scales: false, onFill, opacity: onFill ? 0.85 : 0.42, weight: 800, spacing: '0.22em', italic: false });
     }
   }
   if (countries) placeCountries((id) => !filled.has(id));
@@ -2036,6 +2091,76 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
     return [...amounts.entries()].map(([id, amount]) => ({ id, amount }));
   })();
   const coastElements = useMemo(() => geometry.coastFine.map((d, i) => <path key={`cs-${i}`} d={d} />), [geometry]);
+  // A shape laid over another country ("lay Italy over Libya") and a state's border drawn on the map
+  // ("outline Sirte"): each from its beat until a later beat lifts it ("lift Italy") or clears the map.
+  const shapeSeconds = frame / canvas.fps;
+  const liftedAt = (name: string, after: number) => {
+    const wanted = name.trim().toLowerCase();
+    for (const step of content.story?.steps ?? []) {
+      if (step.at <= after) continue;
+      if (step.clearPrevious || (step.lift ?? []).some((item) => item.trim().toLowerCase() === wanted)) return step.at;
+    }
+    return Infinity;
+  };
+  const layOvers = (() => {
+    type LayOver = { key: string; d: string; opacity: number; flag?: { url: string; x: number; y: number; width: number; height: number; drop: number } };
+    if (isGlobe) return [] as LayOver[];
+    const out: LayOver[] = [];
+    for (const step of content.story?.steps ?? []) {
+      if (!step.overlay || shapeSeconds < step.at) continue;
+      const country = countryById(step.overlay.countryId);
+      const onto = countryById(step.overlay.ontoId);
+      if (!country || !onto) continue;
+      const end = Math.min(liftedAt(country.name, step.at), liftedAt(`flag of ${country.name}`, step.at), liftedAt(`${country.name} flag`, step.at));
+      const leaving = Math.max(0, Math.min(1, (shapeSeconds - end) / 1.0));
+      if (leaving >= 1) continue;
+      if (step.overlay.flag) {
+        // The flag laid over the other country, cut to its shape: it comes down from the north like a cloth
+        // being laid over the land, over about 1.6 s.
+        const draw = geoPath(geometry.projection);
+        const shape = { type: 'MultiPolygon', coordinates: mainPolygonsLonLat(onto.id) } as never;
+        const d = draw(shape) ?? '';
+        const [[x0, y0], [x1, y1]] = draw.bounds(shape);
+        const flagInfo = findFlag(step.overlay.flagName ?? country.name);
+        const url = flagInfo ? flagDataUrl(flagInfo.iso2) : null;
+        if (!url) continue;
+        const t = Math.max(0, Math.min(1, (shapeSeconds - step.at) / 1.6));
+        const drop = 1 - Math.pow(1 - t, 3);
+        out.push({ key: `lay-flag-${step.at}-${country.id}`, d, opacity: Math.min(1, t * 3) * (1 - leaving), flag: { url, x: x0, y: y0, width: x1 - x0, height: y1 - y0, drop } });
+        continue;
+      }
+      // It lifts off its own place and glides across onto the other country, easing in to rest.
+      const t = Math.max(0, Math.min(1, (shapeSeconds - step.at) / 2.2));
+      const move = t * t * (3 - 2 * t);
+      const dLon = (onto.labelPoint[0] - country.labelPoint[0]) * move;
+      const dLat = (onto.labelPoint[1] - country.labelPoint[1]) * move;
+      const polygons = mainPolygonsLonLat(country.id).map((polygon) => polygon.map((ring) => ring.map(([lon, lat]) => [lon + dLon, lat + dLat] as LonLat)));
+      const d = geoPath(geometry.projection)({ type: 'MultiPolygon', coordinates: polygons } as never) ?? '';
+      const appear = Math.min(1, (shapeSeconds - step.at) / 0.5);
+      out.push({ key: `lay-${step.at}-${country.id}`, d, opacity: appear * (1 - leaving) });
+    }
+    return out;
+  })();
+  const stateOutlineShapes = useMemo(() => {
+    const draw = geoPath(geometry.projection);
+    const map = new Map<string, string>();
+    for (const outline of content.stateOutlines ?? []) map.set(outline.name.toLowerCase(), draw({ type: 'MultiPolygon', coordinates: outline.polygons } as never) ?? '');
+    return map;
+  }, [geometry, content.stateOutlines]);
+  const stateOutlinesNow = (() => {
+    const out: { key: string; d: string; drawn: number; opacity: number }[] = [];
+    for (const step of content.story?.steps ?? []) {
+      if (!step.outline || shapeSeconds < step.at) continue;
+      const d = stateOutlineShapes.get(step.outline.toLowerCase());
+      if (!d) continue;
+      const end = liftedAt(step.outline, step.at);
+      const leaving = Math.max(0, Math.min(1, (shapeSeconds - end) / 1.0));
+      if (leaving >= 1) continue;
+      const t = Math.max(0, Math.min(1, (shapeSeconds - step.at) / 1.8));
+      out.push({ key: `outline-${step.at}-${step.outline}`, d, drawn: 1 - Math.pow(1 - t, 3), opacity: 1 - leaving });
+    }
+    return out;
+  })();
   // State and province borders (from a states lines file in the geojson folder), in small tiles like the
   // country borders. Flat maps only: a globe is never in close enough for them.
   const stateLineElements = useMemo(() => {
@@ -2330,7 +2455,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
           ) : null}
           {style.terrain && viewWorld ? (
             // Shaded relief: light and shadow laid faintly over the land and any country's colour.
-            <TerrainLayer projection={projection} k={transform.k} box={viewWorld.box} opacity={style.terrainStrength ?? 0.35} />
+            <TerrainLayer projection={projection} k={transform.k} box={viewWorld.box} opacity={style.terrainStrength ?? 1} />
           ) : null}
           {landGridLevels.length > 0 ? (
             // The land grid: faint dark lines engraved into the land (and into a highlighted country's colour),
@@ -2353,6 +2478,33 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               {coastElements}
             </g>
           ) : null}
+          {stateOutlinesNow.map((outline) => (
+            // A state's border drawn round it like a pen line, with a faint wash inside.
+            <g key={outline.key} opacity={outline.opacity}>
+              <path d={outline.d} fill="#F2EFE8" fillOpacity={0.07 * outline.drawn} stroke="none" />
+              <path d={outline.d} fill="none" stroke="#F2EFE8" strokeOpacity={0.22} strokeWidth={9 / transform.k} strokeLinejoin="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - outline.drawn} />
+              <path d={outline.d} fill="none" stroke="#F2EFE8" strokeWidth={2.6 / transform.k} strokeLinejoin="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - outline.drawn} />
+            </g>
+          ))}
+          {layOvers.map((shape) =>
+            shape.flag ? (
+              // A flag laid over a country, cut to its shape and drawn down from its northern edge.
+              <g key={shape.key} opacity={shape.opacity * 0.86}>
+                <clipPath id={`${layerId}-${shape.key}`}>
+                  <path d={shape.d} />
+                </clipPath>
+                <clipPath id={`${layerId}-${shape.key}-drop`}>
+                  <rect x={shape.flag.x - 1} y={shape.flag.y - 1} width={shape.flag.width + 2} height={(shape.flag.height + 2) * shape.flag.drop} />
+                </clipPath>
+                <g clipPath={`url(#${layerId}-${shape.key}-drop)`}>
+                  <image href={shape.flag.url} x={shape.flag.x} y={shape.flag.y} width={shape.flag.width} height={shape.flag.height} preserveAspectRatio="none" clipPath={`url(#${layerId}-${shape.key})`} />
+                </g>
+              </g>
+            ) : (
+              // A country's shape laid over another, in off-white with no outline and no name.
+              <path key={shape.key} d={shape.d} fill="#ECE9E1" fillOpacity={0.8} opacity={shape.opacity} />
+            ),
+          )}
           {eraStates.length > 0 ? (
             <clipPath id={`${layerId}-land`}>{landShapes}</clipPath>
           ) : null}
@@ -2508,7 +2660,14 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
             const last = runs[runs.length - 1];
             return (
               <g key={`shl-${shape.id}`} opacity={visible}>
-                <path
+                {shape.ribbon ? (
+                  // A ribbon: a broad, soft band of green, round at the ends, with a brighter core.
+                  <>
+                    <path d={polylinePath(drawn.segments)} fill="none" stroke={shape.color} strokeWidth={width * 7} strokeLinecap="round" strokeLinejoin="round" opacity={0.35} />
+                    <path d={polylinePath(drawn.segments)} fill="none" stroke={shape.color} strokeWidth={width * 3.2} strokeLinecap="round" strokeLinejoin="round" opacity={0.85} />
+                  </>
+                ) : null}
+                {shape.ribbon ? null : <path
                   d={polylinePath(drawn.segments)}
                   fill="none"
                   stroke={shape.kind === 'line' || shape.kind === 'measure' ? colors.labelHalo : 'none'}
@@ -2517,8 +2676,8 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                   strokeLinejoin="round"
                   strokeDasharray={dash}
                   opacity={0.7}
-                />
-                <path
+                />}
+                {shape.ribbon ? null : <path
                   d={polylinePath(drawn.segments)}
                   fill="none"
                   stroke={shape.color}
@@ -2526,7 +2685,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                   strokeLinecap={shape.dash === 'dotted' ? 'round' : 'butt'}
                   strokeLinejoin="round"
                   strokeDasharray={dash}
-                />
+                />}
                 {ends.map((point, endIndex) => {
                   if (endIndex === 1 && progress < 0.999) return null;
                   const angle =
@@ -3127,13 +3286,16 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                     // halo, in dark ink on a highlighted country and in the map's own label colour elsewhere.
                     const town = marker.label.italic && !marker.label.halo;
                     const onFill = town && filledHere(marker.place.lon, marker.place.lat);
-                    const style = town ? { ...marker.label, color: onFill ? '#0F1110' : marker.label.color, weight: onFill ? 500 : 400 } : marker.label;
+                    const own = marker.labelSide ? { ...marker.label, position: marker.labelSide } : marker.label;
+                    const style = town ? { ...own, color: onFill ? '#0F1110' : own.color, weight: onFill ? 500 : 400 } : own;
                     return (
                       <MapLabel
                         at={marker.shape === 'pin' ? [at[0], at[1] - marker.size * 1.1] : at}
                         text={marker.place.label}
                         style={style}
-                        gap={marker.size / 2 + LABEL_GAP}
+                        // A side the beat chose ("label below") sets the name well off the spot, clear of the
+                        // badges and lines that gather there (inland of a town on the coast, say).
+                        gap={marker.size / 2 + LABEL_GAP + (marker.labelSide ? 52 : 0)}
                         fallbackColor={colors.label}
                         haloColor={colors.labelHalo}
                         fontFamily={bodyFont}

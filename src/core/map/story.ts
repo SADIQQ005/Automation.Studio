@@ -276,7 +276,16 @@ function parseBadgeRest(kind: MapBadgeKind, slug: string, rest: string, where: s
     const side = /(?:^|\s)side\s+(a|b|c|neutral)$/i.exec(text);
     const flag = /(?:^|\s)(?:flag|country)\s+(?:["“']([^"“”']+)["”']|(\S+))$/iu.exec(text);
     const frame = /(?:^|\s)(bare|plain|no hex|no hexagon|hex|hexagon)$/i.exec(text);
-    if (frame && kind === 'icon') {
+    const waves = /(?:^|\s)(waves|wave|signal)$/i.exec(text);
+    const bar = /(?:^|\s)(?:bar|rising|rise)(?:\s+["“]([^"“”]+)["”])?$/iu.exec(text);
+    if (bar) {
+      request.bar = true;
+      if (bar[1]) request.barLabel = bar[1].trim();
+      text = text.slice(0, bar.index).trim();
+    } else if (waves) {
+      request.waves = true;
+      text = text.slice(0, waves.index).trim();
+    } else if (frame && kind === 'icon') {
       request.bare = !/^hex/i.test(frame[1]);
       text = text.slice(0, frame.index).trim();
     } else if (entrance) {
@@ -403,6 +412,8 @@ function parseShapeOption(option: string, anchor: MapPlace | null, where: string
     return found;
   };
   const hatched = flag(/\b(hatched|hatch|striped)\b/gi);
+  // "ribbon": a broad soft green band, like the strip of life along a coast.
+  const ribbon = flag(/\bribbon\b/gi);
   const dotted = flag(/\bdotted\b/gi);
   const dashed = flag(/\bdashed\b/gi);
   const solid = flag(/\bsolid\b/gi);
@@ -426,6 +437,7 @@ function parseShapeOption(option: string, anchor: MapPlace | null, where: string
     radiusKm: 0,
     dash,
     hatched,
+    ...(ribbon ? { ribbon: true } : {}),
     drawSeconds,
     flow: flowing,
     ends: noEnds ? false : withEnds ? true : null,
@@ -693,6 +705,47 @@ export function parseStoryScript(text: string): StoryParseResult {
         if (ids.length > 0) step.fadeBorders = { countryIds: ids, seconds: bordersMatch[2] ? Number(bordersMatch[2]) : 4 };
         continue;
       }
+      // "lay Italy over Libya": a country's shape lifts off its own place and settles over another.
+      const layMatch = /^(?:lay|put|place|drop)\s+(.+?)\s+(?:over|on|onto|on top of)\s+(.+)$/i.exec(option.trim());
+      if (layMatch) {
+        // "lay the flag of Italy over Libya" (or "lay Italy's flag over Libya", "lay [FLAG:italy] over Libya"):
+        // the other country is covered by that flag, cut to its shape, instead of the shape itself.
+        const what = layMatch[1].trim();
+        const flagged = /\bflag\b/i.test(what);
+        const name = what
+          .replace(/\[flag:([^\]]+)\]/i, '$1')
+          .replace(/^(?:the\s+)?flag\s+of\s+/i, '')
+          .replace(/(?:'s|’s)?\s+flag$/i, '')
+          .replace(/-/g, ' ')
+          .trim();
+        const onto = findCountry(layMatch[2].trim());
+        // A flag of its own ("the flag of libya-1969", "the flag of jamahiriya") lays that flag, not a country's.
+        const ownFlag = flagged ? findFlag(name) : null;
+        const country = findCountry(name) ?? (ownFlag && onto ? onto : null);
+        if (!country || !onto) problems.push(`${where}: no country called "${!country ? name : layMatch[2].trim()}" to lay over.`);
+        else step.overlay = { countryId: country.id, ontoId: onto.id, ...(flagged ? { flag: true } : {}), ...(ownFlag && normalizeName(ownFlag.name) !== normalizeName(country.name) ? { flagName: ownFlag.iso2 } : {}) };
+        continue;
+      }
+      // "outline Sirte": a state's or province's border drawn on the map.
+      const outlineMatch = /^(?:outline|border)\s+(?:of\s+)?(.+?)(?:\s+(?:district|province|state|region))?$/i.exec(option.trim());
+      if (outlineMatch) {
+        step.outline = outlineMatch[1].trim();
+        continue;
+      }
+      // "lift Italy" / "lift Sirte": a laid-over shape or a drawn border fades away.
+      const liftMatch = /^(?:lift|remove|take off)\s+(.+)$/i.exec(option.trim());
+      if (liftMatch) {
+        step.lift = liftMatch[1].split(/\s*(?:,|\band\b|&)\s*/i).map((name) => name.trim()).filter(Boolean);
+        continue;
+      }
+      // "cross 31.0, 16.6": a red X over the badge standing on each spot.
+      const crossMatch = /^(?:cross|cross out|x)\s+(.+)$/i.exec(option.trim());
+      if (crossMatch) {
+        const spots = crossMatch[1].split(/\s*;\s*/).map((part) => resolvePlaceOrPoint(part)).filter((place): place is MapPlace => Boolean(place));
+        if (spots.length === 0) problems.push(`${where}: write what to cross out as lat, lon pairs split by ";".`);
+        else step.cross = spots;
+        continue;
+      }
       // "label below": the town's name goes on that side of its spot (inland of a town on the coast, say).
       const labelSideMatch = /^(?:label|name)\s+(above|below|top|bottom|left|right)$/i.exec(option.trim());
       if (labelSideMatch) {
@@ -951,6 +1004,8 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
         }
         if (badge.bare === true) parts.push('bare');
         if (badge.bare === false) parts.push('hex');
+        if (badge.waves) parts.push('waves');
+        if (badge.bar) parts.push(badge.barLabel ? `bar "${badge.barLabel}"` : 'bar');
         if (badge.entrance) parts.push(badge.entrance);
         options.push(parts.join(' '));
       }
@@ -971,6 +1026,10 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
       if (step.clearBadges) options.push('clear badges');
       if (step.fadeBorders) options.push(`fade borders ${step.fadeBorders.countryIds.map((id) => countryById(id)?.name ?? id).join(', ')} over ${step.fadeBorders.seconds}s`);
       if (step.beam) options.push('beam');
+      if (step.overlay) options.push(`lay ${step.overlay.flag ? 'the flag of ' : ''}${countryById(step.overlay.countryId)?.name ?? step.overlay.countryId} over ${countryById(step.overlay.ontoId)?.name ?? step.overlay.ontoId}`);
+      if (step.outline) options.push(`outline ${step.outline}`);
+      if (step.lift?.length) options.push(`lift ${step.lift.join(', ')}`);
+      if (step.cross?.length) options.push(`cross ${step.cross.map((spot) => `${spot.lat}, ${spot.lon}`).join('; ')}`);
       if (step.labelSide) options.push(`label ${step.labelSide === 'top' ? 'above' : step.labelSide === 'bottom' ? 'below' : step.labelSide}`);
       if (step.wall) options.push(`wall at ${step.wall.lat}, ${step.wall.lon}${step.wall.size ? ` size ${step.wall.size}` : ''}`);
       return `${time} ${storyStepTarget(step)}${options.length ? ` | ${options.join(' | ')}` : ''}`;
@@ -1933,6 +1992,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           radiusKm: request.radiusKm,
           color: step.colorIndex !== null ? color : request.kind === 'area' || request.kind === 'ring' ? (request.historic ? accents.highlight : accents.route) : '#1A1A1A',
           hatched: request.hatched,
+          ...(request.ribbon ? { ribbon: true, color: accents.highlight } : {}),
           ...(request.dash ? { dash: request.dash } : {}),
           showLength: request.kind === 'measure' ? request.showLength !== false : false,
           ...(request.flow ? { flow: true } : {}),
@@ -1991,8 +2051,13 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           kept.exit = 'fade';
           kept.exitFrame = start;
           kept.exitDuration = 1;
-        } else if (kept && (kept.size === size || request.moveTo)) {
+        } else if (kept && (kept.size === size || request.moveTo || request.bar)) {
           kept.exitFrame = overlayExit;
+          // "bar" on a badge already standing: its bar rises now.
+          if (request.bar) {
+            kept.barFrame = start + b * stagger;
+            if (request.barLabel) kept.barLabel = request.barLabel;
+          }
           if (request.moveTo) {
             kept.moveTo = request.moveTo;
             kept.moveStart = start;
@@ -2033,6 +2098,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             // small token: charcoal for the story's own side, off-white for the other side.
             fillColor: request.kind === 'icon' ? (bare ? (sideTone ?? UNIT_COLOR) : other ? TOKEN_OTHER_FILL : TOKEN_FILL) : (sideTone ?? '#D9B44A'),
             bare,
+            ...(request.waves ? { waves: true } : {}),
+            ...(request.bar ? { barFrame: startFrame + badgeIn, ...(request.barLabel ? { barLabel: request.barLabel } : {}) } : {}),
             iconColor: other ? TOKEN_OTHER_SYMBOL : TOKEN_SYMBOL,
             entrance: request.entrance ?? rotated,
             plateEntrance: PLATE_ENTRANCES[turn % PLATE_ENTRANCES.length],
@@ -2419,6 +2486,20 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       if (route.exitFrame !== null && route.exitFrame <= at) continue;
       route.exitFrame = at;
       route.exitDuration = Math.round(fps * 0.9);
+    }
+  }
+
+  // "cross 31.0, 16.6": the badge standing on each spot gets a red X drawn over it at the beat.
+  for (const step of steps) {
+    if (!step.cross?.length) continue;
+    const at = Math.round(step.at * fps);
+    for (const spot of step.cross) {
+      for (const badge of badges) {
+        const where = badge.moveTo ?? badge.place;
+        if (Math.abs(where.lat - spot.lat) > 0.08 || Math.abs(where.lon - spot.lon) > 0.08) continue;
+        if (badge.timing.startFrame > at || (badge.exitFrame !== null && badge.exitFrame <= at)) continue;
+        badge.crossFrame = at;
+      }
     }
   }
 

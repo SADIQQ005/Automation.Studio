@@ -56,6 +56,45 @@ function serveTerrain(url: string, res: import('node:http').ServerResponse): boo
   return true;
 }
 
+/** Picture types the Edit page can pull in by name from the project's pictures/ folder. */
+const PICTURE_TYPES: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.gif': 'image/gif' };
+
+/**
+ * The project's pictures/ folder, so a beat finds its pictures without uploading them one by one:
+ * /pictures/ lists the files (name, bytes, modified time) and /pictures/<name> serves one.
+ */
+function servePictures(url: string, res: import('node:http').ServerResponse): boolean {
+  if (url !== '/pictures' && !url.startsWith('/pictures/')) return false;
+  const folder = path.join(process.cwd(), 'pictures');
+  const name = decodeURIComponent(url.replace(/^\/pictures\/?/, '').split('?')[0]);
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'no-store');
+  const isPicture = (file: string) => Boolean(PICTURE_TYPES[path.extname(file).toLowerCase()]);
+  if (name === '') {
+    const files = fs.existsSync(folder)
+      ? fs
+          .readdirSync(folder, { withFileTypes: true })
+          .filter((entry) => entry.isFile() && !entry.name.startsWith('.') && isPicture(entry.name))
+          .map((entry) => {
+            const stat = fs.statSync(path.join(folder, entry.name));
+            return { name: entry.name, bytes: stat.size, modified: stat.mtimeMs };
+          })
+      : [];
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ files }));
+    return true;
+  }
+  const file = path.join(folder, name);
+  if (name.includes('/') || name.includes('\\') || name.startsWith('.') || !isPicture(name) || !file.startsWith(folder + path.sep) || !fs.existsSync(file)) {
+    res.statusCode = 404;
+    res.end();
+    return true;
+  }
+  res.setHeader('Content-Type', PICTURE_TYPES[path.extname(name).toLowerCase()]);
+  fs.createReadStream(file).pipe(res);
+  return true;
+}
+
 const ROUTES: { prefix: string; module: string; handler: string }[] = [
   { prefix: '/api/render', module: '/server/renderApi.ts', handler: 'handleRenderRequest' },
   { prefix: '/api/media', module: '/server/mediaApi.ts', handler: 'handleMediaRequest' },
@@ -69,6 +108,7 @@ export function renderServerPlugin(): Plugin {
       server.middlewares.use((req, res, next) => {
         if (req.url && serveEraFolder(req.url, res)) return;
         if (req.url && serveTerrain(req.url, res)) return;
+        if (req.url && servePictures(req.url, res)) return;
         const route = req.url ? ROUTES.find((entry) => req.url!.startsWith(entry.prefix)) : undefined;
         if (!route) {
           next();

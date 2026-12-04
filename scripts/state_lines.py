@@ -10,7 +10,8 @@ Then run from the Automation.Studio folder:
     python3 scripts/state_lines.py ~/Downloads/ne_10m_admin_1_states_provinces.zip
 
 It writes geojson/ne_10m_admin_1_states_provinces_lines.geojson (lines thinned a little so the file
-stays small). Needs nothing but Python 3.
+stays small) and, from the states zip, geojson/ne_10m_admin_1_states_provinces_shapes.geojson (each
+state's own shape, for drawing a district's border or a state beside a country). Needs nothing but Python 3.
 """
 import json
 import os
@@ -61,7 +62,7 @@ def read_dbf_column(data: bytes, wanted: str):
     if not field:
         return None
     _, off, size = field
-    return [data[header_len + i * record_len + off: header_len + i * record_len + off + size].decode('utf-8', 'replace').strip() for i in range(count)]
+    return [data[header_len + i * record_len + off: header_len + i * record_len + off + size].decode('utf-8', 'replace').strip('\x00 ') for i in range(count)]
 
 
 def shared_borders(records, countries):
@@ -136,6 +137,41 @@ def thin(points, tolerance=TOLERANCE):
     return [p for p, k in zip(points, keep) if k]
 
 
+def ring_area(ring):
+    return abs(sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]))) / 2
+
+
+def write_shapes(records, dbf):
+    """Every state's own shape, thinned, for the maps and cards that draw a state (a district's border,
+    Alaska beside Libya): geojson/ne_10m_admin_1_states_provinces_shapes.geojson."""
+    names = read_dbf_column(dbf, 'name')
+    english = read_dbf_column(dbf, 'name_en') or names
+    countries = read_dbf_column(dbf, 'adm0_a3')
+    features = []
+    for index, parts in enumerate(records):
+        polygons = []
+        rings = sorted(parts, key=ring_area, reverse=True)
+        for n, ring in enumerate(rings):
+            # Islands smaller than about 20 km across are left out (the biggest piece always stays).
+            if n > 0 and ring_area(ring) < 0.03:
+                continue
+            thinned = [(round(x, 3), round(y, 3)) for x, y in thin(ring, 0.01)]
+            if len(thinned) >= 4:
+                polygons.append([thinned])
+        if not polygons:
+            continue
+        features.append({
+            'type': 'Feature',
+            'properties': {'name': names[index], 'name_en': english[index], 'adm0_a3': countries[index]},
+            'geometry': {'type': 'MultiPolygon', 'coordinates': polygons},
+        })
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    out = os.path.join(here, 'geojson', 'ne_10m_admin_1_states_provinces_shapes.geojson')
+    with open(out, 'w') as f:
+        json.dump({'type': 'FeatureCollection', 'features': features}, f, separators=(',', ':'))
+    print(f'{len(features)} state shapes; wrote {out} ({os.path.getsize(out) // 1024} KB)')
+
+
 def main():
     source = os.path.expanduser(sys.argv[1] if len(sys.argv) > 1 else '~/Downloads/ne_10m_admin_1_states_provinces.zip')
     dbf = None
@@ -152,6 +188,8 @@ def main():
     if shape_type in (5, 15, 25):
         countries = read_dbf_column(dbf, 'adm0_a3') if dbf else None
         lines = shared_borders(records, countries)
+        if dbf:
+            write_shapes(records, dbf)
     else:
         lines = [part for parts in records for part in parts]
     features = []
