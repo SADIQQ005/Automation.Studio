@@ -34,6 +34,28 @@ function serveEraFolder(url: string, res: import('node:http').ServerResponse): b
   return true;
 }
 
+/**
+ * Terrain tiles made by scripts/terrain_tiles.py, served at /terrain/<zoom>/<x>/<y>.jpg with their list at
+ * /terrain/index.json. Open to other origins, as a render's page is served from elsewhere and reads them.
+ */
+function serveTerrain(url: string, res: import('node:http').ServerResponse): boolean {
+  if (!url.startsWith('/terrain/')) return false;
+  const name = decodeURIComponent(url.slice('/terrain/'.length).split('?')[0]);
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  // Only the list and tile files: digits for zoom, column and row.
+  const ok = name === 'index.json' || /^\d{1,2}\/\d{1,6}\/\d{1,6}\.jpg$/.test(name);
+  const file = path.join(process.cwd(), 'terrain', ...name.split('/'));
+  if (!ok || !fs.existsSync(file)) {
+    res.statusCode = ok ? 404 : 400;
+    res.end();
+    return true;
+  }
+  res.setHeader('Content-Type', name.endsWith('.json') ? 'application/json' : 'image/jpeg');
+  res.setHeader('Cache-Control', 'max-age=86400');
+  fs.createReadStream(file).pipe(res);
+  return true;
+}
+
 const ROUTES: { prefix: string; module: string; handler: string }[] = [
   { prefix: '/api/render', module: '/server/renderApi.ts', handler: 'handleRenderRequest' },
   { prefix: '/api/media', module: '/server/mediaApi.ts', handler: 'handleMediaRequest' },
@@ -46,6 +68,7 @@ export function renderServerPlugin(): Plugin {
     configureServer(server: ViteDevServer) {
       server.middlewares.use((req, res, next) => {
         if (req.url && serveEraFolder(req.url, res)) return;
+        if (req.url && serveTerrain(req.url, res)) return;
         const route = req.url ? ROUTES.find((entry) => req.url!.startsWith(entry.prefix)) : undefined;
         if (!route) {
           next();

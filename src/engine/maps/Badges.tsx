@@ -9,6 +9,7 @@ import { iconMarkup } from '../../core/motion/icons';
 import { flagMarkup } from '../../core/infographic/flags';
 import { shade } from '../../core/map/palettes';
 import { measureText, PLATE_FONT_STACK } from './measure';
+import { BadgeImage, type BadgeTint } from './BadgeImage';
 
 /**
  * Hexagon badges on the map: a person's photo tinted in their side's colour,
@@ -41,11 +42,11 @@ function flagShift(iso2: string, width: number): number {
 }
 
 /** A picture covering the badge square at its framing, clipped to the badge outline. */
-const Framed: React.FC<{ href: string; box: number; asset: AssetRef; framing: MapAssetFraming; clip: string; filter?: string }> = ({ href, box, asset, framing, clip, filter }) => {
+const Framed: React.FC<{ href: string; box: number; asset: AssetRef; framing: MapAssetFraming; clip: string; filter?: string; tint?: BadgeTint | null }> = ({ href, box, asset, framing, clip, filter, tint }) => {
   const rect = coverRect(box, asset.width, asset.height, framing);
   return (
     <g clipPath={`url(#${clip})`}>
-      <image href={href} x={rect.x} y={rect.y} width={rect.width} height={rect.height} preserveAspectRatio="none" filter={filter} />
+      <BadgeImage href={href} x={rect.x} y={rect.y} width={rect.width} height={rect.height} preserveAspectRatio="none" filter={filter} tint={tint} />
     </g>
   );
 };
@@ -98,14 +99,15 @@ function badgeFrames(
     if (!badge.enabled) continue;
     // A moving badge (troops closing in) eases from its place to where it is going.
     const moving = badge.moveTo && badge.moveStart != null;
-    const travel = moving ? easeInOutCubic(clamp01((frame - badge.moveStart!) / Math.max(1, badge.moveFrames ?? 84))) : 0;
+    const travel = moving ? (badge.moveFrames === 0 ? 1 : easeInOutCubic(clamp01((frame - badge.moveStart!) / Math.max(1, badge.moveFrames ?? 84)))) : 0;
     const lon = moving ? badge.place.lon + (badge.moveTo!.lon - badge.place.lon) * travel : badge.place.lon;
     const lat = moving ? badge.place.lat + (badge.moveTo!.lat - badge.place.lat) * travel : badge.place.lat;
     const at = screen(lon, lat);
     if (!at) continue;
     const origin = moving && travel > 0 ? screen(badge.place.lon, badge.place.lat) : null;
+    // A badge with no entrance (a map that opens close) is simply there from its first frame.
     const duration = Math.max(1, badge.timing.durationInFrames);
-    const raw = clamp01((frame - badge.timing.startFrame) / duration);
+    const raw = badge.timing.durationInFrames <= 0 ? (frame >= badge.timing.startFrame ? 1 : 0) : clamp01((frame - badge.timing.startFrame) / duration);
     const exit = exitFactorAt(frame, badge.exitFrame, badge.exitDuration, badge.timing);
     // Pulling back wider, the badge and its nudge shrink with the map, so badges kept from a closer
     // shot stay where they were and do not swallow the wider view.
@@ -159,7 +161,8 @@ export const BadgeLayer: React.FC<{
       width={canvas.width}
       height={canvas.height}
       viewBox={`0 0 ${canvas.width} ${canvas.height}`}
-      style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'visible' }}
+      // A layer of its own, so the map's moves under it never fold it in and out of other layers between frames.
+      style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'visible', willChange: 'opacity' }}
     >
       {connectors.map((connector) => (
         <Connector
@@ -189,9 +192,19 @@ export const BadgeLayer: React.FC<{
           />
         ),
       )}
-      {/* A badge standing on a tilted map casts a soft shadow on the ground behind it. */}
+      {/* A badge standing on a tilted map casts a soft shadow on the ground behind it: a token, its own
+          hexagon laid down on the map; anything else, a soft oval. */}
       {frames.map((entry) =>
-        !entry.ground || entry.raw <= 0 || entry.exit <= 0.001 ? null : (
+        !entry.ground || entry.raw <= 0 || entry.exit <= 0.001 ? null : entry.badge.kind === 'icon' && !entry.badge.bare ? (
+          <polygon
+            key={`${entry.badge.id}-shadow`}
+            points={badgePoints(entry.width * 0.98, entry.badge.sides)}
+            transform={`translate(${(entry.ground[0] + entry.width * 0.24).toFixed(2)} ${(entry.ground[1] - entry.width * 0.02).toFixed(2)}) scale(1 0.42)`}
+            fill="rgba(0,0,0,0.5)"
+            style={{ filter: `blur(${(3 * scale).toFixed(1)}px)` }}
+            opacity={Math.min(clamp01(entry.raw * 2), entry.exit)}
+          />
+        ) : (
           <ellipse
             key={`${entry.badge.id}-shadow`}
             cx={entry.ground[0] + entry.width * 0.18}
@@ -296,12 +309,23 @@ const Badge: React.FC<{
   const half = width / 2;
 
   let body: React.ReactNode;
+  const bakedTone = badge.tint > 0 && /^#[0-9a-f]{6}$/i.test(side);
   if (badge.kind === 'portrait' && image && asset) {
     body = (
       <>
         <polygon points={points} fill={shade(side, -0.2)} />
-        <Framed href={image} box={width} asset={asset} framing={framingFor(asset, 'portrait', content)} clip={clipId} filter={badge.tint > 0 ? `url(#${tintId})` : undefined} />
-        {badge.tint > 0 ? <polygon points={points} fill={side} opacity={Math.min(0.7, badge.tint)} style={{ mixBlendMode: 'multiply' }} /> : null}
+        {/* The tone toward the side's colour is baked into the picture once (see BadgeImage): drawn live, with a
+            filter and a blended layer over a full-size photo, it sometimes dropped out of single render frames. */}
+        <Framed
+          href={image}
+          box={width}
+          asset={asset}
+          framing={framingFor(asset, 'portrait', content)}
+          clip={clipId}
+          filter={badge.tint > 0 ? `url(#${tintId})` : undefined}
+          tint={bakedTone ? { color: side, amount: badge.tint } : null}
+        />
+        {badge.tint > 0 && !bakedTone ? <polygon points={points} fill={side} opacity={Math.min(0.7, badge.tint)} style={{ mixBlendMode: 'multiply' }} /> : null}
       </>
     );
   } else if (badge.kind === 'org' && image && asset) {
@@ -312,7 +336,7 @@ const Badge: React.FC<{
       <>
         <polygon points={points} fill={side} />
         <g clipPath={`url(#${clipId})`}>
-          <image href={image} x={-inner / 2 + (0.5 - framing.x) * inner} y={-inner / 2 + (0.5 - framing.y) * inner} width={inner} height={inner} preserveAspectRatio="xMidYMid meet" />
+          <BadgeImage href={image} x={-inner / 2 + (0.5 - framing.x) * inner} y={-inner / 2 + (0.5 - framing.y) * inner} width={inner} height={inner} preserveAspectRatio="xMidYMid meet" />
         </g>
       </>
     );
@@ -327,23 +351,26 @@ const Badge: React.FC<{
     body = (
       <g style={{ filter: 'drop-shadow(0px 3px 3px rgba(0,0,0,0.35))' }}>
         {image ? (
-          <image href={image} x={-width * 0.5} y={-width * 0.5} width={width} height={width} preserveAspectRatio="xMidYMid meet" />
+          <BadgeImage href={image} x={-width * 0.5} y={-width * 0.5} width={width} height={width} preserveAspectRatio="xMidYMid meet" />
         ) : (
           <svg x={-width * 0.55} y={-width * 0.55} width={width * 1.1} height={width * 1.1} viewBox="0 0 200 200" dangerouslySetInnerHTML={{ __html: markup ?? '' }} />
         )}
       </g>
     );
   } else if (badge.kind === 'icon' && (image || (badge.builtIn && iconMarkup(badge.builtIn)))) {
+    // A token: the symbol as one solid silhouette in the token's symbol colour (an opening, like a pipe's
+    // mouth, cut out in the token's colour), like a counter on a war-game board.
+    const sym = badge.iconColor;
     const markup = badge.builtIn
-      ? iconMarkup(badge.builtIn, { ink: badge.iconColor, light: badge.fillColor, mid: shade(badge.fillColor, 0.18), accent: badge.iconColor })
+      ? iconMarkup(badge.builtIn, { ink: sym, light: sym, mid: sym, accent: sym, alternate: sym, hole: badge.fillColor, line: 6 })
       : null;
     body = (
       <>
         <polygon points={points} fill={badge.fillColor} />
         {image ? (
-          <image href={image} x={-width * 0.31} y={-width * 0.31} width={width * 0.62} height={width * 0.62} preserveAspectRatio="xMidYMid meet" />
+          <BadgeImage href={image} x={-width * 0.32} y={-width * 0.32} width={width * 0.64} height={width * 0.64} preserveAspectRatio="xMidYMid meet" />
         ) : (
-          <svg x={-width * 0.33} y={-width * 0.33} width={width * 0.66} height={width * 0.66} viewBox="0 0 200 200" dangerouslySetInnerHTML={{ __html: markup ?? '' }} />
+          <svg x={-width * 0.34} y={-width * 0.34} width={width * 0.68} height={width * 0.68} viewBox="0 0 200 200" dangerouslySetInnerHTML={{ __html: markup ?? '' }} />
         )}
       </>
     );
@@ -374,7 +401,7 @@ const Badge: React.FC<{
 
   // The label plate slides out from under the badge once the badge is mostly in.
   const plateStart = badge.timing.startFrame + badge.timing.durationInFrames * 0.45;
-  const plateRaw = clamp01((frame - plateStart) / Math.max(4, badge.timing.durationInFrames * 0.8));
+  const plateRaw = badge.timing.durationInFrames <= 0 ? 1 : clamp01((frame - plateStart) / Math.max(4, badge.timing.durationInFrames * 0.8));
   const label = badge.label.trim().toLocaleUpperCase();
 
   if (part === 'plate') {

@@ -304,6 +304,8 @@ const TEXT_SIZES: Record<MotionTextStyle, number> = {
   mono: 46,
   lower: 58,
   dateline: 28,
+  year: 34,
+  card: 34,
 };
 
 const TEXT_WEIGHTS: Record<MotionTextStyle, number> = {
@@ -326,6 +328,8 @@ const TEXT_WEIGHTS: Record<MotionTextStyle, number> = {
   mono: 600,
   lower: 700,
   dateline: 600,
+  year: 700,
+  card: 700,
 };
 
 const TEXT_WIDTHS: Partial<Record<MotionTextStyle, number>> = { box: 520, mono: 900, caption: 460, heading: 1500, kicker: 1300, note: 210, section: 200, footnote: 900, ledger: 1200 };
@@ -526,13 +530,16 @@ function quoted(rest: string): string[] {
  * Pictures come from the uploaded assets by name; anything without a
  * position is laid out automatically.
  */
+/** How long a year in the corner shows before it fades, unless the beat keeps it. */
+const YEAR_SECONDS = 4;
+
 export function buildMotionStory(
   script: string,
   assets: AssetRef[],
   canvas: Pick<CanvasSettings, 'width' | 'height'>,
   defaults: Pick<MotionContent, 'storyEnter' | 'storyEnterSeconds'>,
   /** Historical borders already loaded from the geojson folder, for map shots with "era" beats. */
-  options: { eras?: MapEra[]; states?: MapStateLabel[] } = {},
+  options: { eras?: MapEra[]; states?: MapStateLabel[]; stateLines?: number[][] } = {},
 ): MotionStoryResult {
   const W = canvas.width;
   const H = canvas.height;
@@ -556,6 +563,8 @@ export function buildMotionStory(
   const behindOf: [string, string][] = [];
   /** Notes that stay through every scene (the corner aside). */
   const persistent = new Set<string>();
+  /** The year plate on screen (see "year"): the next one takes its place. */
+  let yearPlate: MotionElement | null = null;
 
   /** A short stem joining something placed just above or below another thing to it. */
   const addStem = (element: MotionElement, placement: Placement, at: number, until: number | null) => {
@@ -882,7 +891,7 @@ export function buildMotionStory(
       else if (badgeMatch) stampIcon = badgeMatch[1].trim();
       else if (ENTER_WORDS[key]) enter = ENTER_WORDS[key];
       else if (LOOP_WORDS[key] !== undefined) loop = LOOP_WORDS[key];
-      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'huge', 'giant', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route', 'ring', 'bar', 'beacon', 'round', 'pole', 'no value', 'still', 'rail', 'no name', 'steady', 'no label', 'typewriter', 'one line', 'single line', 'nowrap', 'no wrap'].includes(key)) flags.add(key);
+      else if (['disc', 'circle behind', 'glow', 'gray', 'grey', 'black and white', 'bw', 'keep', 'big', 'huge', 'giant', 'small', 'thin', 'bold', 'dashed', 'serif', 'sans', 'condensed', 'count', 'shadow', 'no blend', 'straight', 'dots', 'no head', 'box', 'pen', 'editorial', 'route', 'ring', 'bar', 'beacon', 'round', 'pole', 'no value', 'still', 'rail', 'no name', 'steady', 'no label', 'typewriter', 'one line', 'single line', 'nowrap', 'no wrap', 'start close', 'danger', 'blood'].includes(key)) flags.add(key === 'blood' ? 'danger' : key);
       else problems.push(`${where}: did not understand "${option}".`);
     }
 
@@ -1910,8 +1919,11 @@ export function buildMotionStory(
           // Anything after the word is the first map beat: map China | names.
           if (rest) entry.map.push(`0s ${rest}`);
           const globe = command === 'globe';
+          // "map | start close" opens already framed on the first place instead of flying in from the whole
+          // world: for a sequence that picks up a map the one before it left off on.
+          const startClose = flags.has('start close');
           entry.build = (seconds) => {
-            const project = editMapProject(entry.map.join('\n'), seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) }, title, problems, where, options.eras ?? [], options.states ?? []);
+            const project = editMapProject(entry.map.join('\n'), seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) }, title, problems, where, options.eras ?? [], options.states ?? [], startClose, options.stateLines ?? []);
             if (globe) project.content.style = { ...project.content.style, shape: 'globe' };
             element.parallax!.scene = project;
           };
@@ -2093,6 +2105,78 @@ export function buildMotionStory(
         element.y = Math.round(dateline ? 92 * (H / 1080) + bar : H - 170 * (H / 1080) - bar);
         element.pinned = true;
         drafts.push({ element, placement: { kind: 'at', x: element.x, y: element.y }, scene: -1, follows: null, sized: true });
+        break;
+      }
+      case 'card': {
+        // A short statement on the same dark plate as the year, at the same size, high in the middle of the
+        // frame over whatever is on screen (the map keeps playing under it). It fades after 3 s unless the
+        // beat gives its own end ("0:55-0:58 card …"). "| danger" edges it in a soft blood red.
+        const [cardText = ''] = quoted(rest);
+        const element = newMotionElement('text', {
+          id: id('card'),
+          name: alias ?? (cardText || rest).slice(0, 40),
+          text: cardText || rest,
+          textStyle: 'card',
+          font: 'sans',
+          fontSize: 34,
+          fontWeight: 700,
+          color: null,
+          align: 'center',
+          width: 1100,
+          subtext: flags.has('danger') ? 'danger' : '',
+        });
+        timing(element, 'fade');
+        element.enterDuration = enterSeconds ?? 0.5;
+        element.exitAt = until ?? at + 3;
+        element.exit = 'fade';
+        element.exitDuration = 0.5;
+        element.x = Math.round(W / 2);
+        element.y = Math.round(H * 0.2);
+        element.pinned = true;
+        persistent.add(element.id);
+        drafts.push({ element, placement: { kind: 'at', x: element.x, y: element.y }, scene: -1, follows: null, sized: true });
+        break;
+      }
+      case 'year':
+      case 'yr': {
+        // The year being talked about, alone, on a dark plate in the top right corner. It shows for a few
+        // seconds and fades (sooner if the next year is said); "| keep" holds it until the next year or
+        // "year off", and a second time ("0:03-0:09 year 2011") sets its own end.
+        const [quotedYear = ''] = quoted(rest);
+        const value = (quotedYear || rest).trim();
+        if (yearPlate && (yearPlate.exitAt === null || yearPlate.exitAt > at)) {
+          yearPlate.exitAt = at;
+          yearPlate.exit = 'fade';
+          yearPlate.exitDuration = 0.35;
+        }
+        yearPlate = null;
+        if (!value || /^(off|none|clear|hide)$/i.test(value)) break;
+        const element = newMotionElement('text', {
+          id: id('year'),
+          name: alias ?? `year ${value}`,
+          text: value,
+          textStyle: 'year',
+          font: 'sans',
+          fontSize: 34,
+          fontWeight: 700,
+          color: null,
+          align: 'right',
+          width: 360,
+        });
+        timing(element, 'fade');
+        element.enterDuration = enterSeconds ?? 0.45;
+        element.exitAt = until ?? (flags.has('keep') || flags.has('stay') ? null : at + YEAR_SECONDS);
+        element.exit = 'fade';
+        element.exitDuration = 0.6;
+        const margin = Math.round(72 * (W / 1920));
+        const box = activeLetterbox(at);
+        const bar = box ? Math.max(0, (H - W / (box.parallax?.bars ?? 2.39)) / 2) : 0;
+        element.x = Math.round(W - margin - element.width / 2);
+        element.y = Math.round(78 * (H / 1080) + bar);
+        element.pinned = true;
+        persistent.add(element.id);
+        drafts.push({ element, placement: { kind: 'at', x: element.x, y: element.y }, scene: -1, follows: null, sized: true });
+        yearPlate = element;
         break;
       }
       case 'corner':
@@ -2792,7 +2876,7 @@ export function buildMotionStory(
   // Words never sit under letterbox bars: anything placed in a bar moves into the picture.
   for (const draft of drafts) {
     const element = draft.element;
-    if (element.kind !== 'text' || element.textStyle === 'lower' || element.textStyle === 'dateline') continue;
+    if (element.kind !== 'text' || element.textStyle === 'lower' || element.textStyle === 'dateline' || element.textStyle === 'year' || element.textStyle === 'card') continue;
     const box = activeLetterbox(element.enterAt + 0.01);
     if (!box) continue;
     const bar = Math.max(0, (H - W / (box.parallax?.bars ?? 2.39)) / 2);
@@ -2815,7 +2899,14 @@ export function buildMotionStory(
     const index = elements.findIndex((element) => element.id === targetId);
     elements.splice(Math.max(0, index), 0, stack);
   }
-  return { elements, camera: resolvedCamera, problems, palette, background, missingPictures, lastSecond: endSecond ?? Math.max(lastMotionSecond(elements), ...resolvedCamera.map((key) => key.at)), endSecond };
+  // A map shot's own beats count too: a sequence that ends on the map (a strike, a fade) runs until its last
+  // map beat has played, instead of stopping where the map shot began.
+  const mapBeatEnds = elements.flatMap((element) => {
+    if (element.parallax?.layout !== 'map' || !element.enabled) return [];
+    const steps = (element.parallax.scene as { content?: { story?: { steps?: MapStoryStep[] } } } | undefined)?.content?.story?.steps ?? [];
+    return steps.map((step) => element.enterAt + step.at + Math.max(2.5, step.spreadSeconds ?? 0));
+  });
+  return { elements, camera: resolvedCamera, problems, palette, background, missingPictures, lastSecond: endSecond ?? Math.max(lastMotionSecond(elements), ...resolvedCamera.map((key) => key.at), ...mapBeatEnds), endSecond };
 }
 
 /** Places everything that was not given a position, scene by scene. */

@@ -1,7 +1,7 @@
 import { typographyVars } from '../../core/fonts';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AbsoluteFill, continueRender, delayRender, useCurrentFrame } from 'remotion';
-import { geoDistance, geoPath } from 'd3';
+import { AbsoluteFill, continueRender, delayRender, getRemotionEnvironment, useCurrentFrame } from 'remotion';
+import { geoDistance, geoGraticule, geoPath } from 'd3';
 import type { GeoProjection } from 'd3';
 import type {
   AssetRef,
@@ -53,7 +53,7 @@ import {
   wrapWidth,
 } from '../../core/map/geometry';
 import type { CameraTransform, GlobeState, Point, RevealedPolyline } from '../../core/map/geometry';
-import { entranceAt, exitFactorAt, pulseAt, visibilityAt } from '../../core/map/timing';
+import { OPENING_SECONDS, entranceAt, exitFactorAt, pulseAt, visibilityAt } from '../../core/map/timing';
 import {
   choroplethFills,
   choroplethLegend,
@@ -69,6 +69,7 @@ import { findFlag, flagDataUrl, flagMarkup } from '../../core/infographic/flags'
 import { formatMeterValue, gaugeDash, gaugePoint, meterFraction } from '../../core/infographic/meters';
 import { mapAccentsFor, shade } from '../../core/map/palettes';
 import type { MapHeadline } from '../../core/types';
+import { TerrainLayer } from './Terrain';
 import { BadgeLayer } from './Badges';
 import { measureText } from './measure';
 import type { MapStateLabel } from '../../core/types';
@@ -621,6 +622,84 @@ const sortedStates = (states: MapStateLabel[]) => {
   return sorted;
 };
 
+/**
+ * The land grid: latitude and longitude lines every `step` degrees over a box of the world, cut to whole
+ * 10-degree cells so a slow pan reuses the same path. Kept for a while, as the same few come back every frame.
+ */
+const landGridCache = new Map<string, string>();
+function landGridPath(projection: GeoProjection, step: number, box: [number, number, number, number]): string {
+  const cell = 10;
+  const w = Math.max(-180, Math.floor(box[0] / cell) * cell);
+  const s = Math.max(-80, Math.floor(box[1] / cell) * cell);
+  const e = Math.min(180, Math.ceil(box[2] / cell) * cell);
+  const n = Math.min(80, Math.ceil(box[3] / cell) * cell);
+  const key = `${step}|${w}|${s}|${e}|${n}`;
+  let d = landGridCache.get(key);
+  if (d === undefined) {
+    const lines = geoGraticule().step([step, step]).extentMinor([[w, s], [e, n + 1e-6]]).extentMajor([[w, s], [e, n + 1e-6]]).precision(step / 4);
+    d = geoPath(projection)(lines()) ?? '';
+    if (landGridCache.size > 40) landGridCache.delete(landGridCache.keys().next().value as string);
+    landGridCache.set(key, d);
+  }
+  return d;
+}
+
+/** Grid spacings, coarse to fine, in degrees. */
+const LAND_GRID_STEPS = [10, 5, 2, 1, 0.5, 0.25];
+
+/** Each country's states, for telling which state a spot belongs to (the one whose name spot is nearest). */
+const statesByCountryCache = new WeakMap<MapStateLabel[], Map<string, MapStateLabel[]>>();
+const statesByCountry = (states: MapStateLabel[]) => {
+  let map = statesByCountryCache.get(states);
+  if (!map) {
+    map = new Map();
+    for (const state of states) {
+      const list = map.get(state.country);
+      if (list) list.push(state);
+      else map.set(state.country, [state]);
+    }
+    statesByCountryCache.set(states, map);
+  }
+  return map;
+};
+
+/**
+ * Spots a state's name could stand on when its usual spot is off screen: a fixed grid over its outline box
+ * (fixed on the land, so a name put there stays pinned as the camera moves), nearest the usual spot first,
+ * keeping only spots that belong to this state rather than a neighbour (their nearest name spot is its own).
+ */
+const stateSpotCache = new WeakMap<MapStateLabel, [number, number][]>();
+function stateSpots(state: MapStateLabel, states: MapStateLabel[]): [number, number][] {
+  let spots = stateSpotCache.get(state);
+  if (spots) return spots;
+  spots = [];
+  if (state.bbox) {
+    const [w, s, e, n] = state.bbox;
+    const siblings = statesByCountry(states).get(state.country) ?? [state];
+    const cos = Math.cos((state.lat * Math.PI) / 180);
+    const steps = 10;
+    for (let i = 0; i <= steps; i += 1) {
+      for (let j = 0; j <= steps; j += 1) {
+        const lon = w + ((e - w) * (i + 0.5)) / (steps + 1);
+        const lat = s + ((n - s) * (j + 0.5)) / (steps + 1);
+        let nearest = state;
+        let best = Infinity;
+        for (const other of siblings) {
+          const d = ((other.lon - lon) * cos) ** 2 + (other.lat - lat) ** 2;
+          if (d < best) {
+            best = d;
+            nearest = other;
+          }
+        }
+        if (nearest === state) spots.push([lon, lat]);
+      }
+    }
+    spots.sort((a, b) => ((a[0] - state.lon) * cos) ** 2 + (a[1] - state.lat) ** 2 - (((b[0] - state.lon) * cos) ** 2 + (b[1] - state.lat) ** 2));
+  }
+  stateSpotCache.set(state, spots);
+  return spots;
+}
+
 const BasemapLabels: React.FC<{
   screen: (lon: number, lat: number) => Point | null;
   /** Screen point back to lon/lat, for checking a name sits inside its borders (null on the globe). */
@@ -641,23 +720,38 @@ const BasemapLabels: React.FC<{
   fontFamily: string;
   /** Big names on highlighted countries, as boxes on the flat map: the other names keep clear of them. */
   reserved?: { key: string; box: [number, number, number, number] }[];
-}> = ({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, color, inkOnFill, fontFamily, reserved = [] }) => {
-  // Which names show, and how big, is worked out again only when the view has moved or zoomed a little;
-  // in between, the same names are drawn where their places now are. A big country name keeps its size
-  // relative to the map (it is printed on the land), so it grows smoothly with the zoom and never steps.
+  /** How strongly each country's big printed name shows: its ordinary name fades out under it. */
+  wallShown?: Map<string, number>;
+}> = ({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, color, inkOnFill, fontFamily, reserved = [], wallShown }) => {
+  // In a render, worked out from this frame alone: a render draws frames out of order and in several pages
+  // at once, and anything carried over from frames drawn before made names come and go between
+  // neighbouring frames (flicker the render then had to redraw). The preview plays in order, so there the
+  // choice is kept while the view only moves or zooms a little, which keeps playback light, and a big
+  // country name keeps its size relative to the map instead of stepping between sizes.
+  const rendering = getRemotionEnvironment().isRendering;
   const memo = useRef<{ key: string; items: BasemapLabelItem[]; sticky: Map<string, number> } | null>(null);
-  const origin = screen(0, 0);
-  const key = `${Math.round(Math.log(zoom) / Math.log(1.03))}|${origin ? Math.round(origin[0] / 24) : 'x'}|${origin ? Math.round(origin[1] / 24) : 'y'}|${countries}|${states?.length ?? 0}|${[...skip].join(',')}|${[...filled].join(',')}|${[...(named ?? [])].join(',')}|${reserved.map((item) => item.key).join(',')}`;
-  if (!memo.current || memo.current.key !== key) {
-    const sticky = memo.current?.sticky ?? new Map<string, number>();
-    memo.current = { key, items: decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, sticky, fontFamily, reserved: reserved.map((item) => item.box) }), sticky };
+  const decide = (sticky: Map<string, number>) =>
+    decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, sticky, fontFamily, reserved: reserved.map((item) => item.box) });
+  let items: BasemapLabelItem[];
+  if (rendering) items = decide(new Map<string, number>());
+  else {
+    const origin = screen(0, 0);
+    const key = `${Math.round(Math.log(zoom) / Math.log(1.03))}|${origin ? Math.round(origin[0] / 24) : 'x'}|${origin ? Math.round(origin[1] / 24) : 'y'}|${countries}|${states?.length ?? 0}|${[...skip].join(',')}|${[...filled].join(',')}|${[...(named ?? [])].join(',')}|${reserved.map((item) => item.key).join(',')}`;
+    if (!memo.current || memo.current.key !== key) {
+      const sticky = memo.current?.sticky ?? new Map<string, number>();
+      memo.current = { key, items: decide(sticky), sticky };
+    }
+    items = memo.current.items;
   }
   return (
     <g>
-      {memo.current.items.map((item) => {
+      {items.map((item) => {
         const at = screen(item.lon, item.lat);
         if (!at) return null;
         const size = item.scales ? item.size * zoom : item.size;
+        // A country printed big across its land (the wall name) is not named a second time.
+        const giveWay = item.country ? 1 - Math.min(1, wallShown?.get(item.country) ?? 0) : 1;
+        if (giveWay <= 0.001) return null;
         return (
           <text
             key={item.key}
@@ -666,7 +760,7 @@ const BasemapLabels: React.FC<{
             textAnchor="middle"
             dominantBaseline="middle"
             fill={item.onFill ? inkOnFill : color}
-            opacity={item.opacity}
+            opacity={item.opacity * giveWay}
             fontFamily={fontFamily}
             fontSize={size}
             fontStyle={item.italic ? 'italic' : undefined}
@@ -683,6 +777,8 @@ const BasemapLabels: React.FC<{
 
 interface BasemapLabelItem {
   key: string;
+  /** The country a country name belongs to. */
+  country?: string;
   lon: number;
   lat: number;
   text: string;
@@ -733,6 +829,9 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
     });
   };
   const out: BasemapLabelItem[] = [];
+  // A highlighted country is named before anything else, at its full size like its neighbours: its provinces
+  // then find room around its name rather than crowding it down to a small one.
+  if (countries) placeCountries((id) => filled.has(id));
   // States first once zoomed in, so a country's own name gives way to its provinces only where they meet.
   const stateRank = zoom >= 5 ? 10 : zoom >= 3.5 ? 6 : zoom >= 2.4 ? 3 : -1;
   if (states && stateRank >= 0) {
@@ -747,14 +846,36 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
           return e - w < 300 ? (lon: number, lat: number) => lon >= w && lon <= e && lat >= sLat && lat <= nLat : () => true;
         })()
       : () => true;
+    const viewBox = corners.length && corners.every(Boolean)
+      ? [Math.min(...corners.map((c) => c![0])), Math.min(...corners.map((c) => c![1])), Math.max(...corners.map((c) => c![0])), Math.max(...corners.map((c) => c![1]))]
+      : null;
+    const inViewBox = (b: [number, number, number, number]) => !viewBox || (b[0] < viewBox[2] && b[2] > viewBox[0] && b[1] < viewBox[3] && b[3] > viewBox[1]);
     for (const state of sortedStates(states)) {
-      if (!inView(state.lon, state.lat)) continue;
+      // In view by its name spot, or (close in) by its outline box: a big state can fill the frame with its
+      // usual name spot far off screen.
+      const boxInView = zoom >= 3.5 && state.bbox ? inViewBox(state.bbox) : false;
+      if (!inView(state.lon, state.lat) && !boxInView) continue;
       if (state.rank > stateRank || named?.has(state.name.toLowerCase())) continue;
-      const at = screen(state.lon, state.lat);
-      // Off screen: skip before any measuring, as most of the world's provinces are on every frame.
-      if (!at || at[0] < -40 || at[0] > width + 40 || at[1] < -40 || at[1] > height + 40) continue;
       const size = state.rank <= 2 ? 17 : 15;
       const w = measureText(state.name, size, 400, fontFamily, 0.04);
+      const fits = (p: Point | null): p is Point => !!p && p[0] - w / 2 > 40 && p[0] + w / 2 < width - 40 && p[1] > 40 && p[1] < height - 40;
+      let spot: [number, number] = [state.lon, state.lat];
+      let at = screen(state.lon, state.lat);
+      if (!fits(at)) {
+        // Its usual spot is off screen (or right at the edge): close in, the name moves to a spot of its own
+        // land that is in view, so the states the camera is looking at are still named.
+        if (!boxInView || !toLonLat) continue;
+        let found: Point | null = null;
+        for (const candidate of stateSpots(state, states)) {
+          const p = screen(candidate[0], candidate[1]);
+          if (!fits(p)) continue;
+          spot = candidate;
+          found = p;
+          break;
+        }
+        if (!found) continue;
+        at = found;
+      }
       const box: [number, number, number, number] = [at[0] - w / 2 - 4, at[1] - size * 0.7, at[0] + w / 2 + 4, at[1] + size * 0.7];
       if (!clearOfOthers(box)) continue;
       // The name must fit within the state's own outline box on screen...
@@ -771,14 +892,14 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
       if (state.country && countryById(state.country) && !withinCountry(state.country, box)) continue;
       taken.push(box);
       const onFill = filled.has(state.country);
-      out.push({ key: `st-${state.country}-${state.name}`, lon: state.lon, lat: state.lat, text: state.name, size, scales: false, onFill, opacity: onFill ? 0.78 : 0.5, weight: onFill ? 500 : 400, spacing: '0.04em', italic: true });
+      out.push({ key: `st-${state.country}-${state.name}`, lon: spot[0], lat: spot[1], text: state.name, size, scales: false, onFill, opacity: onFill ? 0.78 : 0.5, weight: onFill ? 500 : 400, spacing: '0.04em', italic: true });
     }
   }
-  if (countries) {
+  function placeCountries(which: (id: string) => boolean) {
     // How small a country gets a name at this zoom: the whole world names only the big ones.
     const rankLimit = zoom >= 6 ? 10 : zoom >= 3.5 ? 7 : zoom >= 2 ? 5 : zoom >= 1.4 ? 4 : 3;
     const list = mapCountries()
-      .filter((country) => country.labelRank <= rankLimit && !skip.has(country.id) && !named?.has(country.name.toLowerCase()) && namedOnMap(country))
+      .filter((country) => which(country.id) && country.labelRank <= rankLimit && !skip.has(country.id) && !named?.has(country.name.toLowerCase()) && namedOnMap(country))
       .sort((a, b) => a.labelRank - b.labelRank);
     for (const country of list) {
       const at = screen(country.labelPoint[0], country.labelPoint[1]);
@@ -791,6 +912,21 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
       const left = screen(west, country.labelPoint[1]);
       const right = screen(east, country.labelPoint[1]);
       const span = left && right ? Math.abs(right[0] - left[0]) : 0;
+      // A highlighted country's name is printed on its land at its own spot, like ink on a wall map: as the
+      // camera comes in it grows with the land and never moves to another spot, and once it is wider than the
+      // frame it fades away (the camera is then well inside the country).
+      if (filled.has(country.id)) {
+        const printed = (span * 0.62) / Math.max(1, text.length * 0.92);
+        if (printed > base * 1.6) {
+          const w = measureText(text, printed, 800, fontFamily, 0.22);
+          const box: [number, number, number, number] = [at[0] - w / 2 - 6, at[1] - printed * 0.62, at[0] + w / 2 + 6, at[1] + printed * 0.62];
+          const fade = Math.max(0, Math.min(1, (0.95 - w / width) / 0.3));
+          if (fade <= 0) continue;
+          taken.push(box);
+          out.push({ key: `cn-${country.id}`, country: country.id, lon: country.labelPoint[0], lat: country.labelPoint[1], text, size: printed / zoom, scales: true, onFill: true, opacity: 0.85 * fade, weight: 800, spacing: '0.22em', italic: false });
+          continue;
+        }
+      }
       const big = Math.min(150, (span * 0.62) / Math.max(1, text.length * 0.92));
       const kept = sticky.get(country.id);
       const sizes = big > base * 1.6 ? [...(kept && kept * zoom > base * 1.6 && kept * zoom <= 150 ? [kept * zoom] : []), big, big * 0.72, big * 0.5, base] : [base];
@@ -811,9 +947,10 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
       const onFill = filled.has(country.id);
       if (large) sticky.set(country.id, size / zoom);
       else sticky.delete(country.id);
-      out.push({ key: `cn-${country.id}`, lon: country.labelPoint[0], lat: country.labelPoint[1], text, size: large ? size / zoom : size, scales: large, onFill, opacity: onFill ? 0.85 : large ? 0.42 : 0.62, weight: large ? 800 : 600, spacing: large ? '0.22em' : '0.16em', italic: false });
+      out.push({ key: `cn-${country.id}`, country: country.id, lon: country.labelPoint[0], lat: country.labelPoint[1], text, size: large ? size / zoom : size, scales: large, onFill, opacity: onFill ? 0.85 : large ? 0.42 : 0.62, weight: large ? 800 : 600, spacing: large ? '0.22em' : '0.16em', italic: false });
     }
   }
+  if (countries) placeCountries((id) => !filled.has(id));
   return out;
 }
 
@@ -1113,10 +1250,14 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   const colors = style.colors;
   const view = useFrameView(project, frame);
   // How far the map leans back on this frame, for strikes and beats marked "3d".
-  const pitch = mapPitchAt(content.story?.steps ?? [], frame / canvas.fps);
+  const pitch = mapPitchAt(content.story?.steps ?? [], frame / canvas.fps, content.story?.startWide === false);
   // Country names with no clear spot on their own land: drawn last, over badges and units, so the
   // name stays on its country instead of being pushed off it.
   const floatingLabels: { key: string; at: Point; text: string; style: MapLabelStyle; opacity: number }[] = [];
+  /** Map words and site names on their dark plates, drawn upright above the map (see MapPlate). */
+  const plateLabels: { key: string; at: Point; text: string; light: string; side: MapLabelStyle['position']; gap: number; opacity: number; rise: number }[] = [];
+  /** Columns of light rising from towns ("beam"), drawn upright above the map (see LightBeam). */
+  const beams: { key: string; at: Point; since: number; opacity: number }[] = [];
   // Where each label settled: worked out once (it depends only on the moment the label settles, not
   // on the frame being drawn), so playback does not redo the search on every frame.
   const labelPicks = useMemo(() => new Map<string, { chosen: [number, number]; floats: boolean }>(), [content, canvas.width, canvas.height]);
@@ -1421,6 +1562,13 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
    * and scales with the map and never slides or jumps. When the camera moves on, the old name fades
    * as the new view's name fades in.
    */
+  /** Whether a lon/lat lies on a country a highlight has filled on this frame. */
+  const filledNow = highlightStates.flatMap(({ highlight, countries }) => (highlight.fill ? countries.filter((entry) => entry.visible > 0.5).map((entry) => entry.id) : []));
+  const filledHere = (lon: number, lat: number) =>
+    filledNow.some((id) => {
+      const country = countryById(id);
+      return !!country && onCountryLand(id, country.polygons as [number, number][][][], lon, lat);
+    });
   /**
    * The views the camera stops at. Beats that keep the camera add keys that hold the same view; they are
    * one stop, so a big name chosen for it stays put through the whole hold. `from` is when the camera
@@ -1455,6 +1603,9 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   };
   const wallItems = (): (WallPick & { key: string; id: string; weight: number })[] => {
     const items: (WallPick & { key: string; id: string; weight: number })[] = [];
+    // The highlighted country's own name is now printed big at its fixed spot (see BasemapLabels), so a
+    // second big name placed elsewhere would move the name around: off.
+    if (!SEPARATE_WALL_NAMES) return items;
     if (view.globe || !view.screenAt || !projection.invert) return items;
     const filledIds = [...new Set(highlightStates.flatMap(({ highlight, countries }) => (highlight.fill ? countries.filter((entry) => entry.visible > 0.01).map((entry) => entry.id) : [])))];
     if (filledIds.length === 0) return items;
@@ -1540,7 +1691,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
     const H = canvas.height;
     // The lean the map has while it holds this view: once a tilt has eased in, before the camera leaves.
     const holdEnd = Number.isFinite(until) ? until : at + canvas.fps * 3;
-    const lean = mapPitchAt(content.story?.steps ?? [], Math.min(at / canvas.fps + 1.6, Math.max(at, holdEnd - 1) / canvas.fps));
+    const lean = mapPitchAt(content.story?.steps ?? [], Math.min(at / canvas.fps + 1.6, Math.max(at, holdEnd - 1) / canvas.fps), content.story?.startWide === false);
     const seen = (p: Point): Point => (lean > 0.05 ? tiltPoint(p, lean, canvas) : p);
     const toLonLat = (point: Point): [number, number] | null => {
       const lonLat = projection.invert!([(point[0] - t.tx) / t.k, (point[1] - t.ty) / t.k]);
@@ -1568,7 +1719,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
       const tw = measureText(marker.label.uppercase ? marker.place.label.toUpperCase() : marker.place.label, marker.label.size, marker.label.weight, bodyFont, 0.06);
       const gap = marker.size / 2 + LABEL_GAP + 24;
       const th = marker.label.size * 0.8 + 24;
-      const position = marker.label.position;
+      const position = marker.labelSide ?? marker.label.position;
       const x0 = position === 'right' ? p[0] - marker.size : position === 'left' ? p[0] - gap - tw : p[0] - tw / 2 - 24;
       const x1 = position === 'right' ? p[0] + gap + tw : position === 'left' ? p[0] + marker.size : p[0] + tw / 2 + 24;
       const y0 = position === 'bottom' ? p[1] - marker.size : position === 'top' ? p[1] - gap - th * 2 : p[1] - th;
@@ -1646,6 +1797,27 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
       views.push(v);
     }
     let found: { pick: WallPick | null; last: number } = { pick: null, last: first };
+    // A beat can pin the name for its hold ("wall at 30.62, 16.38 size 270"), so a sequence carries on with
+    // the very name the one before it ended on. It holds for as many stops after as it still reads in.
+    const pinStep = (content.story?.steps ?? []).find((step) => {
+      if (!step.wall) return false;
+      const at = Math.round(step.at * canvas.fps);
+      return at <= stops[first].until && (first === 0 || at > stops[first - 1].until);
+    });
+    if (views.length > 0 && pinStep?.wall) {
+      const start = views[0];
+      const size = pinStep.wall.size ?? 200;
+      let reach = 1;
+      const p0 = start.screen(pinStep.wall.lon, pinStep.wall.lat);
+      for (const later of views.slice(1)) {
+        const p = later.screen(pinStep.wall.lon, pinStep.wall.lat);
+        if (!p || !later.fits(p[0], p[1], size * (later.k / start.k))) break;
+        reach += 1;
+      }
+      found = p0 ? { pick: { lon: pinStep.wall.lon, lat: pinStep.wall.lat, size, k: start.k, mag: 1, text: start.text }, last: first + reach - 1 } : found;
+      wallPicks.set(cacheKey, found);
+      return found;
+    }
     if (views.length > 0) {
       const start = views[0];
       const { W, H } = start;
@@ -1693,7 +1865,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   // idle, so the preview never stalls on the frame a camera move begins.
   const warmWalls = useRef<(() => void) | null>(null);
   warmWalls.current = () => {
-    if (view.globe || !view.screenAt || !projection.invert) return;
+    if (!SEPARATE_WALL_NAMES || view.globe || !view.screenAt || !projection.invert) return;
     const ids = [...new Set(content.highlights.filter((highlight) => highlight.fill).flatMap((highlight) => highlight.countryIds))];
     const jobs = cameraStops().flatMap((_, index) => ids.map((id) => [id, index] as const));
     let index = 0;
@@ -1851,10 +2023,76 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   // Borders and coastline in small tiles at every zoom: tiles off screen are skipped, and there is no
   // switch from big tiles to small ones (and its stall) part way through a zoom.
   const borderElements = useMemo(() => geometry.bordersFine.map((d, i) => <path key={`bd-${i}`} d={d} />), [geometry]);
+  // Border lines fading away around some countries ("fade borders Libya, Egypt, Syria"), and how far.
+  const borderFades = (() => {
+    const amounts = new Map<string, number>();
+    const seconds = frame / canvas.fps;
+    for (const step of content.story?.steps ?? []) {
+      if (!step.fadeBorders || seconds <= step.at) continue;
+      const t = Math.min(1, (seconds - step.at) / Math.max(0.1, step.fadeBorders.seconds));
+      const eased = t * t * (3 - 2 * t);
+      for (const id of step.fadeBorders.countryIds) amounts.set(id, Math.max(amounts.get(id) ?? 0, eased));
+    }
+    return [...amounts.entries()].map(([id, amount]) => ({ id, amount }));
+  })();
   const coastElements = useMemo(() => geometry.coastFine.map((d, i) => <path key={`cs-${i}`} d={d} />), [geometry]);
+  // State and province borders (from a states lines file in the geojson folder), in small tiles like the
+  // country borders. Flat maps only: a globe is never in close enough for them.
+  const stateLineElements = useMemo(() => {
+    const flat = content.stateLines;
+    if (!flat?.length || style.shape === 'globe') return [];
+    const lines: LonLat[][] = flat.map((line) => {
+      const points: LonLat[] = [];
+      for (let i = 0; i + 1 < line.length; i += 2) points.push([line[i], line[i + 1]] as LonLat);
+      return points;
+    });
+    const draw = geoPath(geometry.projection);
+    return tileLines(lines, 4, 60)
+      .map((tile) => draw({ type: 'MultiLineString', coordinates: tile }) ?? '')
+      .filter(Boolean)
+      .map((d, i) => <path key={`sl-${i}`} d={d} />);
+  }, [geometry, content.stateLines, style.shape]);
+  // The land grid's levels at this zoom: each spacing fades in once its lines are far enough apart on screen
+  // (about 70 to 150 pixels) and the finest stop once they are closer than that.
+  // The part of the world in view (west, south, east, north), reaching well past the frame's corners as a
+  // leaned map shows more of the world toward the top; and how many pixels a degree of longitude takes.
+  const viewWorld = (() => {
+    if (isGlobe || !projection.invert) return null;
+    const corners: Point[] = [[0, 0], [canvas.width, 0], [0, canvas.height], [canvas.width, canvas.height]];
+    const spots = corners
+      .map((p) => projection.invert!([(p[0] - transform.tx) / transform.k, (p[1] - transform.ty) / transform.k]))
+      .filter((p): p is [number, number] => Boolean(p) && Number.isFinite(p![0]) && Number.isFinite(p![1]));
+    if (spots.length < 4) return null;
+    const lons = spots.map((p) => p[0]);
+    const lats = spots.map((p) => p[1]);
+    const spanLon = Math.max(...lons) - Math.min(...lons);
+    const spanLat = Math.max(...lats) - Math.min(...lats);
+    const box: [number, number, number, number] = [Math.min(...lons) - spanLon * 0.6, Math.min(...lats) - spanLat * 0.6, Math.max(...lons) + spanLon * 0.6, Math.max(...lats) + spanLat * 1.6];
+    return { box, pxPerDegree: canvas.width / Math.max(1e-6, spanLon) };
+  })();
+  const landGridLevels = (() => {
+    if (!style.landGrid || !viewWorld) return [];
+    const { box, pxPerDegree } = viewWorld;
+    const out: { step: number; d: string; opacity: number }[] = [];
+    for (const step of LAND_GRID_STEPS) {
+      const spacing = step * pxPerDegree;
+      const t = Math.max(0, Math.min(1, (spacing - 70) / 80));
+      if (t <= 0.01) continue;
+      out.push({ step, d: landGridPath(projection, step, box), opacity: 0.1 * t * t * (3 - 2 * t) });
+    }
+    return out;
+  })();
+  // They come in as the camera closes in on a region (where the state names start) and stay from there on.
+  const stateLinesShown = (() => {
+    const t = Math.max(0, Math.min(1, (view.zoom - 2.4) / 1.4));
+    return t * t * (3 - 2 * t);
+  })();
 
   const titlePos = cornerPosition(text.position, canvas);
   const textColor = text.color ?? (isDarkColor(text.panel ? text.panelColor : sceneBackground) ? '#F5F3EE' : theme.colors.ink);
+  // How much sharper the leaned plane is drawn in a render (see the map plane below). The preview keeps it
+  // at 1, as drawing four times the pixels on every frame would make playback stutter.
+  const tiltDetail = getRemotionEnvironment().isRendering ? TILT_DETAIL : 1;
   const titleLines = [
     text.showTitle && text.title.trim() ? { key: 'title', value: text.title, size: text.titleSize, weight: 700, font: displayFont, opacity: 1 } : null,
     text.showSubtitle && text.subtitle.trim() ? { key: 'subtitle', value: text.subtitle, size: text.subtitleSize, weight: 500, font: bodyFont, opacity: 0.78 } : null,
@@ -1863,14 +2101,26 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   return (
     <AbsoluteFill style={{ backgroundColor: sceneBackground, fontFamily: bodyFont, ...typographyVars(theme.typography) }}>
       {/* The map plane: flat by default, leaned back like a table under a low camera for a strike. */}
+      {/* A leaned plane is drawn by the browser from a flat picture of the map, made at the plane's own size
+          and then stretched by the perspective (most toward the bottom of the frame), which made a tilted map
+          soft in renders. In a render the plane is laid out at TILT_DETAIL times the size and scaled back
+          down by the same amount inside the lean: it lands in exactly the same place, from a sharper picture. */}
       <div
+        // Chrome remembers how sharply it last drew a leaned layer, so the same frame could come out a little
+        // different depending on which frames a render tab drew before it (seen as flicker). In a render the
+        // leaned plane is a new layer on every frame, so each frame is drawn the same way however it is reached.
+        key={tiltDetail > 1 && pitch > 0.05 ? `plane-${frame}` : 'plane'}
         style={{
           position: 'absolute',
-          inset: 0,
+          left: pitch > 0.05 ? ((1 - tiltDetail) * canvas.width) / 2 : 0,
+          top: pitch > 0.05 ? (1 - tiltDetail) * TILT_ORIGIN_Y * canvas.height : 0,
+          width: pitch > 0.05 ? canvas.width * tiltDetail : canvas.width,
+          height: pitch > 0.05 ? canvas.height * tiltDetail : canvas.height,
           transformOrigin: `50% ${TILT_ORIGIN_Y * 100}%`,
-          transform: pitch > 0.05 ? `perspective(${(canvas.height * 1.5).toFixed(0)}px) rotateX(${pitch.toFixed(2)}deg) scale(${tiltScale(pitch, canvas).toFixed(4)})` : undefined,
+          transform: pitch > 0.05 ? `perspective(${(canvas.height * 1.5).toFixed(0)}px) rotateX(${pitch.toFixed(2)}deg) scale(${(tiltScale(pitch, canvas) / tiltDetail).toFixed(4)})` : undefined,
         }}
       >
+      <div style={{ position: 'absolute', left: 0, top: 0, width: canvas.width, height: canvas.height, zoom: pitch > 0.05 ? tiltDetail : 1 }}>
       {isGlobe && reliefMode && relief ? (
         <div style={{ position: 'absolute', inset: 0, opacity: intro }}>
           <GlobeReliefLayer
@@ -2054,8 +2304,48 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
             );
           })}
           {style.showBorders && style.borderWidth > 0 && modernBorders > 0 ? (
-            <g opacity={modernBorders} {...mapStroke} stroke={colors.border} strokeWidth={style.borderWidth / transform.k}>
-              {borderElements}
+            <>
+              {/* "fade borders Libya, Egypt, Syria": a mask wipes the lines along those countries' outlines away. */}
+              {borderFades.length > 0 ? (
+                <mask id={`${layerId}-borderfade`} maskUnits="userSpaceOnUse" x={-1e6} y={-1e6} width={2e6} height={2e6}>
+                  <rect x={-1e6} y={-1e6} width={2e6} height={2e6} fill="#FFFFFF" />
+                  {borderFades.map(({ id, amount }) => {
+                    const country = geometry.countries.find((entry) => entry.id === id);
+                    return country ? (
+                      <path key={id} d={country.d} fill="none" stroke="#000000" strokeOpacity={amount} strokeWidth={(style.borderWidth * 6 + 4) / transform.k} strokeLinejoin="round" />
+                    ) : null;
+                  })}
+                </mask>
+              ) : null}
+              <g
+                opacity={modernBorders}
+                {...mapStroke}
+                stroke={colors.border}
+                strokeWidth={style.borderWidth / transform.k}
+                mask={borderFades.length > 0 ? `url(#${layerId}-borderfade)` : undefined}
+              >
+                {borderElements}
+              </g>
+            </>
+          ) : null}
+          {style.terrain && viewWorld ? (
+            // Shaded relief: light and shadow laid faintly over the land and any country's colour.
+            <TerrainLayer projection={projection} k={transform.k} box={viewWorld.box} opacity={style.terrainStrength ?? 0.35} />
+          ) : null}
+          {landGridLevels.length > 0 ? (
+            // The land grid: faint dark lines engraved into the land (and into a highlighted country's colour),
+            // never over the sea. Coarse lines are drawn again at every finer level, so they read a little stronger.
+            <g clipPath={`url(#${layerId}-gridclip)`} {...mapStroke} stroke="#050606" strokeWidth={1 / transform.k}>
+              <clipPath id={`${layerId}-gridclip`}>{landShapes}</clipPath>
+              {landGridLevels.map((level) => (
+                <path key={level.step} d={level.d} opacity={level.opacity} />
+              ))}
+            </g>
+          ) : null}
+          {stateLineElements.length > 0 && stateLinesShown > 0.01 && style.showBorders ? (
+            // Thinner and quieter than a country border, so the two never read as the same line.
+            <g opacity={stateLinesShown * 0.8 * modernBorders} {...mapStroke} strokeLinejoin="round" stroke={colors.border} strokeWidth={(Math.max(0.6, style.borderWidth) * 0.6) / transform.k}>
+              {stateLineElements}
             </g>
           ) : null}
           {style.showCoastline && style.coastlineWidth > 0 ? (
@@ -2148,7 +2438,8 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               height={canvas.height}
               countries={style.basemapLabels.countries}
               states={style.basemapLabels.states ? content.stateLabels ?? null : null}
-              skip={new Set(highlightStates.flatMap(({ highlight, countries }) => (highlight.labelMode === 'none' ? [] : countries.filter((entry) => entry.visible > 0.2).map((entry) => entry.id))))}
+              skip={new Set(highlightStates.flatMap(({ highlight, countries }) => (highlight.labelMode !== 'custom' ? [] : countries.filter((entry) => entry.visible > 0.2).map((entry) => entry.id))))}
+              wallShown={wallShown}
               named={new Set([...content.markers.map((marker) => marker.place.label), ...(content.badges ?? []).map((badge) => badge.label ?? '')].map((name) => name.trim().toLowerCase()).filter(Boolean))}
               filled={new Set(highlightStates.flatMap(({ highlight, countries }) => (highlight.fill ? countries.filter((entry) => entry.visible > 0.5).map((entry) => entry.id) : [])))}
               color={colors.label}
@@ -2280,7 +2571,8 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
 
           {content.routes.map((route, index) => {
             if (!route.enabled) return null;
-            const progress = entranceAt(frame, route.timing);
+            // A strike that landed before the map's first frame is there from frame 0.
+            const progress = route.landedAgo != null ? 1 : entranceAt(frame, route.timing);
             const fade = exitFactorAt(frame, route.exitFrame, route.exitDuration, route.timing);
             if (progress <= 0 || fade <= 0) return null;
             const revealed = view.revealRoute(route, index, progress);
@@ -2348,6 +2640,101 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                 </g>
               );
             }
+            if (route.style === 'strike' && route.trackless) {
+              // A strike on a place: a bombing run. The jet flies slowly in from past the edge of the frame on a
+              // straight line, lets a bomb go just before each spot it passes over, and flies on out. Each bomb
+              // falls (shrinking as it drops away from the camera) and lands with its own flash, shockwaves and
+              // scorch mark, one after another along the jet's path.
+              const fps = canvas.fps;
+              const flight = Math.max(1, route.timing.durationInFrames);
+              const fall = Math.round(fps * 0.6);
+              const spots = route.hits?.length
+                ? route.hits.map((spot) => ({ lon: spot.lon, lat: spot.lat, land: spot.land ?? flight + fall }))
+                : [{ lon: route.to.lon, lat: route.to.lat, land: flight + fall }];
+              const lastLand = Math.max(...spots.map((spot) => spot.land));
+              // Already landed before the map's first frame ("landed 15.6s ago"): only the marks and their pulse.
+              const elapsed = route.landedAgo != null ? frame + route.landedAgo + lastLand : frame - route.timing.startFrame;
+              // Where the jet is (in longitude and latitude) at a share k of its run in: 0 at its start, 1 over the target.
+              const along = (k: number): Point | null =>
+                screen(route.from.lon + (route.to.lon - route.from.lon) * k, route.from.lat + (route.to.lat - route.from.lat) * k);
+              const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
+              const smooth = (t: number) => t * t * (3 - 2 * t);
+              const ease = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+              const jetK = elapsed / flight;
+              // It flies on well past its last drop and fades as it leaves.
+              const outK = (lastLand - fall) / flight + 0.75;
+              const jetAt = along(jetK);
+              const ahead = along(jetK + 0.02);
+              const heading = jetAt && ahead ? Math.atan2(ahead[1] - jetAt[1], ahead[0] - jetAt[0]) : 0;
+              const jetOpacity = jetK <= 0 ? 0 : (1 - smooth(clamp01((jetK - (outK - 0.3)) / 0.3))) * Math.min(1, jetK * 12);
+              const payload = route.travelerIcon ?? 'icon:aerial-bomb';
+              const jetSize = unitSize * 1.25;
+              return (
+                <g key={route.id} opacity={fade}>
+                  {spots.map((spot, hitIndex) => {
+                    const release = spot.land - fall;
+                    const dropT = (elapsed - release) / fall;
+                    if (dropT < 0 || dropT >= 1) return null;
+                    const from = along(release / flight);
+                    const to = screen(spot.lon, spot.lat);
+                    if (!from || !to) return null;
+                    const t = smooth(clamp01(dropT));
+                    const at: Point = [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
+                    const scale = 1 - 0.55 * t;
+                    return (
+                      <g key={`bomb-${hitIndex}`} transform={`translate(${at[0].toFixed(2)} ${at[1].toFixed(2)}) scale(${scale.toFixed(3)}) translate(${(-at[0]).toFixed(2)} ${(-at[1]).toFixed(2)})`}>
+                        <UnitIcons icon={payload} at={at} angle={heading} size={unitSize * 0.9} count={1} rotate color={route.travelerColor} />
+                      </g>
+                    );
+                  })}
+                  {jetAt && jetOpacity > 0.01 && elapsed >= 0 ? (
+                    <g opacity={jetOpacity}>
+                      <UnitIcons icon="icon:fighter-jet" at={jetAt} angle={heading} size={jetSize} count={1} rotate color={route.travelerColor} />
+                    </g>
+                  ) : null}
+                  {spots.map((spot, hitIndex) => {
+                    const since = elapsed - spot.land;
+                    const hitAt = screen(spot.lon, spot.lat);
+                    if (since < 0 || !hitAt) return null;
+                    const flash = since < 12 ? since / 12 : null;
+                    const core = since < 18 ? since / 18 : null;
+                    return (
+                      <g key={`hit-${hitIndex}`}>
+                        {/* What is left after the hit: a scorch mark and a dull ring. */}
+                        <circle cx={hitAt[0]} cy={hitAt[1]} r={20} fill="none" stroke={route.color} strokeWidth={3} opacity={Math.min(0.7, since / 10)} />
+                        <circle cx={hitAt[0]} cy={hitAt[1]} r={10} fill={shade(route.color, -0.55)} opacity={Math.min(0.95, since / 6)} />
+                        {[0, 6].map((delay) => {
+                          const t = (since - delay) / 30;
+                          if (t < 0 || t > 1) return null;
+                          return <circle key={delay} cx={hitAt[0]} cy={hitAt[1]} r={14 + 190 * ease(t)} fill="none" stroke="#FFFFFF" strokeWidth={Math.max(0.5, 6 * (1 - t))} opacity={(1 - t) * 0.9} />;
+                        })}
+                        {core !== null ? <circle cx={hitAt[0]} cy={hitAt[1]} r={16 + 34 * ease(core)} fill="#F28C28" opacity={(1 - core) * 0.95} /> : null}
+                        {/* The spot it hit keeps pulsing for as long as the map stays on it. */}
+                        {since > 30
+                          ? [0, 0.5].map((shift) => {
+                              const period = fps * 1.4;
+                              const phase = (((since - 30) / period + shift) % 1 + 1) % 1;
+                              return (
+                                <circle
+                                  key={`pulse-${shift}`}
+                                  cx={hitAt[0]}
+                                  cy={hitAt[1]}
+                                  r={18 + 70 * ease(phase)}
+                                  fill="none"
+                                  stroke={route.color}
+                                  strokeWidth={Math.max(1, 4 * (1 - phase))}
+                                  opacity={(1 - phase) * 0.8 * Math.min(1, (since - 30) / 12)}
+                                />
+                              );
+                            })
+                          : null}
+                        {flash !== null ? <circle cx={hitAt[0]} cy={hitAt[1]} r={24 + 110 * ease(flash)} fill="#FFF4C8" opacity={(1 - flash) * 0.9} /> : null}
+                      </g>
+                    );
+                  })}
+                </g>
+              );
+            }
             if (route.style === 'strike') {
               // An air strike: a fighter jet flies in on a straight line, lets the missile go just before
               // the target, and flies on out; the missile falls (shrinking as it drops away from the
@@ -2357,7 +2744,9 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               const flight = Math.max(1, route.timing.durationInFrames);
               const fall = Math.round(fps * 0.6);
               const onward = Math.round(fps * 1.2);
-              const elapsed = frame - route.timing.startFrame;
+              // A strike that landed before the map's first frame ("landed 15.6s ago") carries on from there:
+              // no jet or drop, just its mark and pulse, in step with the sequence before.
+              const elapsed = route.landedAgo != null ? frame + route.landedAgo + flight + fall : frame - route.timing.startFrame;
               const dx = end[0] - start[0];
               const dy = end[1] - start[1];
               const span = Math.max(1, Math.hypot(dx, dy));
@@ -2388,6 +2777,8 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               const core = since >= 0 && since < 18 ? since / 18 : null;
               const payload = route.travelerIcon ?? 'icon:missile';
               const salvo = Math.max(1, route.travelerCount ?? 1);
+              // Bombs on several spots ("hits …"): one bomb on each, all landing at once, each with its own blast.
+              const targets: Point[] = route.hits?.length ? route.hits.map((spot) => screen(spot.lon, spot.lat)).filter((point): point is Point => Boolean(point)) : [end];
               const jetSize = unitSize * 1.25;
               const across: Point = [-uy, ux];
               return (
@@ -2407,7 +2798,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                         const offset = (index - (salvo - 1) / 2) * unitSize * 0.7;
                         const t = smooth(clamp01(dropT));
                         const from: Point = [release[0] + across[0] * offset, release[1] + across[1] * offset];
-                        const to: Point = [end[0] + across[0] * offset * 0.6, end[1] + across[1] * offset * 0.6];
+                        const to: Point = route.hits?.length && targets[index] ? targets[index] : [end[0] + across[0] * offset * 0.6, end[1] + across[1] * offset * 0.6];
                         const at: Point = [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
                         const scale = 1 - 0.55 * t;
                         return (
@@ -2424,17 +2815,19 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                   ) : null}
                   {since >= 0 ? (
                     <g>
+                      {targets.map((hitAt, hitIndex) => (
+                        <g key={`hit-${hitIndex}`}>
                       {/* What is left after the hit: a scorch mark and a dull ring. */}
-                      <circle cx={end[0]} cy={end[1]} r={20} fill="none" stroke={route.color} strokeWidth={3} opacity={Math.min(0.7, since / 10)} />
-                      <circle cx={end[0]} cy={end[1]} r={10} fill={shade(route.color, -0.55)} opacity={Math.min(0.95, since / 6)} />
+                      <circle cx={hitAt[0]} cy={hitAt[1]} r={20} fill="none" stroke={route.color} strokeWidth={3} opacity={Math.min(0.7, since / 10)} />
+                      <circle cx={hitAt[0]} cy={hitAt[1]} r={10} fill={shade(route.color, -0.55)} opacity={Math.min(0.95, since / 6)} />
                       {[0, 6].map((delay) => {
                         const t = (since - delay) / 30;
                         if (t < 0 || t > 1) return null;
                         return (
-                          <circle key={delay} cx={end[0]} cy={end[1]} r={14 + 190 * ease(t)} fill="none" stroke="#FFFFFF" strokeWidth={Math.max(0.5, 6 * (1 - t))} opacity={(1 - t) * 0.9} />
+                          <circle key={delay} cx={hitAt[0]} cy={hitAt[1]} r={14 + 190 * ease(t)} fill="none" stroke="#FFFFFF" strokeWidth={Math.max(0.5, 6 * (1 - t))} opacity={(1 - t) * 0.9} />
                         );
                       })}
-                      {core !== null ? <circle cx={end[0]} cy={end[1]} r={16 + 34 * ease(core)} fill="#F28C28" opacity={(1 - core) * 0.95} /> : null}
+                      {core !== null ? <circle cx={hitAt[0]} cy={hitAt[1]} r={16 + 34 * ease(core)} fill="#F28C28" opacity={(1 - core) * 0.95} /> : null}
                       {/* A strike on a place keeps pulsing on the spot it hit for as long as the map stays on it. */}
                       {route.trackless && since > 30
                         ? [0, 0.5].map((shift) => {
@@ -2443,8 +2836,8 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                             return (
                               <circle
                                 key={`pulse-${shift}`}
-                                cx={end[0]}
-                                cy={end[1]}
+                                cx={hitAt[0]}
+                                cy={hitAt[1]}
                                 r={18 + 70 * ease(phase)}
                                 fill="none"
                                 stroke={route.color}
@@ -2454,7 +2847,9 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                             );
                           })
                         : null}
-                      {flash !== null ? <circle cx={end[0]} cy={end[1]} r={24 + 110 * ease(flash)} fill="#FFF4C8" opacity={(1 - flash) * 0.9} /> : null}
+                      {flash !== null ? <circle cx={hitAt[0]} cy={hitAt[1]} r={24 + 110 * ease(flash)} fill="#FFF4C8" opacity={(1 - flash) * 0.9} /> : null}
+                                            </g>
+                      ))}
                     </g>
                   ) : null}
                   {(route.labelEnds === 'both' || route.labelEnds === 'end') ? (
@@ -2501,8 +2896,12 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                 </g>
               );
             }
+            // A convoy hit by a strike burns out: its vehicles and its line fade away just after the bomb lands,
+            // leaving only the scorch mark and its pulse.
+            const struck = route.convoy && route.unitsUntil != null ? Math.max(0, Math.min(1, 1 - (frame - route.unitsUntil) / (canvas.fps * 0.9))) : 1;
+            if (struck <= 0) return null;
             return (
-              <g key={route.id} opacity={fade}>
+              <g key={route.id} opacity={fade * struck}>
                 {route.hideLine ? null : (
                   <path
                     d={polylinePath(revealed.segments)}
@@ -2591,8 +2990,10 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
             if (visible <= 0) return null;
             const at = screen(marker.place.lon, marker.place.lat);
             if (!at) return null;
-            const grow = entranceAt(frame, marker.timing);
-            const since = Math.max(0, frame - marker.timing.startFrame - marker.timing.durationInFrames);
+            // A marker already up before the map's first frame ("marked 42.6s ago") pulses on in step with the
+            // sequence before.
+            const grow = marker.shownAgo != null ? 1 : entranceAt(frame, marker.timing);
+            const since = marker.shownAgo != null ? frame + marker.shownAgo : Math.max(0, frame - marker.timing.startFrame - marker.timing.durationInFrames);
             const period = Math.max(0.2, marker.pulseSpeed ?? 1) * canvas.fps;
             const pulse = (since % period) / period;
             const pulseColor = marker.pulseColor ?? marker.color;
@@ -2699,24 +3100,56 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                     <MapIcon icon={marker.icon} at={[0, marker.size * 2.7]} size={marker.size * 2.6} />
                   </g>
                 ) : null}
-                {marker.showLabel ? (
-                  <MapLabel
-                    at={marker.shape === 'pin' ? [at[0], at[1] - marker.size * 1.1] : at}
-                    text={marker.place.label}
-                    style={marker.label}
-                    gap={marker.size / 2 + LABEL_GAP}
-                    fallbackColor={colors.label}
-                    haloColor={colors.labelHalo}
-                    fontFamily={bodyFont}
-                    opacity={visible}
-                  />
+                {marker.beam
+                  ? (() => {
+                      beams.push({ key: `beam-${marker.id}`, at, since: frame - marker.timing.startFrame, opacity: visible });
+                      return null;
+                    })()
+                  : null}
+                {marker.showLabel && (marker.plate || marker.beam) ? (
+                  (() => {
+                    // A town lit by a beam is named on a plate beside it, above the glow, so it still reads.
+                    plateLabels.push({
+                      key: `plate-${marker.id}`,
+                      at,
+                      text: marker.place.label,
+                      light: marker.plateLight ?? '',
+                      side: marker.labelSide ?? (marker.beam ? 'right' : marker.label.position),
+                      gap: marker.beam ? 46 : marker.shape === 'none' ? 0 : marker.size / 2 + LABEL_GAP,
+                      opacity: visible,
+                      rise: grow,
+                    });
+                    return null;
+                  })()
+                ) : marker.showLabel ? (
+                  (() => {
+                    // A town's name is set exactly like the province names printed on the map: small italics, no
+                    // halo, in dark ink on a highlighted country and in the map's own label colour elsewhere.
+                    const town = marker.label.italic && !marker.label.halo;
+                    const onFill = town && filledHere(marker.place.lon, marker.place.lat);
+                    const style = town ? { ...marker.label, color: onFill ? '#0F1110' : marker.label.color, weight: onFill ? 500 : 400 } : marker.label;
+                    return (
+                      <MapLabel
+                        at={marker.shape === 'pin' ? [at[0], at[1] - marker.size * 1.1] : at}
+                        text={marker.place.label}
+                        style={style}
+                        gap={marker.size / 2 + LABEL_GAP}
+                        fallbackColor={colors.label}
+                        haloColor={colors.labelHalo}
+                        fontFamily={bodyFont}
+                        opacity={visible * (town ? (onFill ? 0.78 : 0.5) : 1)}
+                      />
+                    );
+                  })()
                 ) : null}
               </g>
             );
           })}
 
           {highlightStates.map(({ highlight, countries }) => {
-            if (highlight.labelMode === 'none') return null;
+            // A highlighted country is named like every other country on the map (see BasemapLabels), in
+            // dark ink on its fill, not on a coloured tag; only a beat's own custom label gets a tag.
+            if (highlight.labelMode === 'none' || highlight.labelMode === 'country-names') return null;
             // Fade labels in over the last 15% of zoom before the threshold.
             const zoomGate =
               highlight.labelMinZoom <= 0
@@ -2834,6 +3267,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
       />
 
       </div>
+      </div>
 
       {/* Badges stay upright: on a tilted map they are placed where their spot lands on the leaned plane,
           then drawn standing, above the map, rather than lying flat on it. */}
@@ -2848,7 +3282,10 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
         lift={Math.min(1, pitch / 45)}
       />
 
-      <svg width={canvas.width} height={canvas.height} viewBox={`0 0 ${canvas.width} ${canvas.height}`} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'visible' }}>
+      {/* A layer of its own ('opacity'), so names and plates resting over the moving map are never folded in and
+          out of the map's layers between frames, made new on every frame (see the year plate in MotionScene):
+          a layer kept from the frame before can be dropped to make room for the new leaned map, and vanish. */}
+      <svg key={`overlay-${frame}`} width={canvas.width} height={canvas.height} viewBox={`0 0 ${canvas.width} ${canvas.height}`} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'visible', willChange: 'opacity' }}>
         {floatingLabels.map((label) => (
           <MapLabel
             key={label.key}
@@ -2860,6 +3297,32 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
             haloColor={colors.labelHalo}
             fontFamily={bodyFont}
             opacity={label.opacity}
+          />
+        ))}
+        {beams.map((beam) => (
+          <LightBeam
+            key={beam.key}
+            at={beam.at}
+            ground={pitch > 0.05 ? tiltPoint(beam.at, pitch, canvas) : beam.at}
+            lean={Math.min(1, pitch / 45)}
+            since={beam.since}
+            opacity={beam.opacity}
+            fps={canvas.fps}
+            scale={canvas.height / 1080}
+            id={`${layerId}-${beam.key}`}
+          />
+        ))}
+        {plateLabels.map((plate) => (
+          <MapPlate
+            key={plate.key}
+            at={pitch > 0.05 ? tiltPoint(plate.at, pitch, canvas) : plate.at}
+            text={plate.text}
+            light={plate.light}
+            side={plate.side}
+            gap={plate.gap}
+            opacity={plate.opacity}
+            rise={plate.rise}
+            scale={canvas.height / 1080}
           />
         ))}
       </svg>
@@ -2888,6 +3351,8 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
 
 /** The same transform the tilted map plane uses, `perspective rotateX scale` about 50% 56%, as a function on points. */
 const TILT_ORIGIN_Y = 0.56;
+/** How many times its own size a tilted map plane is drawn at in a render, so the perspective doesn't soften it. */
+const TILT_DETAIL = 2;
 /**
  * How much the leaned-back map plane is enlarged: just enough that its far edge still reaches the top of
  * the frame, so the land runs on to the horizon instead of stopping under a dark band.
@@ -2950,6 +3415,123 @@ const WALL_FONT = '"Montserrat Variable", "Montserrat", "Arial Black", sans-seri
 const WALL_WEIGHT = 900;
 const WALL_STROKE = 0.045;
 
+/**
+ * A column of light rising from a town ("beam"), like a searchlight from above marking the spot: it grows up
+ * from the ground, a warm glow pools at its foot and slow rings spread out over the map from it.
+ */
+const LightBeam: React.FC<{ at: Point; ground: Point; lean: number; since: number; opacity: number; fps: number; scale: number; id: string }> = ({
+  ground,
+  lean,
+  since,
+  opacity,
+  fps,
+  scale,
+  id,
+}) => {
+  if (opacity <= 0.001 || since < 0) return null;
+  const grow = 1 - (1 - Math.min(1, since / (fps * 0.9))) ** 3;
+  const height = 420 * scale * grow;
+  const width = 38 * scale;
+  const shimmer = 1 + 0.06 * Math.sin((since / fps) * Math.PI * 1.3);
+  // Rings lie on the ground: squashed by the map's lean.
+  const squash = 1 - 0.58 * lean;
+  const period = fps * 1.8;
+  const [x, y] = ground;
+  return (
+    <g opacity={opacity}>
+      <defs>
+        <linearGradient id={`${id}-col`} x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor="#FFF6D8" stopOpacity={0.75} />
+          <stop offset="35%" stopColor="#FFF6D8" stopOpacity={0.32} />
+          <stop offset="100%" stopColor="#FFF6D8" stopOpacity={0} />
+        </linearGradient>
+        <radialGradient id={`${id}-pool`}>
+          <stop offset="0%" stopColor="#FFF6D8" stopOpacity={0.85} />
+          <stop offset="60%" stopColor="#FFF6D8" stopOpacity={0.25} />
+          <stop offset="100%" stopColor="#FFF6D8" stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      {[0, 1 / 3, 2 / 3].map((shift) => {
+        const phase = ((since / period + shift) % 1 + 1) % 1;
+        const r = (30 + 150 * (1 - (1 - phase) ** 2)) * scale;
+        return (
+          <ellipse key={shift} cx={x} cy={y} rx={r} ry={r * squash} fill="none" stroke="#FFF6D8" strokeWidth={Math.max(1, 3 * scale * (1 - phase))} opacity={(1 - phase) * 0.7 * grow} />
+        );
+      })}
+      <ellipse cx={x} cy={y} rx={70 * scale * shimmer} ry={70 * scale * squash * shimmer} fill={`url(#${id}-pool)`} opacity={grow} />
+      <path
+        d={`M${(x - (width / 2) * shimmer).toFixed(1)},${y.toFixed(1)} L${(x - width * 0.9 * shimmer).toFixed(1)},${(y - height).toFixed(1)} L${(x + width * 0.9 * shimmer).toFixed(1)},${(y - height).toFixed(1)} L${(x + (width / 2) * shimmer).toFixed(1)},${y.toFixed(1)} Z`}
+        fill={`url(#${id}-col)`}
+      />
+    </g>
+  );
+};
+
+/**
+ * Words on the map (map text, a site's name) on a dark rounded plate that stands upright above the map,
+ * facing the camera: the first words bold, any second part lighter ("Fertile Crescent" "Plan").
+ */
+/** A second, separately placed big country name when zoomed in (off: the country's name stays at its spot). */
+const SEPARATE_WALL_NAMES = false;
+const PLATE_TEXT_FONT = '"Montserrat Variable", "Montserrat", "Inter Variable", sans-serif';
+const MapPlate: React.FC<{
+  at: Point;
+  text: string;
+  light: string;
+  side: MapLabelStyle['position'];
+  gap: number;
+  opacity: number;
+  rise: number;
+  scale: number;
+}> = ({ at, text, light, side, gap, opacity, rise, scale }) => {
+  if (opacity <= 0.001 || !text.trim()) return null;
+  const size = 30 * scale;
+  const padX = 22 * scale;
+  const padY = 13 * scale;
+  const bold = text.trim();
+  const rest = light.trim();
+  const space = rest ? measureText(' ', size, 400, PLATE_TEXT_FONT, 0) : 0;
+  const boldWidth = measureText(bold, size, 700, PLATE_TEXT_FONT, 0);
+  const lightWidth = rest ? measureText(rest, size, 400, PLATE_TEXT_FONT, 0) : 0;
+  const width = boldWidth + space + lightWidth + padX * 2;
+  const height = size * 1.18 + padY * 2;
+  const reach = gap * scale + 10 * scale;
+  // Where the plate's top-left corner sits, from the side of the spot it is on.
+  const [x, y] =
+    side === 'left'
+      ? [at[0] - reach - width, at[1] - height / 2]
+      : side === 'top'
+        ? [at[0] - width / 2, at[1] - reach - height]
+        : side === 'bottom'
+          ? [at[0] - width / 2, at[1] + reach]
+          : side === 'right'
+            ? [at[0] + reach, at[1] - height / 2]
+            : [at[0] - width / 2, at[1] - height / 2];
+  const e = 1 - (1 - Math.max(0, Math.min(1, rise))) ** 3;
+  const lift = (1 - e) * 12 * scale;
+  return (
+    <g transform={`translate(${x.toFixed(2)} ${(y + lift).toFixed(2)})`} opacity={opacity * Math.min(1, e * 1.4)}>
+      <rect
+        width={width}
+        height={height}
+        rx={9 * scale}
+        fill="#141615"
+        fillOpacity={0.94}
+        style={{ filter: `drop-shadow(0px ${(4 * scale).toFixed(1)}px ${(9 * scale).toFixed(1)}px rgba(0,0,0,0.35))` }}
+      />
+      <text x={padX} y={height / 2} dominantBaseline="central" fontFamily={PLATE_TEXT_FONT} fontSize={size} fill="#F4F1EA">
+        <tspan fontWeight={700}>{bold}</tspan>
+        {rest ? (
+          <tspan fontWeight={400} fill="#CFCBC2">
+            {' '}
+            {rest}
+          </tspan>
+        ) : null}
+      </text>
+    </g>
+  );
+};
+
 function tiltedScreen(screen: (lon: number, lat: number) => Point | null, pitch: number, canvas: { width: number; height: number }) {
   return (lon: number, lat: number) => {
     const at = screen(lon, lat);
@@ -2958,7 +3540,7 @@ function tiltedScreen(screen: (lon: number, lat: number) => Point | null, pitch:
 }
 
 /** Degrees the map plane leans back by at a time: the tilt each beat asks for, eased in over about a second and a half. */
-export function mapPitchAt(steps: MapStoryStep[], seconds: number): number {
+export function mapPitchAt(steps: MapStoryStep[], seconds: number, startTilted = false): number {
   const sorted = [...steps].sort((a, b) => a.at - b.at);
   const ease = (x: number) => x * x * (3 - 2 * x);
   const EASE_SECONDS = 1.5;
@@ -2967,11 +3549,16 @@ export function mapPitchAt(steps: MapStoryStep[], seconds: number): number {
   let since = -Infinity;
   const valueAt = (time: number) => from + (to - from) * ease(Math.max(0, Math.min(1, (time - since) / EASE_SECONDS)));
   for (const step of sorted) {
-    if (step.at > seconds) break;
+    // Opening close, the first beat's tilt holds from the very first frame.
+    const when = startTilted && since === -Infinity && step.at <= OPENING_SECONDS ? 0 : step.at;
+    if (when > seconds) break;
     const target =
       typeof step.pitch === 'number' ? step.pitch : step.routeStyle === 'strike' ? 38 : !step.camera ? to : 0;
     if (target === to) continue;
-    from = valueAt(step.at);
+    // A map that opens close ("map | start close") is already leaning on its first frame, so a sequence that
+    // picks up a tilted map from the one before it does not start flat and tip back.
+    const opening = startTilted && since === -Infinity && step.at <= OPENING_SECONDS;
+    from = opening ? target : valueAt(step.at);
     to = target;
     since = step.at;
   }

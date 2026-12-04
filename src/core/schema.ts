@@ -55,7 +55,8 @@ export const easingNameSchema = z.enum([
 
 export const keyframeTimingSchema = z.object({
   startFrame: z.number().int().min(0),
-  durationInFrames: z.number().int().min(1),
+  // 0 means "already there on its first frame" (a map that opens close lights its first country at once).
+  durationInFrames: z.number().int().min(0),
   easing: easingNameSchema,
 });
 
@@ -572,6 +573,9 @@ export const mapStyleSchema = z.object({
   showCoastline: z.boolean().default(true),
   coastlineWidth: z.number().min(0).max(20).default(styleDefaults.coastlineWidth),
   showGraticule: z.boolean().default(false),
+  landGrid: z.boolean().optional(),
+  terrain: z.boolean().optional(),
+  terrainStrength: z.number().min(0).max(1).optional(),
   graticuleStep: z.number().min(2).max(90).default(styleDefaults.graticuleStep),
   graticuleWidth: z.number().min(0).max(20).default(styleDefaults.graticuleWidth),
   showRivers: z.boolean().default(false),
@@ -702,9 +706,14 @@ export const mapMarkerSchema = z.object({
   pulse: z.boolean().default(false),
   pulseStyle: z.enum(['ring', 'beacon', 'glow', 'dashed', 'burst']).default('ring'),
   pulseSpeed: z.number().min(0.1).max(5).default(1),
+  shownAgo: z.number().nullable().optional(),
   pulseScale: z.number().min(1).max(6).default(2.2),
   pulseColor: z.string().nullable().default(null),
   showLabel: z.boolean().default(true),
+  plate: z.boolean().optional(),
+  plateLight: z.string().optional(),
+  beam: z.boolean().optional(),
+  labelSide: z.enum(['top', 'bottom', 'left', 'right']).optional(),
   icon: z.string().nullable().default(null),
   flag: z.string().nullable().default(null),
   photoAssetId: z.string().nullable().default(null),
@@ -732,6 +741,8 @@ export const mapRouteSchema = z.object({
   travelerLag: z.number().min(0).max(0.5).optional(),
   holdTraveler: z.boolean().optional(),
   unitsUntil: z.number().nullable().optional(),
+  landedAgo: z.number().nullable().optional(),
+  hits: z.array(z.object({ lon: z.number(), lat: z.number(), land: z.number().optional() })).nullable().optional(),
   hideLine: z.boolean().optional(),
   labelStops: z.boolean().optional(),
   arrowHead: z.boolean().default(true),
@@ -933,6 +944,8 @@ export const mapSiteRequestSchema = z.object({
   at: z.string().nullable().default(null),
   place: mapPlaceSchema.nullable().default(null),
   side: z.enum(['left', 'right', 'top', 'bottom']).nullable().optional(),
+  textOnly: z.boolean().optional(),
+  light: z.string().optional(),
 });
 
 export const mapStoryStepSchema = z.object({
@@ -961,6 +974,15 @@ export const mapStoryStepSchema = z.object({
   clearPrevious: z.boolean().optional(),
   keepPrevious: z.boolean().optional(),
   fadeAfter: z.number().positive().optional(),
+  landedAgo: z.number().nonnegative().optional(),
+  wall: z.object({ lat: z.number(), lon: z.number(), size: z.number().positive().optional() }).optional(),
+  markedAgo: z.number().nonnegative().optional(),
+  travelSeconds: z.number().positive().optional(),
+  hits: z.array(mapPlaceSchema).optional(),
+  clearBadges: z.boolean().optional(),
+  fadeBorders: z.object({ countryIds: z.array(z.string()), seconds: z.number().positive() }).optional(),
+  beam: z.boolean().optional(),
+  labelSide: z.enum(['top', 'bottom', 'left', 'right']).optional(),
   via: z.array(mapPlaceSchema).optional(),
   routeStyle: z.enum(['line', 'advance', 'retreat', 'invade', 'strike']).nullable().optional(),
   invade: z.array(z.string()).nullable().optional(),
@@ -1016,6 +1038,7 @@ export const mapContentSchema = z.object({
   connectors: z.array(mapConnectorSchema).default([]),
   shapes: z.array(mapShapeSchema).default([]),
   stateLabels: z.array(z.object({ name: z.string(), lon: z.number(), lat: z.number(), rank: z.number(), country: z.string(), bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional() })).optional(),
+  stateLines: z.array(z.array(z.number())).optional(),
     eras: z.array(mapEraSchema).default([]),
   assetAliases: z.record(z.string(), z.array(z.string())).default({}),
   assetFraming: z
@@ -1186,7 +1209,7 @@ export const motionElementSchema = z.object({
   subtext: z.string().default(''),
   note: z.string().default(''),
   textStyle: z
-    .enum(['plain', 'heading', 'tag', 'label', 'caption', 'number', 'highlight', 'underline', 'smallcaps', 'note', 'callout', 'ledger', 'kicker', 'section', 'footnote', 'box', 'mono', 'lower', 'dateline'])
+    .enum(['plain', 'heading', 'tag', 'label', 'caption', 'number', 'highlight', 'underline', 'smallcaps', 'note', 'callout', 'ledger', 'kicker', 'section', 'footnote', 'box', 'mono', 'lower', 'dateline', 'year', 'card'])
     .default('plain'),
   font: z.enum(['sans', 'serif', 'condensed', 'mono']).default('sans'),
   fontSize: z.number().min(4).max(600).default(motionBase.fontSize),

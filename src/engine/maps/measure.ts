@@ -15,13 +15,18 @@ export function measureText(text: string, size: number, weight: number, family: 
     if (context === undefined) {
       context = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
     }
+    let settled = true;
     if (context) {
       context.font = `${weight} 100px ${family}`;
       base = context.measureText(text).width;
+      // A face still loading is measured in a stand-in font: keep that width for this frame only, or every
+      // later frame drawn in this page would place names by the stand-in's widths (and differ from frames
+      // drawn in other pages, which a render shows as flicker).
+      settled = typeof document === 'undefined' || !document.fonts || document.fonts.check(context.font);
     } else {
       base = text.length * 100 * 0.62;
     }
-    cache.set(key, base);
+    if (settled) cache.set(key, base);
   }
   return (base * size) / 100 + Math.max(0, text.length - 1) * letterSpacingEm * size;
 }

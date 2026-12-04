@@ -1,0 +1,23 @@
+# Gaddafi · Draft 3 · Sequence 02 v2 (cold open: "A few of the survivors…" to "…where his life began.") · times start at 0:00
+# Faster cut: about 2–3.5 s a shot through the manhunt; the name reveal and the bridge breathe a little more.
+# Muted cold-open grade carries on (the bookend). Times are estimates: shift them to the recorded voice-over.
+
+0:00 grade faded
+0:00 shot "Survivors running fields" | cut | drift left | handheld | dust
+0:02.6 shot "Running feet dry grass" | cut | punch in | handheld
+0:04.3 shot "Concrete drainage pipe" | whip right | push in | focus 50% 60%
+0:07 shot "Highway above pipes" | cut | rise
+0:09.2 shot "Pipe interior darkness" | dip 0.4s | push in | fog
+0:12.4 shot "Gold chair closeup" | cut | drift right | sweep
+0:12.6 typed "RULED LIBYA FOR 42 YEARS" | condensed | one line
+0:15.6 shot "Hand on pipe wall" | cut | punch in | focus pull
+0:18 shot "Dust in light beam" | cut | sink | handheld
+0:20.4 shot "libyan-fighters-sirte-2011" | whip left | punch in | handheld
+0:22.6 shot "Fighters at pipe mouth" | cut | push in | handheld | dust
+0:25.8 shot "Concrete drainage pipe" | dip 0.6s | pull out | backdrop
+0:28.5 person "MUAMMAR GADDAFI" "RULED LIBYA, 1969 – 2011" | image "Gaddafi 2009"
+0:31 grid "Gaddafi 1969" "Gaddafi 1986" "Gaddafi speech crowd" "Gaddafi billboard Tripoli" | cut
+0:34.6 shot "Pipe interior darkness" | cut | punch in
+0:36.6 shot "Desert wind sand" | dissolve 1s | drift left
+0:41.2 shot "AI desert tent dusk" | dissolve 1.2s | push in
+0:46.5 end | dip

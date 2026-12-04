@@ -82,7 +82,7 @@ export function loadStateLabels(fetcher: typeof fetch = fetch): Promise<{ labels
       const response = await fetcher(`${ERA_FOLDER_URL}index.json`);
       if (!response.ok) return { labels: [], note: null };
       const files = (await response.json()) as string[];
-      const file = files.find((name) => /admin_?1|states|provinces/i.test(name) && /\.(geo)?json$/i.test(name));
+      const file = files.find((name) => /admin_?1|states|provinces/i.test(name) && !/lines?\.(geo)?json$/i.test(name) && /\.(geo)?json$/i.test(name));
       if (!file) return { labels: [], note: null };
       const data = await (await fetcher(`${ERA_FOLDER_URL}${file}`)).json();
       const labels: MapStateLabel[] = [];
@@ -111,4 +111,46 @@ export function loadStateLabels(fetcher: typeof fetch = fetch): Promise<{ labels
     }
   })();
   return stateCache;
+}
+
+/**
+ * State and province border lines from the geojson folder: a file whose name says admin 1 (or states,
+ * provinces) and lines, such as Natural Earth's ne_10m_admin_1_states_provinces_lines.geojson. Each line
+ * comes back flat (longitude, latitude, longitude, latitude...), rounded to about a hundred metres.
+ */
+let stateLineCache: Promise<{ lines: number[][]; note: string | null }> | null = null;
+export function loadStateLines(fetcher: typeof fetch = fetch): Promise<{ lines: number[][]; note: string | null }> {
+  stateLineCache ??= (async () => {
+    try {
+      const response = await fetcher(`${ERA_FOLDER_URL}index.json`);
+      if (!response.ok) return { lines: [], note: null };
+      const files = (await response.json()) as string[];
+      const file = files.find((name) => /(admin_?1|states|provinces).*lines?\.(geo)?json$/i.test(name));
+      if (!file) return { lines: [], note: null };
+      const data = await (await fetcher(`${ERA_FOLDER_URL}${file}`)).json();
+      const lines: number[][] = [];
+      const add = (coords: unknown) => {
+        if (!Array.isArray(coords) || coords.length < 2) return;
+        const flat: number[] = [];
+        for (const point of coords as number[][]) {
+          const lon = Math.round(Number(point[0]) * 1000) / 1000;
+          const lat = Math.round(Number(point[1]) * 1000) / 1000;
+          if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+          if (flat.length && flat[flat.length - 2] === lon && flat[flat.length - 1] === lat) continue;
+          flat.push(lon, lat);
+        }
+        if (flat.length >= 4) lines.push(flat);
+      };
+      for (const feature of data.features ?? []) {
+        const geometry = feature.geometry;
+        if (!geometry) continue;
+        if (geometry.type === 'LineString') add(geometry.coordinates);
+        else if (geometry.type === 'MultiLineString') for (const part of geometry.coordinates ?? []) add(part);
+      }
+      return { lines, note: `State and province borders from ${file} (${lines.length} lines).` };
+    } catch {
+      return { lines: [], note: 'The state borders file in the geojson folder could not be read.' };
+    }
+  })();
+  return stateLineCache;
 }

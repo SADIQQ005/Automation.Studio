@@ -8,6 +8,8 @@ export interface IconColors {
   mid: string;
   accent: string;
   alternate?: string;
+  /** An opening seen through the drawing (a pipe's mouth): drawn in ink unless a silhouette asks otherwise. */
+  hole?: string;
   /** Width of the drawing's lines; the clean look uses fine lines in place of the bold outline. */
   line?: number;
 }
@@ -814,6 +816,19 @@ const ICONS: Record<string, IconDef> = {
       r(14, 156, 172, 14, k.light) +
       p('M40 156 L40 136 L60 136 L60 156 M140 156 L140 136 L160 136 L160 156', 'none', 'stroke-width="3"') +
       c(100, 86, 5, k.accent),
+  },
+  'drainage-pipe': {
+    label: 'Drainage pipe',
+    aliases: ['pipe', 'pipes', 'drainage pipe', 'drainage pipes', 'drain', 'drains', 'culvert', 'culverts', 'sewer', 'sewer pipe', 'storm drain', 'tunnel'],
+    // A concrete pipe running under a road: the road slab on top, the pipe's body going back, its dark round mouth.
+    draw: (k) =>
+      r(12, 70, 176, 16, k.light, 'rx="3"') +
+      p('M20 86 L180 86 L172 100 L28 100 Z', k.mid) +
+      p('M70 104 L156 104 Q178 104 178 138 Q178 172 156 172 L70 172 Z', k.mid) +
+      e(70, 138, 38, 36, k.light) +
+      e(70, 138, 26, 25, k.hole ?? k.ink) +
+      p('M44 134 Q46 116 62 112', 'none', 'stroke-width="3" stroke-linecap="round" opacity="0.5"') +
+      r(12, 172, 176, 10, k.light, 'rx="3"'),
   },
   radar: {
     label: 'Radar',

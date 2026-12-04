@@ -18,7 +18,7 @@ import { importMotionAsset } from '../core/motion/importAsset';
 import { BUILT_IN_ICONS, DEFAULT_ICON_COLORS, iconDataUrl, isBuiltInIcon } from '../core/motion/icons';
 import { FLAG_COUNTRIES } from '../core/infographic/flags';
 import { buildMotionStory, editMapEras, editMapSteps, withoutStoryElements } from '../core/motion/story';
-import { loadStateLabels, loadStoryEras } from '../core/map/eraFiles';
+import { loadStateLabels, loadStateLines, loadStoryEras } from '../core/map/eraFiles';
 import { EDIT_SAMPLES } from '../core/motion/samples';
 import { DropTarget, usePageDrop } from './FileDrop';
 import { lastMotionSecond } from '../core/motion/animate';
@@ -339,7 +339,10 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
     // Maps name states and provinces when a states file sits in the geojson folder.
     const hasMaps = built.elements.some((element) => element.parallax?.layout === 'map');
     const states = hasMaps ? await loadStateLabels() : { labels: [], note: null };
-    if (eras !== kept0 || states.labels.length) built = buildMotionStory(script, project.assets, project.canvas, project.content, { eras, states: states.labels });
+    // ...and draws their borders when a states lines file sits there too.
+    const stateLines = hasMaps ? await loadStateLines() : { lines: [], note: null };
+    if (eras !== kept0 || states.labels.length || stateLines.lines.length)
+      built = buildMotionStory(script, project.assets, project.canvas, project.content, { eras, states: states.labels, stateLines: stateLines.lines });
     // Once borders have loaded, the "no borders found" warnings from the first pass no longer apply.
     setProblems([...eraNotes.filter((note) => !note.startsWith('Loaded ')), ...built.problems]);
     const kept = withoutStoryElements(project.content);

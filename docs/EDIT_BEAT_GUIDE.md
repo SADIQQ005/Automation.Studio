@@ -88,6 +88,10 @@ Other shot settings:
 |---|---|
 | `lower "Name" "Who they are"` | A lower third, bottom left: a short green rule, the name, the description. It leaves after 5 s or at the next shot. |
 | `dateline "Place" "Year"` | Spaced capitals, top left, with the year in green. It leaves after 4 s. |
+| `card "42 Years"` | A short statement on the same dark plate as the year, at the same size, high in the middle of the frame over whatever is playing. It fades after 3 s unless the beat gives its own end. `\| danger` edges it in a soft blood red. |
+| `year 1969` | The year being talked about, alone, on a dark rounded plate in the top right corner. It shows for 4 s and fades (sooner if the next `year` comes first). `year 1969 \| keep` holds it until the next `year` or `year off`; a second time (`0:03-0:09 year 1969`) sets its own end. Use it whenever the narration names a year. |
+
+The year, cards and pinned notes are kept on a steady layer of their own at whole pixels, so they never blink over a moving map in the preview or a render.
 | `inset "Name"` | Picture-in-picture, bottom right. Use `\| left`, `\| top left`, `\| top right` or `\| big` to change it. It leaves at the next shot. |
 | `letterbox` … `letterbox off` | Black bars over everything (2.39 by default; `letterbox 2` for 2:1). Lower thirds move inside them. |
 | `title "Words"`, `text "Words"` | Words on the shot. `\| at 50% 82%` places them; centred places centre the words. |
@@ -115,9 +119,15 @@ Map beats use the edit's clock. Everything from the old Map page works after `>`
   - `spread`, or `Poland | spread from Germany`.
   - `Berlin -> Poznan 52.41, 16.93 -> Warsaw | invade | icon tanks | for 8s`.
 - **Strike:** `Pyongyang -> Tokyo | strike` fires a missile along a route.
-  - On a place, `Sirte | strike | keep camera` needs no start: a jet crosses in from the edge of the frame with no track behind it, and its bomb lands on the beat's own time.
+  - On a place, `Sirte | strike | keep camera` needs no start: a jet flies slowly in from just past the edge of the frame (about 3 s) with no track behind it, and its bomb lands on the beat's own time.
   - A badge standing on the struck place (a portrait, a base) cracks in two as the bomb lands and the halves fall apart.
   - A strike leans the map back like a table under a low camera, so the target reads in 3D. Add `zoom 20` or more to be close.
+- **Camera pace:** `pan over 6s` makes the camera take that long to reach the beat's view, for a slow, even pan or zoom (otherwise it moves in about 1.6 s).
+- **Strike on several spots:** `> Convoy 31.22, 16.05 | strike | hits 31.30, 15.55; 31.22, 16.05; 31.15, 16.55` is a bombing run: the jet passes over the spots and lets a bomb go over each in turn, so they land one after another along its path, the first on the beat's own time. Each has its own blast and scorch mark, and whatever stands on a spot fades out as its bomb lands.
+- **Clearing the badges:** `clear badges` fades out every badge, token and portrait still on the map, and what is left of any strike; the country fills, lines and names stay.
+- **Fading borders:** `fade borders Libya, Egypt, Syria over 6s` slowly wipes away the border lines around those countries (the coastline stays). Without `over`, it takes 4 s.
+- **Light beam:** `> Sirte 31.21, 16.59 | names | beam` raises a column of light from the town, a glow and slow rings spreading from its foot, with the town's name on a plate beside it. Add `label below` (or `label above`, `label left`, `label right`) to put the name on that side, e.g. inland of a town on the coast.
+- **A badge moving again:** write it at the spot its last move took it: `[PORTRAIT:x] at 31.26, 15.80 -> 31.05, 15.76`. It carries on as the same badge, at its own size.
 - **3D tilt:** `3d` or `tilt 40` (0 to 65 degrees) leans any beat back; `flat` lays it down again. A beat with `keep camera` keeps the tilt it was given; other beats go flat.
 - **Badges, sites and measures go after a bar**, never at the start of the line. The line starts with the place the camera is on:
   ```
@@ -129,14 +139,16 @@ Map beats use the edit's clock. Everything from the old Map page works after `>`
   0:12   > Kinmen 24.45, 118.33 | keep camera | keep previous | no highlight | measure 24.47, 118.14 -> 24.44, 118.33 "ABOUT 10 KM"
   ```
   - The quoted words become the plate under the badge, or the site's name. One site per beat.
-  - `text "AROUND FIFTY VEHICLES" at 31.16, 16.53` puts words on the map in the same label style as a site, with no star or point under them (add `left`, `right`, `top` or `bottom` to set the side).
-  - `fade after 4.5s` takes a beat's site or map text off that long after it comes in, while the shot carries on.
-  - Zoomed in on a highlighted country, its name is printed big across the open land, lying on the map like a wall map; it fades in as the camera arrives and stays put while the camera holds.
+  - `text "Fertile Crescent" "Plan" at 33.5, 40.0` puts words on the map on a dark rounded plate that stands upright above the map, facing the camera: the first quoted part bold, an optional second part lighter. The words show as typed. A `site` name sits on the same plate beside its point (add `left`, `right`, `top` or `bottom` to set the side).
+  - `fade after 4.5s` takes a beat's site, map text and badges (flags, portraits) off that long after it comes in, while the shot carries on.
+  - A highlighted country's name is printed on its land at its own spot, like ink on a wall map: as the camera comes in it grows with the land and never moves, and once it is wider than the frame it fades away.
   - On a tilted map, badges float above their place with no line down to the ground.
   - `measure A -> B` shows the distance on its own; a quoted label replaces it ("ABOUT 10 KM"); `no label` hides it.
   - A new badge on the same subject replaces the one before. Add `keep previous` to build up the shot instead, as above; `clear` takes everything off.
   - `no highlight` stops the place itself getting a dot and name, when a site names it instead.
-  - Vehicles, ships, troops and weapons (`tank`, `ship`, `warship`, `troops`, `soldier`, `artillery`, `plane`…) stand on the map in cream with no hexagon. Add `hex` to put one in a hexagon.
+  - Icons are small tokens, like counters on a war-game board: a hexagon standing on the map with its shadow under it, a light symbol on charcoal for the story's side, and a dark symbol on off-white for the other side (`side b`). Soldiers, troops, crowds, places and things (`soldier`, `troops`, `crowd`, `oil-pump`, `bunker`, `drainage-pipe`…) are tokens.
+  - Vehicles and weapons (`tank`, `ship`, `warship`, `artillery`, `plane`, `missile`…) stand on the map bare, with no hexagon. Add `hex` to put one in a token, or `bare` to take a token's hexagon off.
+  - A badge that already moved can move on again from where it went: `[ICON:soldier] at 31.16, 15.90 -> 31.13, 16.40`.
 - **Badges:**
   - `[PORTRAIT:kim-il-sung] "KIM IL SUNG" at Pyongyang`, `[FLAG:north-korea]`, `[ICON:tank]`.
   - Links: `link a -> b`, `dashed a -> b`.
@@ -150,11 +162,16 @@ Map beats use the edit's clock. Everything from the old Map page works after `>`
 - **Headlines and cards:**
   - `headline "an entire" "industrial system"`.
   - `callout "4.2M" "GDP" "2025"`, `meter 72% "Renewables"`, `flag DE`.
+- **Carrying on from the sequence before** (with `start close`):
+  - `landed 15.6s ago` on a strike: it hit that long before the first frame, so only its mark and pulse show, in step with the sequence before.
+  - `marked 42.6s ago` on a place: its marker was already up that long, so its pulse carries on in step.
+- **Picking up a map:** `map | cut | start close` opens already framed on the first camera beat instead of flying in from the whole world, with that beat's tilt, highlight and badges there on the first frame. Use it when a sequence carries on a map the one before it ended on.
 - **Places not in the list:** if a place is missing, give its coordinates after the name: `Kaesong 37.97, 126.55`.
 
-In the edit, maps are charcoal with green highlights, routes, markers and badges, off-white names, and cream vehicles. Basemap names already given by a site or badge are not repeated.
-Every country in view is named on the map in quiet spaced capitals (bigger countries first, smaller ones as the camera comes in); a country a beat highlights keeps its own green tag instead.
-State and province names appear in small italics once the camera is in close. They come from a states file in the project's `geojson` folder: put Natural Earth's `ne_10m_admin_1_states_provinces.geojson` (or the 50m one) there and build again.
+In the edit, maps are charcoal with green highlights, routes, markers and badges, off-white names, and cream vehicles. Faint shaded relief (light and shadow of mountains, escarpments and dunes) lies over the land and any country's colour, so long full-screen map shots keep some texture. It comes from the project's `terrain` folder, made from Natural Earth's 1:10m Shaded Relief (SR_HR.zip) with `python3 scripts/terrain_tiles.py ~/Downloads/SR_HR.zip`. Basemap names already given by a site or badge are not repeated.
+Every country in view is named on the map in quiet spaced capitals (bigger countries first, smaller ones as the camera comes in); a country a beat highlights is named the same way, in dark ink on its colour, with no tag. A beat's own `label: text` still gets a tag.
+State and province names appear in small italics once the camera is in close. They come from a states file in the project's `geojson` folder: put Natural Earth's `ne_10m_admin_1_states_provinces.geojson` (or the 50m one) there and build again. Close in, a state whose usual name spot is off screen is named at a spot of its own land that is in view, so the states the camera is looking at are still named (the spot is fixed on the land, not slid along the edge of the frame).
+State and province border lines come in with the names, thinner and quieter than the country borders, and stay as the camera pulls back out. They come from `ne_10m_admin_1_states_provinces_lines.geojson` in the same folder: download Natural Earth's "Admin 1 – States, Provinces" zip (the states, or the boundary lines) and run `python3 scripts/state_lines.py ~/Downloads/ne_10m_admin_1_states_provinces.zip` from the project folder, then build again. From the states zip, the lines are the edges two states of the same country share, so coastlines and country borders are not doubled. Only the lines near the places a map visits are kept with the shot.
 
 ## Charts
 

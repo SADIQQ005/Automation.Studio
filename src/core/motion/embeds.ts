@@ -1,4 +1,4 @@
-import type { CanvasSettings, ChartProject, ChartType, MapEra, MapProject, MapStateLabel, ThemeColors, ThemeSettings, TimelineProject } from '../types';
+import type { CanvasSettings, ChartProject, ChartType, MapEra, MapProject, MapStateLabel, MapStoryStep, ThemeColors, ThemeSettings, TimelineProject } from '../types';
 import { SAMPLE_MAP_PROJECT, SAMPLE_PROJECTS, SAMPLE_TIMELINE_PROJECT } from '../project';
 import { clearedMapContent } from '../map/defaults';
 import { EDIT_MAP_PALETTE, recolorMapContent } from '../map/palettes';
@@ -73,6 +73,28 @@ export function recolorForEdit<T>(value: T): T {
   return value;
 }
 
+/** The part of the world a map's beats look at: around each place, wider the further out the camera is. */
+function storyRegion(steps: MapStoryStep[]): [number, number, number, number] | null {
+  let box: [number, number, number, number] | null = null;
+  for (const step of steps) {
+    const lat = step.place?.lat;
+    const lon = step.place?.lon;
+    if (typeof lat !== 'number' || typeof lon !== 'number') continue;
+    const zoom = Math.max(1, step.zoom ?? 4);
+    const dx = Math.max(4, 240 / zoom);
+    const dy = Math.max(3, 140 / zoom);
+    const next: [number, number, number, number] = [lon - dx, lat - dy, lon + dx, lat + dy];
+    box = box ? [Math.min(box[0], next[0]), Math.min(box[1], next[1]), Math.max(box[2], next[2]), Math.max(box[3], next[3])] : next;
+  }
+  return box;
+}
+
+/** Whether a flat longitude, latitude line has any point inside a box. */
+function lineNear(line: number[], [w, s, e, n]: [number, number, number, number]): boolean {
+  for (let i = 0; i + 1 < line.length; i += 2) if (line[i] >= w && line[i] <= e && line[i + 1] >= s && line[i + 1] <= n) return true;
+  return false;
+}
+
 /** A map shot: map beats with their times counted from the start of the shot. */
 export function editMapProject(
   script: string,
@@ -84,6 +106,10 @@ export function editMapProject(
   eras: MapEra[] = [],
   /** State and province names loaded from the geojson folder, shown once the camera is in close. */
   stateLabels: MapStateLabel[] = [],
+  /** Open framed on the first place rather than flying in from the whole world ("map | start close"). */
+  startClose = false,
+  /** State and province border lines from the geojson folder (all of them: only those near the story are kept). */
+  stateLines: number[][] = [],
 ): MapProject {
   const parsed = parseStoryScript(script);
   for (const problem of parsed.problems) problems.push(`${where} (map): ${problem}`);
@@ -100,12 +126,21 @@ export function editMapProject(
       colors: { ...EDIT_MAP_PALETTE.colors },
       // Every country in view is named quietly on the map, and states and provinces once in close.
       basemapLabels: { countries: true, states: stateLabels.length > 0 },
+      // Faint shaded relief on the land, so long full-screen map shots keep some texture.
+      terrain: true,
     },
     text: { ...blank.text, title, subtitle: '', source: '', showTitle: !!title, showSubtitle: false, showSource: false, color: EDIT_INK, panel: false },
   };
-  const story = { ...(content.story ?? base.content.story!), steps: parsed.steps, headlines: parsed.headlines };
+  const story = { ...(content.story ?? base.content.story!), steps: parsed.steps, headlines: parsed.headlines, ...(startClose ? { startWide: false } : {}) };
   const sized = { ...canvas, durationInFrames: frames(seconds, canvas) };
   const built = buildMapStory(content, sized, story);
+  // Only the state lines near the places this map visits are kept with the shot: the whole world's would
+  // make every saved edit several megabytes.
+  if (stateLines.length) {
+    const near = storyRegion(parsed.steps);
+    const kept = near ? stateLines.filter((line) => lineNear(line, near)) : [];
+    if (kept.length) (content as typeof content & { stateLines?: number[][] }).stateLines = kept;
+  }
   for (const warning of built.warnings) if (!warning.startsWith('The last step')) problems.push(`${where} (map): ${warning}`);
   const recolored = recolorForEdit(built.content);
   return {

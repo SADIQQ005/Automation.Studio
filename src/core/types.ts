@@ -927,8 +927,10 @@ export interface MapSiteRequest {
   place: MapPlace | null;
   /** Which side of the point the name sits on (right by default): "marker "XIAMEN" at Xiamen left". */
   side?: 'left' | 'right' | 'top' | 'bottom' | null;
-  /** "text": the words alone in the map's label style, with no star or point under them. */
+  /** "text": the words alone on a plate, with no star or point under them. */
   textOnly?: boolean;
+  /** A second quoted part, set lighter after the first: text "Fertile Crescent" "Plan". */
+  light?: string;
 }
 
 export type MapRouteCurve = 'great-circle' | 'arc' | 'straight';
@@ -992,6 +994,11 @@ export interface MapStyle {
   showCoastline: boolean;
   coastlineWidth: number;
   showGraticule: boolean;
+  /** A very faint latitude and longitude grid on the land only, finer as the camera comes in. */
+  landGrid?: boolean;
+  /** Shaded relief laid faintly over the land (from the terrain/ folder), and how strongly (0–1). */
+  terrain?: boolean;
+  terrainStrength?: number;
   graticuleStep: number;
   graticuleWidth: number;
   showRivers: boolean;
@@ -1117,11 +1124,21 @@ export interface MapMarker {
   pulseStyle: MapPulseStyle;
   /** Ring cycles per second. */
   pulseSpeed: number;
+  /** Frames the marker had already been showing before frame 0 (a sequence carrying on), for its pulse. */
+  shownAgo?: number | null;
   /** How far the pulse grows past the marker, 1 to 4. */
   pulseScale: number;
   /** Ring colour; null uses the marker colour. */
   pulseColor: string | null;
   showLabel: boolean;
+  /** The name is set on a dark plate standing upright above the map (map text and sites), not printed on it. */
+  plate?: boolean;
+  /** Words set lighter after the name on its plate ("Plan" in "Fertile Crescent Plan"). */
+  plateLight?: string;
+  /** A column of light rises from the marker's spot. */
+  beam?: boolean;
+  /** Which side of the spot its name goes ("label below"), when the beat says. */
+  labelSide?: 'top' | 'bottom' | 'left' | 'right';
   /** A built-in drawing ("icon:factory") shown on a small card above the point. */
   icon?: string | null;
   /** A built-in country flag (ISO alpha-2) beside the point. */
@@ -1181,6 +1198,10 @@ export interface MapRoute {
   holdTraveler?: boolean;
   /** Frame from which the held icons are gone: a later move carries the same units on from here. */
   unitsUntil?: number | null;
+  /** A strike that had already landed this many frames before frame 0: drawn as its mark and pulse only. */
+  landedAgo?: number | null;
+  /** A strike's bombs, one per spot, each landing `land` frames after the run in starts (as the jet passes over). */
+  hits?: { lon: number; lat: number; land?: number }[] | null;
   /** Ships and boats move on the water with no line under them: only the icons show the way they go. */
   hideLine?: boolean;
   showEndpoints: boolean;
@@ -1319,6 +1340,28 @@ export interface MapStoryStep {
   keepPrevious?: boolean;
   /** Seconds after it comes in that the beat's site or map text fades out ("fade after 5s"). */
   fadeAfter?: number;
+  /** A strike that already landed this many seconds before the map's first frame ("landed 15.6s ago"): no jet,
+   *  only its mark and pulse, carrying on from the sequence before. */
+  landedAgo?: number;
+  /** Pins the big country name for this beat's camera hold ("wall at 30.62, 16.38 size 270"): where it is
+   *  printed and how big (pixels at this beat's zoom), so a sequence can carry on with the name the one before
+   *  it ended on. */
+  wall?: { lat: number; lon: number; size?: number };
+  /** The beat's town marker had already been showing this many seconds before the map's first frame
+   *  ("marked 42.6s ago"), so its pulse carries on in step with the sequence before. */
+  markedAgo?: number;
+  /** How long the camera takes to reach this beat's view ("pan over 6s"), for a slow, even pan. */
+  travelSeconds?: number;
+  /** Where a strike's bombs land, one bomb each, all at once ("hits 31.30, 15.55; 31.22, 16.05"). */
+  hits?: MapPlace[];
+  /** "clear badges": every badge, token and portrait on the map fades out here; fills and lines stay. */
+  clearBadges?: boolean;
+  /** "fade borders Libya, Egypt, Syria": the border lines around these countries fade away slowly. */
+  fadeBorders?: { countryIds: string[]; seconds: number };
+  /** "beam": a column of light rises from the beat's town, as if lit from above. */
+  beam?: boolean;
+  /** "label below" (above, left, right): which side of the town its name goes, e.g. inland of a coastal town. */
+  labelSide?: 'top' | 'bottom' | 'left' | 'right';
 }
 
 /**
@@ -1415,6 +1458,11 @@ export interface MapContent {
   eras?: MapEra[];
   /** Where state and province names sit, from a states file in the geojson folder (labels only, no borders). */
   stateLabels?: MapStateLabel[];
+  /**
+   * State and province border lines near the places the story visits, from a states lines file in the
+   * geojson folder: each line is longitude, latitude, longitude, latitude... Drawn thin once in close.
+   */
+  stateLines?: number[][];
   /** How each uploaded picture is framed in its badges, by asset id; set once, used by every badge. */
   assetFraming?: Record<string, MapAssetFraming>;
   /** The channel logo in a corner. */
@@ -1710,7 +1758,11 @@ export type MotionTextStyle =
   | 'box'
   | 'mono'
   | 'lower'
-  | 'dateline';
+  | 'dateline'
+  /** The year being talked about, on a dark plate in the top right corner ("year 1969"). */
+  | 'year'
+  /** A short statement on a dark card high in the frame ("card "42 Years""); "danger" edges it in red. */
+  | 'card';
 
 export type MotionFont = 'sans' | 'serif' | 'condensed' | 'mono';
 

@@ -1,6 +1,12 @@
 import { clamp, progressAt } from '../animation';
 import type { KeyframeTiming } from '../types';
 
+/**
+ * A map that opens close ("map | start close") carries on from the sequence before: the beats in its first
+ * half second set the scene it opens on, already in place on the first frame.
+ */
+export const OPENING_SECONDS = 0.5;
+
 /** Entrance progress (0 to 1) of an item, optionally delayed by a stagger offset. */
 export function entranceAt(frame: number, timing: KeyframeTiming, offsetFrames = 0): number {
   return progressAt(frame, { ...timing, startFrame: timing.startFrame + offsetFrames });

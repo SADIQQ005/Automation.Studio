@@ -1,0 +1,9 @@
+# Gaddafi · Sequence 02 (cold open, paragraphs 3–4: "Inside that pipe…" to "His name is Muammar Gaddafi.") · times start at 0:00
+# Muted cold-open grade carries on (the bookend). Times are estimates for the AI voice: shift them to 02 VO.wav.
+
+0:00 grade faded
+0:00 shot "Pipe interior darkness" | cut | push in | fog
+0:07 shot "Hand on pipe wall" | cut | push in | focus 50% 45%
+0:09.9 shot "Fighters at pipe mouth" | cut | punch in | handheld | dust
+0:12.6-0:15.8 shot "libyan-fighters-sirte-2011" | cut | drift left | handheld
+0:16.2 person "MUAMMAR GADDAFI" "RULED LIBYA, 1969 – 2011" | image "Gaddafi 2009"

@@ -251,12 +251,27 @@ const Frame: React.FC<{
   // Faded back to grey once the story has moved past it.
   const dim = element.dimAt === null || element.dimAt === undefined ? 0 : dimAmount(element, element.enterAt + state.since);
   const filters = [state.blur > 0.05 ? `blur(${state.blur.toFixed(2)}px)` : '', dim > 0.01 ? `grayscale(${(dim * 0.9).toFixed(2)})` : ''].filter(Boolean).join(' ');
+  // Text that sits still over a moving picture (the year in the corner, a card, a pinned note) is kept on a
+  // layer of its own, at whole pixels. Otherwise Chrome folds it in and out of the layers of whatever moves
+  // under it (the leaned map, badges, a zoom) from one frame to the next, redrawing it each time, and on a
+  // graphics card it can be shown a frame before it is redrawn: the text blinks, in the preview and in
+  // renders alike.
+  const steady = element.pinned || element.textStyle === 'year' || element.textStyle === 'card';
+  // ...and that layer is made new on every frame. In a render the leaned map is a new, very large layer on
+  // every frame; to make room for it the browser can drop the picture it kept of a small layer that did not
+  // change, and the frame is then taken without it (the year in the corner vanishing for single frames).
+  // A layer made new on the frame is always drawn before the frame is taken.
+  const frame = useCurrentFrame();
   return (
   <div
+    key={steady && element.kind === 'text' ? `steady-${frame}` : undefined}
     style={{
       position: 'absolute',
-      left,
-      top,
+      left: steady ? Math.round(left) : left,
+      top: steady ? Math.round(top) : top,
+      // 'opacity' (not 'transform'): a layer marked for transform keeps the sharpness it was first drawn at,
+      // so text that scaled in would stay soft.
+      willChange: steady ? 'opacity' : undefined,
       width: width === 'auto' ? undefined : width,
       height: height === 'auto' ? undefined : height,
       transform: `translate(-50%, -50%) translate(${state.dx * view.zoom}px, ${state.dy * view.zoom}px) rotate(${element.rotation}deg) scale(${state.scale * view.zoom})`,
@@ -474,6 +489,70 @@ const TextElement: React.FC<{ element: MotionElement; state: ElementState; palet
               {rich(element.subtext, { seed: `${element.id}-sub` })}
             </div>
           ) : null}
+        </div>
+      </Frame>
+    );
+  }
+
+  if (element.textStyle === 'card') {
+    // A short statement on a dark card; "danger" edges it in a soft blood red, a warning that something
+    // has gone badly wrong, never gore.
+    const size = element.fontSize;
+    const danger = element.subtext === 'danger';
+    return (
+      <Frame element={element} state={state} height="auto">
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <span
+            style={{
+              fontFamily: '"Montserrat Variable", "Montserrat", "Inter Variable", sans-serif',
+              fontWeight: element.fontWeight,
+              fontSize: size,
+              lineHeight: 1.18,
+              color: '#F4F1EA',
+              background: danger
+                ? 'radial-gradient(ellipse at 50% 50%, rgba(24,20,20,0.96) 55%, rgba(70,10,10,0.96) 100%)'
+                : 'rgba(20, 22, 21, 0.94)',
+              // The same plate as the year in the corner.
+              borderRadius: size * 0.3,
+              padding: `${size * 0.42}px ${size * 0.72}px`,
+              border: danger ? `${Math.max(2, size * 0.035)}px solid rgba(150, 18, 18, 0.9)` : 'none',
+              boxShadow: danger
+                ? `0 0 ${size * 0.5}px ${size * 0.12}px rgba(140, 12, 12, 0.6), 0 0 ${size * 1.2}px ${size * 0.3}px rgba(110, 0, 0, 0.35), inset 0 0 ${size * 0.45}px rgba(120, 0, 0, 0.55)`
+                : `0 ${size * 0.12}px ${size * 0.3}px rgba(0,0,0,0.35)`,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {plainText(element.text)}
+          </span>
+        </div>
+      </Frame>
+    );
+  }
+
+  if (element.textStyle === 'year') {
+    // The year being talked about, alone on a dark rounded plate in the top right corner, set like the
+    // plates on the map.
+    const size = element.fontSize;
+    return (
+      <Frame element={element} state={state} height="auto">
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <span
+            style={{
+              fontFamily: '"Montserrat Variable", "Montserrat", "Inter Variable", sans-serif',
+              fontWeight: 700,
+              fontSize: size,
+              lineHeight: 1.18,
+              color: '#F4F1EA',
+              background: 'rgba(20, 22, 21, 0.94)',
+              borderRadius: size * 0.3,
+              padding: `${size * 0.42}px ${size * 0.72}px`,
+              boxShadow: `0 ${size * 0.12}px ${size * 0.3}px rgba(0,0,0,0.35)`,
+              fontVariantNumeric: 'tabular-nums',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {plainText(element.text)}
+          </span>
         </div>
       </Frame>
     );

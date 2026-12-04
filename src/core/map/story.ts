@@ -35,10 +35,11 @@ import { findFlag } from '../infographic/flags';
 import { parseCounterTarget } from '../text/counter';
 import { formatMeterValue } from '../infographic/meters';
 import { createMapProjection, globeRadius, homeView } from './geometry';
+import { OPENING_SECONDS } from './timing';
 import type { Point } from './geometry';
 import { mapAccentsFor, mapPaletteById, shade } from './palettes';
 import { findEra, findEraFeature, newShape, parseDistance, withBorderLines } from './shapes';
-import { BADGE_ICON_COLOR, BADGE_ICON_FILL, BADGE_SIZES, PLATE_COLOR, assetKindFromWord, flagIso, iconIsBare, newBadge, newConnector, normalizeSlug, sideColor } from './badges';
+import { BADGE_SIZES, PLATE_COLOR, TOKEN_FILL, TOKEN_OTHER_FILL, TOKEN_OTHER_RIM, TOKEN_OTHER_SYMBOL, TOKEN_RIM, TOKEN_SYMBOL, assetKindFromWord, flagIso, iconIsBare, newBadge, newConnector, normalizeSlug, sideColor } from './badges';
 
 /**
  * The story: a list of beats timed to the narration ("at 0:12, go to France
@@ -648,6 +649,71 @@ export function parseStoryScript(text: string): StoryParseResult {
       const eraMatch = /^era\s+(.+)$/i.exec(option.trim());
       // "fade after 5s": the beat's words (a site or map text) fade out that long after they come in.
       const fadeAfterMatch = /^(?:fade|fade out|out|hide|gone)\s+after\s+(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?$/i.exec(option.trim());
+      // "landed 15.6s ago": a strike that already hit before the map's first frame (a sequence carrying on).
+      const landedMatch = /^(?:landed|hit|struck)\s+(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?\s+ago$/i.exec(option.trim());
+      const wallMatch = /^(?:wall|big name|country name)\s+at\s+(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)(?:\s+size\s+(\d+(?:\.\d+)?))?$/i.exec(option.trim());
+      // "marked 42.6s ago": the beat's town marker was already up that long before the first frame.
+      const markedMatch = /^(?:marked|shown|on)\s+(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?\s+ago$/i.exec(option.trim());
+      if (markedMatch) {
+        step.markedAgo = Number(markedMatch[1]);
+        continue;
+      }
+      // "pan over 6s": the camera takes that long to reach this beat's view, for a slow, even pan.
+      const panMatch = /^(?:pan|move|glide|travel|zoom|camera)\s+over\s+(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?$/i.exec(option.trim());
+      if (panMatch) {
+        step.travelSeconds = Number(panMatch[1]);
+        continue;
+      }
+      // "hits 31.30, 15.55; 31.22, 16.05; 31.15, 16.55": a strike's bombs, one on each spot, all at once.
+      const hitsMatch = /^(?:hits|hit|bombs? at|targets?)\s+(.+)$/i.exec(option.trim());
+      if (hitsMatch && /\d/.test(hitsMatch[1])) {
+        const spots = hitsMatch[1].split(/\s*;\s*/).map((part) => resolvePlaceOrPoint(part)).filter((place): place is MapPlace => Boolean(place));
+        if (spots.length === 0) problems.push(`${where}: write the hits as lat, lon pairs split by ";".`);
+        else {
+          step.hits = spots;
+          if (step.routeStyle !== 'strike') step.routeStyle = 'strike';
+        }
+        continue;
+      }
+      // "clear badges": the badges, tokens and portraits fade out; the fills, lines and names stay.
+      if (/^(?:clear|fade|hide)\s+(?:badges|tokens|icons|hexagons|hexes)$/i.test(option.trim())) {
+        step.clearBadges = true;
+        continue;
+      }
+      // "fade borders Libya, Egypt, Syria over 6s": the border lines around those countries fade away.
+      const bordersMatch = /^(?:fade|hide|erase|remove)\s+(?:the\s+)?borders?\s+(?:of\s+|around\s+)?(.+?)(?:\s+over\s+(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)?)?$/i.exec(option.trim());
+      if (bordersMatch) {
+        const names = bordersMatch[1].split(/\s*(?:,|\band\b|&)\s*/i).map((name) => name.trim()).filter(Boolean);
+        const ids: string[] = [];
+        for (const name of names) {
+          const country = findCountry(name);
+          if (country) ids.push(country.id);
+          else problems.push(`${where}: no country called "${name}" for its borders.`);
+        }
+        if (ids.length > 0) step.fadeBorders = { countryIds: ids, seconds: bordersMatch[2] ? Number(bordersMatch[2]) : 4 };
+        continue;
+      }
+      // "label below": the town's name goes on that side of its spot (inland of a town on the coast, say).
+      const labelSideMatch = /^(?:label|name)\s+(above|below|top|bottom|left|right)$/i.exec(option.trim());
+      if (labelSideMatch) {
+        const word = labelSideMatch[1].toLowerCase();
+        step.labelSide = word === 'above' ? 'top' : word === 'below' ? 'bottom' : (word as 'top' | 'bottom' | 'left' | 'right');
+        continue;
+      }
+      // "beam": a column of light rises from the beat's town.
+      if (/^(?:beam|light beam|spotlight)$/i.test(option.trim())) {
+        step.beam = true;
+        continue;
+      }
+      if (wallMatch) {
+        step.wall = { lat: Number(wallMatch[1]), lon: Number(wallMatch[2]), ...(wallMatch[3] ? { size: Number(wallMatch[3]) } : {}) };
+        continue;
+      }
+      if (landedMatch) {
+        step.landedAgo = Number(landedMatch[1]);
+        if (step.routeStyle !== 'strike') step.routeStyle = 'strike';
+        continue;
+      }
       if (fadeAfterMatch) {
         step.fadeAfter = Number(fadeAfterMatch[1]);
         continue;
@@ -689,13 +755,16 @@ export function parseStoryScript(text: string): StoryParseResult {
         const sideWord = /\s+(left|right|top|bottom|above|below)$/i.exec(siteText);
         const sideName = sideWord ? sideWord[1].toLowerCase() : null;
         const siteSide = sideName === 'above' ? 'top' : sideName === 'below' ? 'bottom' : (sideName as 'left' | 'right' | 'top' | 'bottom' | null);
-        const { value, rest } = quotedOrRaw(sideWord ? siteText.slice(0, sideWord.index) : siteText);
+        const { value, rest: afterFirst } = quotedOrRaw(sideWord ? siteText.slice(0, sideWord.index) : siteText);
+        // A second quoted part is set lighter after the first on the plate: text "Fertile Crescent" "Plan".
+        const second = value && /^["“']/.test(afterFirst) ? quotedOrRaw(afterFirst) : null;
+        const rest = second ? second.rest : afterFirst;
         const at = /^at\s+(.+)$/i.exec(rest);
         const label = value || rest.replace(/\s+at\s+.*$/i, '').trim();
         const where2 = at ? at[1].trim() : value ? null : label;
         const place = where2 ? resolvePlaceOrPoint(where2) : null;
         if (where2 && !place) problems.push(`${where}: could not find "${where2}" for the site.`);
-        step.site = { label, at: at ? at[1].trim() : null, place, ...(siteSide ? { side: siteSide } : {}), ...(textOnly ? { textOnly: true } : {}) };
+        step.site = { label, at: at ? at[1].trim() : null, place, ...(siteSide ? { side: siteSide } : {}), ...(textOnly ? { textOnly: true } : {}), ...(second?.value ? { light: second.value } : {}) };
       } else if (pulseAtMatch) {
         step.pulse = pulseAtMatch[1].toLowerCase() === 'burst' ? 'burst' : 'ring';
         step.pulseAt = pulseAtMatch[2].trim();
@@ -886,7 +955,7 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
         options.push(parts.join(' '));
       }
       for (const link of step.links ?? []) options.push(`${link.dash === 'dashed' ? 'dashed' : 'link'} ${link.from} -> ${link.to}`);
-      if (step.site) options.push(`${step.site.textOnly ? 'text' : 'site'} "${step.site.label.replace(/"/g, '')}"${step.site.at ? ` at ${step.site.at}` : ''}${step.site.side ? ` ${step.site.side}` : ''}`);
+      if (step.site) options.push(`${step.site.textOnly ? 'text' : 'site'} "${step.site.label.replace(/"/g, '')}"${step.site.light ? ` "${step.site.light.replace(/"/g, '')}"` : ''}${step.site.at ? ` at ${step.site.at}` : ''}${step.site.side ? ` ${step.site.side}` : ''}`);
       if (step.pulse) options.push(`${step.pulse === 'burst' ? 'burst' : 'pulse'}${step.pulseAt ? ` at ${step.pulseAt}` : ''}`);
       if (step.plate) options.push(`plate "${step.plate.replace(/"/g, '')}"`);
       if (step.routeStyle && step.routeStyle !== 'line') options.push(step.routeStyle);
@@ -895,6 +964,15 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
       if (step.clearPrevious) options.push('clear');
       if (step.keepPrevious) options.push('keep previous');
       if (step.fadeAfter) options.push(`fade after ${step.fadeAfter}s`);
+      if (step.landedAgo != null) options.push(`landed ${step.landedAgo}s ago`);
+      if (step.markedAgo != null) options.push(`marked ${step.markedAgo}s ago`);
+      if (step.travelSeconds) options.push(`pan over ${step.travelSeconds}s`);
+      if (step.hits?.length) options.push(`hits ${step.hits.map((spot) => `${spot.lat}, ${spot.lon}`).join('; ')}`);
+      if (step.clearBadges) options.push('clear badges');
+      if (step.fadeBorders) options.push(`fade borders ${step.fadeBorders.countryIds.map((id) => countryById(id)?.name ?? id).join(', ')} over ${step.fadeBorders.seconds}s`);
+      if (step.beam) options.push('beam');
+      if (step.labelSide) options.push(`label ${step.labelSide === 'top' ? 'above' : step.labelSide === 'bottom' ? 'below' : step.labelSide}`);
+      if (step.wall) options.push(`wall at ${step.wall.lat}, ${step.wall.lon}${step.wall.size ? ` size ${step.wall.size}` : ''}`);
       return `${time} ${storyStepTarget(step)}${options.length ? ` | ${options.join(' | ')}` : ''}`;
     })
     .map((line, index) => ({ at: steps[index].at, line }));
@@ -1619,7 +1697,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     // steps that keep the camera (markers, routes) do not cut its flight short.
     const nextMove = steps.slice(index + 1).find((entry) => entry.camera);
     const moveGap = nextMove ? Math.max(1, Math.round(nextMove.at * fps) - start) : Infinity;
-    const travel = Math.max(6, Math.min(travelFull, Math.round(moveGap * 0.7)));
+    // "pan over 6s" sets the camera's time to this view outright; otherwise it is quick, and done before
+    // the next move.
+    const travel = step.travelSeconds ? Math.max(6, Math.round(step.travelSeconds * fps)) : Math.max(6, Math.min(travelFull, Math.round(moveGap * 0.7)));
     let arrive = start;
 
     if (step.camera) {
@@ -1674,10 +1754,14 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           eraId: eraAtStep[index]?.id,
           // An invasion comes from somewhere: where the beat says, else where the story just was.
           spreadOrigin: step.reveal === 'spread' ? invasionStart(step.countryIds, step.spreadFrom ?? previousAnchor) : null,
+          // A map that opens close ("map | start close") picks up where the sequence before it left off, so
+          // what its opening beat lights is already lit on the first frame.
           timing:
             step.reveal === 'spread'
               ? { startFrame: landing, durationInFrames: spreadSpan(landing), easing: 'steady' }
-              : { startFrame: landing, durationInFrames: reveal, easing: 'ease-in-out-cubic' },
+              : story.startWide === false && step.at <= OPENING_SECONDS
+                ? { startFrame: 0, durationInFrames: 0, easing: 'linear' }
+                : { startFrame: landing, durationInFrames: reveal, easing: 'ease-in-out-cubic' },
           staggerFrames: single ? 0 : Math.min(4, Math.floor(reveal / Math.max(1, step.countryIds.length))),
           exitFrame,
           exitDuration: fadeOut,
@@ -1706,6 +1790,19 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     // A strike on a place leaves its own scorch mark, so it draws no extra marker there.
     const placeStrikeBeat = step.routeStyle === 'strike' && step.kind !== 'route';
     if (step.kind === 'place' && step.place && step.highlight && !placeTaken && !placeStrikeBeat) {
+      // A beam on a town already marked: this marker (with the beam and the name on its plate) takes over,
+      // and the earlier one steps aside, so the town is named once and above the glow.
+      if (step.beam) {
+        for (const earlier of markers) {
+          const same = Math.abs(earlier.place.lat - step.place.lat) < 0.05 && Math.abs(earlier.place.lon - step.place.lon) < 0.05;
+          if (!same || (earlier.exitFrame !== null && earlier.exitFrame <= start)) continue;
+          earlier.exitFrame = start;
+          earlier.exitDuration = Math.round(fps * 0.4);
+        }
+        for (const entry of namedPlaces) {
+          if (Math.abs(entry.lat - step.place.lat) < 0.05 && Math.abs(entry.lon - step.place.lon) < 0.05) entry.until = Math.min(entry.until, start);
+        }
+      }
       markers.push(
         newMarker(
           { ...step.place, label: step.label || step.place.label },
@@ -1715,10 +1812,18 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             // A town reads like a wall map: a small dot and its name in italics beside it, printed on the land.
             size: 13,
             pulse: true,
-            label: defaultLabelStyle({ size: 24, weight: 500, uppercase: false, italic: true, halo: true, position: 'right', offsetX: 2 }),
+            // Set like the province names on the map (see MapScene): small italics with no halo.
+            label: defaultLabelStyle({ size: 17, weight: 400, uppercase: false, italic: true, halo: false, position: 'right', offsetX: 2 }),
             showLabel: (labelsOn || Boolean(step.label)) && !namedPlaces.some((entry) => Math.abs(entry.lat - step.place!.lat) < 0.05 && Math.abs(entry.lon - step.place!.lon) < 0.05 && entry.until > start),
             icon: step.icon ?? null,
-            timing: { startFrame: landing, durationInFrames: Math.max(6, Math.round(reveal * 0.7)), easing: 'ease-out-cubic' },
+            ...(step.markedAgo != null ? { shownAgo: Math.round(step.markedAgo * fps) } : {}),
+            ...(step.beam ? { beam: true } : {}),
+            ...(step.labelSide ? { labelSide: step.labelSide } : {}),
+            // Opening close ("map | start close"), the opening beat's town is already marked on the first frame.
+            timing:
+              story.startWide === false && step.at <= OPENING_SECONDS
+                ? { startFrame: 0, durationInFrames: 0, easing: 'ease-out-cubic' }
+                : { startFrame: landing, durationInFrames: Math.max(6, Math.round(reveal * 0.7)), easing: 'ease-out-cubic' },
             exitFrame,
             exitDuration: fadeOut,
           },
@@ -1763,7 +1868,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     const overlayExit = subjectEnd === null ? null : Math.max(landing + reveal + 1, subjectEnd);
     const siteEnd = step.site ? subjectExit(index, overlayPoints, null, true) : null;
     const siteExitAuto = siteEnd === null ? null : Math.max(landing + reveal + 1, siteEnd);
-    // "fade after 5s" takes the words off early, however long the shot stays.
+    // "fade after 5s" takes the beat's words and badges off early, however long the shot stays.
     const siteFade = step.fadeAfter ? landing + Math.round(step.fadeAfter * fps) : null;
     const siteExit = siteFade === null ? siteExitAuto : siteExitAuto === null ? siteFade : Math.min(siteExitAuto, siteFade);
     const pulseExit = next ? Math.max(landing + reveal + 1, nextStart) : exitFrame;
@@ -1846,7 +1951,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           badge.kind === request.kind &&
           badge.slug === request.slug &&
           badge.label === request.label &&
-          samePlace(badge.place, place) &&
+          // Found where it stands: its place, or where an earlier move took it.
+          (samePlace(badge.place, place) || (badge.moveTo != null && samePlace(badge.moveTo, place))) &&
           (badge.exitFrame === null || badge.exitFrame >= start - 1),
       );
     if (requests.length > 0) {
@@ -1876,7 +1982,16 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
         const kept = carried(request, place);
         // A badge that moves this beat ("at A -> B") travels on the narration, over "for Ns" or 2.8 s.
         const moveFrames = Math.round((step.spreadSeconds ?? 2.8) * fps);
-        if (kept && kept.size === size) {
+        // A badge that already moved and moves on again ("at <where it went> -> next") hands over to a copy
+        // standing exactly where it stopped, which makes the new move: the same badge carrying on, with no
+        // second one showing (the old one goes on that very frame, its earlier trail with it).
+        // Found by where it stands, it is the same badge whatever size this beat would give a new one.
+        const handover = Boolean(kept && request.moveTo && kept.moveTo && samePlace(kept.moveTo, place) && !samePlace(kept.place, place));
+        if (kept && handover) {
+          kept.exit = 'fade';
+          kept.exitFrame = start;
+          kept.exitDuration = 1;
+        } else if (kept && (kept.size === size || request.moveTo)) {
           kept.exitFrame = overlayExit;
           if (request.moveTo) {
             kept.moveTo = request.moveTo;
@@ -1885,7 +2000,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           }
           return;
         }
-        const startFrame = landing + b * stagger;
+        const startFrame = handover ? start : landing + b * stagger;
         let builtIn: string | null = null;
         if (request.kind === 'flag') builtIn = flagIso(request.slug);
         if (request.kind === 'icon') builtIn = findBuiltInIcon(request.slug.replace(/-/g, ' '))?.id ?? findBuiltInIcon(request.slug)?.id ?? null;
@@ -1899,10 +2014,12 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           country = under ? (under.iso2 && under.iso2 !== '-99' ? under.iso2 : normalizeSlug(under.name)) : null;
         }
         const bare = request.kind === 'icon' && iconIsBare(builtIn, request.bare);
+        const other = request.kind === 'icon' && (request.side === 'b' || request.side === 'c');
         badges.push(
           newBadge(request.kind, request.slug, place, {
             id: `${STORY_PREFIX}bg-${index}-${b}`,
-            size,
+            // A badge carrying on from where it moved to keeps its own size.
+            size: handover && kept ? kept.size : size,
             baseZoom: seenZoom[index] ?? null,
             country,
             label: request.label,
@@ -1911,18 +2028,32 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             offsetY,
             side,
             // A portrait's rim is a deeper shade of its side, so it keeps an edge over a country in the same colour.
-            rimColor: request.kind === 'org' ? '#FFFFFF' : request.kind === 'icon' ? shade(BADGE_ICON_FILL, 0.25) : sideTone ? shade(sideTone, -0.3) : '#D9B44A',
-            // A bare weapon or vehicle takes its side's colour (olive when it has none).
-            fillColor: request.kind === 'icon' ? (bare ? (sideTone ?? UNIT_COLOR) : BADGE_ICON_FILL) : (sideTone ?? '#D9B44A'),
+            rimColor: request.kind === 'org' ? '#FFFFFF' : request.kind === 'icon' ? (other ? TOKEN_OTHER_RIM : TOKEN_RIM) : sideTone ? shade(sideTone, -0.3) : '#D9B44A',
+            // A bare weapon or vehicle takes its side's colour (olive when it has none); every other icon is a
+            // small token: charcoal for the story's own side, off-white for the other side.
+            fillColor: request.kind === 'icon' ? (bare ? (sideTone ?? UNIT_COLOR) : other ? TOKEN_OTHER_FILL : TOKEN_FILL) : (sideTone ?? '#D9B44A'),
             bare,
-            iconColor: BADGE_ICON_COLOR,
+            iconColor: other ? TOKEN_OTHER_SYMBOL : TOKEN_SYMBOL,
             entrance: request.entrance ?? rotated,
             plateEntrance: PLATE_ENTRANCES[turn % PLATE_ENTRANCES.length],
-            exit: BADGE_EXITS[turn % BADGE_EXITS.length],
-            timing: { startFrame, durationInFrames: badgeIn, easing: 'ease-out-cubic' },
-            exitFrame: overlayExit,
+            exit: siteFade !== null ? 'fade' : BADGE_EXITS[turn % BADGE_EXITS.length],
+            // A map that opens close ("map | start close") has its opening badges already standing on the first frame.
+            timing:
+              story.startWide === false && step.at <= OPENING_SECONDS
+                ? { startFrame: 0, durationInFrames: 0, easing: 'ease-out-cubic' }
+                : handover
+                  ? { startFrame, durationInFrames: 0, easing: 'ease-out-cubic' }
+                  : { startFrame, durationInFrames: badgeIn, easing: 'ease-out-cubic' },
+            // "fade after 3s" takes the beat's badges off early too.
+            exitFrame: siteFade === null ? overlayExit : overlayExit === null ? siteFade : Math.min(overlayExit, siteFade),
             exitDuration: fadeOut,
-            ...(request.moveTo ? { moveTo: request.moveTo, moveStart: startFrame + badgeIn, moveFrames } : {}),
+            // Opening close, a move on the opening beat has already happened: the badge stands where it went,
+            // its trail behind it, as the sequence before left it.
+            ...(request.moveTo
+              ? story.startWide === false && step.at <= OPENING_SECONDS
+                ? { moveTo: request.moveTo, moveStart: 0, moveFrames: 0 }
+                : { moveTo: request.moveTo, moveStart: handover ? start : startFrame + badgeIn, moveFrames }
+              : {}),
           }),
         );
         stepEnd = Math.max(stepEnd, startFrame + badgeIn + (request.moveTo ? moveFrames : 0));
@@ -1971,6 +2102,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
               size: step.site.textOnly ? 1 : 18,
               pulse: false,
               showLabel: Boolean(step.site.label),
+              // Map words and site names stand on a dark plate above the map, facing the camera.
+              plate: true,
+              ...(step.site.light ? { plateLight: step.site.light } : {}),
               label: defaultLabelStyle({ size: 22, weight: 700, color: '#1A1A1A', uppercase: true, halo: false, position: step.site.side ?? (step.site.textOnly ? 'center' : 'right'), offsetX: step.site.side === 'left' ? -2 : step.site.side || step.site.textOnly ? 0 : 2 }),
               timing: { startFrame: landing, durationInFrames: Math.max(6, Math.round(reveal * 0.6)), easing: 'ease-out-cubic' },
               exitFrame: siteExit,
@@ -2054,7 +2188,10 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
       // A strike on a place ("Sirte | strike"): no start to name. The jet comes in from off the edge of the
       // frame at whatever zoom the beat uses, and the bomb lands on the beat's own time.
       const placeStrike = Boolean(strikeTarget);
-      const reach = 170 / Math.max(2, step.zoom ?? 6);
+      // The jet starts just past the edge of the frame at the zoom the camera is really at (a beat that
+      // keeps the camera has no zoom of its own), so it is seen for its whole run in.
+      const viewZoom = step.zoom ?? previousView?.zoom ?? 6;
+      const reach = 110 / Math.max(2, viewZoom);
       const from = step.kind === 'route'
         ? (step.from ?? previousAnchor)
         : placeStrike
@@ -2069,10 +2206,13 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
         const style = step.routeStyle ?? (step.invade ? 'invade' : 'line');
         const strike = style === 'strike';
         const army = style === 'advance' || style === 'retreat' || style === 'invade';
-        // A place strike's run in and drop come before the beat, so the hit lands as the narration says it.
-        const runIn = Math.round(fps * 1.4);
+        // A place strike's run in and drop come before the beat, so the first hit lands as the narration says
+        // it. The jet comes in slowly (about three seconds from the edge of the frame), for the drama of it,
+        // and with "hits" it drops its bombs one after another as it passes over each spot.
+        const runIn = Math.round(fps * (placeStrike ? STRIKE_RUN_IN_SECONDS : 1.4));
+        const bombRun = placeStrike ? strikeBombRun(from, routeTarget, step.hits?.length ? step.hits : [routeTarget], runIn, fps) : null;
         const routeStart = placeStrike
-          ? Math.max(0, start - runIn - Math.round(fps * 0.6))
+          ? Math.max(0, start - (bombRun ? bombRun.firstLand : runIn + Math.round(fps * 0.6)))
           : step.camera ? Math.max(start, landing - Math.round(travel * 0.3)) : start;
         const invading = style === 'invade' || Boolean(step.invade);
         const routeDuration = placeStrike
@@ -2084,7 +2224,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             ? spreadSpan(routeStart)
             : Math.max(reveal, Math.round(Math.min(gap, travelFull * 1.5) * 0.8));
         const routeEasing: EasingName = strike ? 'linear' : invading ? 'steady' : 'ease-in-out-cubic';
-        stepEnd = Math.max(stepEnd, routeStart + routeDuration + (strike ? Math.round(fps * 1.4) : 0));
+        stepEnd = Math.max(stepEnd, routeStart + (bombRun ? bombRun.lastLand : routeDuration) + (strike ? Math.round(fps * 1.4) : 0));
         if (step.invade) {
           // The countries taken: as named, else those the stops after the first stand in.
           const ids = invadedCountries(step, from);
@@ -2190,9 +2330,13 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
                   // A strike on a place drops a bomb; a strike along a route fires a missile.
                   travelerIcon: step.icon ?? (placeStrike ? 'icon:aerial-bomb' : 'icon:missile'),
                   ...(placeStrike ? { trackless: true } : {}),
+                  // Already landed before the first frame: only the mark and its pulse, in step with the sequence before.
+                  ...(placeStrike && step.landedAgo != null ? { landedAgo: Math.round(step.landedAgo * fps) } : {}),
                   travelerSize: 24,
                   travelerColor: '#8A8F96',
                   travelerCount: step.iconCount ?? 1,
+                  // Each bomb's spot and when it lands (frames from the start of the run in).
+                  ...(bombRun ? { hits: bombRun.hits } : {}),
                 }
               : {}),
             exitFrame,
@@ -2203,13 +2347,38 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
         // A strike on a place breaks whatever badge stands there (a leader's portrait, a base): it cracks in
         // two as the bomb lands and the halves fall apart.
         if (placeStrike) {
-          for (const badge of badges) {
-            const near = Math.abs(badge.place.lat - routeTarget.lat) < 0.08 && Math.abs(badge.place.lon - routeTarget.lon) < 0.08;
-            const showing = badge.timing.startFrame < start && (badge.exitFrame === null || badge.exitFrame >= start - fps);
-            if (!near || !showing) continue;
-            badge.exit = 'break';
-            badge.exitFrame = start;
-            badge.exitDuration = Math.round(fps * 1.2);
+          // Where a badge stands now: where its last move took it.
+          const spotOf = (badge: (typeof badges)[number]) => badge.moveTo ?? badge.place;
+          const showingAt = (badge: (typeof badges)[number]) => badge.timing.startFrame < start && (badge.exitFrame === null || badge.exitFrame >= start - fps);
+          if (step.hits?.length) {
+            // Bombs on several spots ("hits …"): whatever stands on a hit spot (a vehicle of a convoy) burns out
+            // and fades away with the blast.
+            for (const badge of badges) {
+              const spot = spotOf(badge);
+              const hit = (bombRun?.hits ?? []).find((h) => Math.abs(spot.lat - h.lat) < 0.06 && Math.abs(spot.lon - h.lon) < 0.06);
+              if (!hit || !showingAt(badge)) continue;
+              badge.exit = 'fade';
+              // Each burns out as its own bomb lands.
+              badge.exitFrame = routeStart + (hit.land ?? 0) + 2;
+              badge.exitDuration = Math.round(fps * 0.7);
+            }
+          } else {
+            for (const badge of badges) {
+              const spot = spotOf(badge);
+              const near = Math.abs(spot.lat - routeTarget.lat) < 0.08 && Math.abs(spot.lon - routeTarget.lon) < 0.08;
+              if (!near || !showingAt(badge)) continue;
+              badge.exit = 'break';
+              badge.exitFrame = start;
+              badge.exitDuration = Math.round(fps * 1.2);
+            }
+          }
+        }
+        // The vehicles of a convoy that reached the struck spot burn out with it.
+        if (placeStrike) {
+          for (const earlier of routes.slice(0, -1)) {
+            if (!earlier.convoy || earlier.timing.startFrame >= start) continue;
+            const near = Math.abs(earlier.to.lat - routeTarget.lat) < 0.08 && Math.abs(earlier.to.lon - routeTarget.lon) < 0.08;
+            if (near && earlier.unitsUntil == null) earlier.unitsUntil = start + Math.round(fps * 0.3);
           }
         }
         // The same units moving on: a move that starts where an earlier one left its units takes them
@@ -2232,6 +2401,26 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     lastFrame = Math.max(lastFrame, landing + (step.reveal === 'spread' && step.kind === 'countries' ? spreadSpan(landing) : reveal), step.callout ? landing + reveal : 0, stepEnd, arrive);
     previousAnchor = storyStepAnchor(step) ?? previousAnchor;
   });
+
+  // "clear badges": every badge, token and portrait still on the map fades out there, with what is left of
+  // any strike (its scorch marks and pulse).
+  for (const step of steps) {
+    if (!step.clearBadges) continue;
+    const at = Math.round(step.at * fps);
+    for (const badge of badges) {
+      if (badge.timing.startFrame >= at) continue;
+      if (badge.exitFrame !== null && badge.exitFrame <= at) continue;
+      badge.exit = 'fade';
+      badge.exitFrame = at;
+      badge.exitDuration = Math.round(fps * 0.9);
+    }
+    for (const route of routes) {
+      if (route.style !== 'strike' || route.timing.startFrame >= at) continue;
+      if (route.exitFrame !== null && route.exitFrame <= at) continue;
+      route.exitFrame = at;
+      route.exitDuration = Math.round(fps * 0.9);
+    }
+  }
 
   // Every leg of an invasion stays until its last leg goes.
   for (const invasion of invasions) {
@@ -2284,4 +2473,30 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     suggestedDuration,
     warnings,
   };
+}
+
+/** How long a jet striking a place takes from the edge of the frame to its target. */
+export const STRIKE_RUN_IN_SECONDS = 2.8;
+/** How far ahead of a spot (as a share of the run in) a bomb is let go, so it falls forward onto it. */
+const STRIKE_DRIFT = 0.05;
+
+/**
+ * A bombing run: the jet flies straight from `from` through `target` at a steady speed and lets a bomb go
+ * just before it passes over each spot, so the bombs land one after another along its path. Each hit gets
+ * the frame it lands on, counted from the start of the run in; the run in itself is `runIn` frames long.
+ */
+export function strikeBombRun(from: MapPlace, target: MapPlace, spots: { lon: number; lat: number }[], runIn: number, fps: number) {
+  const cos = Math.cos((target.lat * Math.PI) / 180);
+  const dx = (target.lon - from.lon) * cos;
+  const dy = target.lat - from.lat;
+  const length2 = Math.max(1e-9, dx * dx + dy * dy);
+  const fall = Math.round(fps * 0.6);
+  const hits = spots
+    .map((spot) => {
+      // How far along the jet's path the spot lies (0 where it starts, 1 at the target).
+      const k = ((spot.lon - from.lon) * cos * dx + (spot.lat - from.lat) * dy) / length2;
+      return { lon: spot.lon, lat: spot.lat, land: Math.max(fall + 1, Math.round(runIn * (k - STRIKE_DRIFT)) + fall) };
+    })
+    .sort((a, b) => a.land - b.land);
+  return { hits, firstLand: hits[0].land, lastLand: hits[hits.length - 1].land };
 }
