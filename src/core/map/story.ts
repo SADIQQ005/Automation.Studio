@@ -1,4 +1,4 @@
-import { geoCentroid, geoDistance, geoPath } from 'd3';
+import { geoArea, geoCentroid, geoDistance, geoPath } from 'd3';
 import { findBuiltInIcon } from '../motion/icons';
 import type { GeoProjection } from 'd3';
 import type {
@@ -38,8 +38,9 @@ import { createMapProjection, globeRadius, homeView } from './geometry';
 import { OPENING_SECONDS } from './timing';
 import type { Point } from './geometry';
 import { mapAccentsFor, mapPaletteById, shade } from './palettes';
-import { findEra, findEraFeature, newShape, parseDistance, withBorderLines } from './shapes';
-import { BADGE_SIZES, PLATE_COLOR, TOKEN_FILL, TOKEN_OTHER_FILL, TOKEN_OTHER_RIM, TOKEN_OTHER_SYMBOL, TOKEN_RIM, TOKEN_SYMBOL, assetKindFromWord, flagIso, iconIsBare, newBadge, newConnector, normalizeSlug, sideColor } from './badges';
+import { findEra, findEraFeature, findEraFeatureCovering, newShape, parseDistance, withBorderLines } from './shapes';
+import { EDIT_DANGER, EDIT_WAVE } from './palettes';
+import { BADGE_SIZES, PHOTO_SQUARE_SIZE, PLATE_COLOR, TOKEN_FILL, TOKEN_OTHER_FILL, TOKEN_OTHER_RIM, TOKEN_OTHER_SYMBOL, TOKEN_RIM, TOKEN_SYMBOL, assetKindFromWord, flagIso, iconIsBare, newBadge, newConnector, normalizeSlug, sideColor } from './badges';
 
 /**
  * The story: a list of beats timed to the narration ("at 0:12, go to France
@@ -277,8 +278,20 @@ function parseBadgeRest(kind: MapBadgeKind, slug: string, rest: string, where: s
     const flag = /(?:^|\s)(?:flag|country)\s+(?:["“']([^"“”']+)["”']|(\S+))$/iu.exec(text);
     const frame = /(?:^|\s)(bare|plain|no hex|no hexagon|hex|hexagon)$/i.exec(text);
     const waves = /(?:^|\s)(waves|wave|signal)$/i.exec(text);
+    const square = /(?:^|\s)(square)$/i.exec(text);
+    const replace = /(?:^|\s)(replace|replaces|swap|succeeds)$/i.exec(text);
+    const capture = /(?:^|\s)(capture|captures|take|takes|seize|seizes)$/i.exec(text);
     const bar = /(?:^|\s)(?:bar|rising|rise)(?:\s+["“]([^"“”]+)["”])?$/iu.exec(text);
-    if (bar) {
+    if (square) {
+      request.square = true;
+      text = text.slice(0, square.index).trim();
+    } else if (capture) {
+      request.capture = true;
+      text = text.slice(0, capture.index).trim();
+    } else if (replace) {
+      request.replace = true;
+      text = text.slice(0, replace.index).trim();
+    } else if (bar) {
       request.bar = true;
       if (bar[1]) request.barLabel = bar[1].trim();
       text = text.slice(0, bar.index).trim();
@@ -328,6 +341,12 @@ function parseBadgeRest(kind: MapBadgeKind, slug: string, rest: string, where: s
 /** A badge option in any of its spellings, or null if the option is something else. */
 function parseBadgeOption(option: string, where: string, problems: string[]): MapBadgeRequest | null | 'footage' {
   const tag = BADGE_TAG.exec(option);
+  if (tag && /^(photo|archive|archival|picture|image)$/i.test(tag[1])) {
+    // An archive photo of a place or an event: a square, a little bigger than a flag.
+    const request = parseBadgeRest('portrait', tag[2], tag[3], where, problems);
+    request.square = true;
+    return request;
+  }
   if (tag) {
     const kind = assetKindFromWord(tag[1]);
     if (kind === 'footage') return 'footage';
@@ -397,6 +416,9 @@ function placeList(text: string): { places: MapPlace[]; missing: string | null }
  *   historic "German Reich" hatched   (a country from the era overlay)
  * The whole option is kept as typed so the beat writes back out unchanged.
  */
+/** Water blue for "water" lines: pipelines, rivers and canals, clear on a green country and on the dark map. */
+const WATER_BLUE = '#4FC3F7';
+
 function parseShapeOption(option: string, anchor: MapPlace | null, where: string, problems: string[]): MapShapeRequest | null {
   const match = SHAPE_WORDS.exec(option.trim());
   if (!match) return null;
@@ -414,6 +436,8 @@ function parseShapeOption(option: string, anchor: MapPlace | null, where: string
   const hatched = flag(/\b(hatched|hatch|striped)\b/gi);
   // "ribbon": a broad soft green band, like the strip of life along a coast.
   const ribbon = flag(/\bribbon\b/gi);
+  // "water": drawn in water blue, for pipelines, rivers and canals.
+  const water = flag(/\b(water|blue)\b/gi);
   const dotted = flag(/\bdotted\b/gi);
   const dashed = flag(/\bdashed\b/gi);
   const solid = flag(/\bsolid\b/gi);
@@ -438,6 +462,7 @@ function parseShapeOption(option: string, anchor: MapPlace | null, where: string
     dash,
     hatched,
     ...(ribbon ? { ribbon: true } : {}),
+    ...(water ? { water: true } : {}),
     drawSeconds,
     flow: flowing,
     ends: noEnds ? false : withEnds ? true : null,
@@ -738,8 +763,8 @@ export function parseStoryScript(text: string): StoryParseResult {
         step.lift = liftMatch[1].split(/\s*(?:,|\band\b|&)\s*/i).map((name) => name.trim()).filter(Boolean);
         continue;
       }
-      // "cross 31.0, 16.6": a red X over the badge standing on each spot.
-      const crossMatch = /^(?:cross|cross out|x)\s+(.+)$/i.exec(option.trim());
+      // "cross 31.0, 16.6" (or "cancel …"): the badge standing on each spot goes grey, drops and fades out.
+      const crossMatch = /^(?:cross|cross out|cancel|x)\s+(.+)$/i.exec(option.trim());
       if (crossMatch) {
         const spots = crossMatch[1].split(/\s*;\s*/).map((part) => resolvePlaceOrPoint(part)).filter((place): place is MapPlace => Boolean(place));
         if (spots.length === 0) problems.push(`${where}: write what to cross out as lat, lon pairs split by ";".`);
@@ -900,6 +925,11 @@ export function parseStoryScript(text: string): StoryParseResult {
           step.invade = ids;
         } else if (named) problems.push(`${where}: write the countries first (Poland | invade from Germany), or put "invade Poland" on a route such as Berlin -> Warsaw.`);
       } else if (['strike', 'strikes', 'missile strike', 'missile', 'missiles', 'hit', 'airstrike', 'air strike'].includes(key)) step.routeStyle = 'strike';
+      else if (['blast', 'explodes', 'explode', 'explosion', 'blows up'].includes(key)) {
+        // An explosion on the place at the beat's time with no jet flying in (an airliner blown up in the air).
+        step.routeStyle = 'strike';
+        step.blastOnly = true;
+      }
       else if (/^(?:3d|tilt|tilted|perspective|lean)(?:\s+(\d+(?:\.\d+)?))?$/.test(key)) {
         const degrees = /(\d+(?:\.\d+)?)$/.exec(key);
         // Up to about 50 degrees the leaned map still reaches the top of the frame.
@@ -913,10 +943,12 @@ export function parseStoryScript(text: string): StoryParseResult {
       else if (['advance', 'attack', 'offensive', 'push', 'arrow'].includes(key)) step.routeStyle = 'advance';
       else if (['retreat', 'withdraw', 'withdrawal', 'fall back'].includes(key)) step.routeStyle = 'retreat';
       else if (['clear', 'clear previous', 'clear all', 'new subject'].includes(key)) step.clearPrevious = true;
+      else if (['unlight', 'go dark', 'lights off', 'light off'].includes(key)) step.unlight = true;
       else if (['keep previous', 'keep all', 'keep badges', 'add'].includes(key)) step.keepPrevious = true;
       else if (['keep camera', 'stay', 'no camera', 'hold'].includes(key)) step.camera = false;
       else if (['follow', 'go', 'move camera', 'camera'].includes(key)) explicitCamera = true;
       else if (['no highlight', 'no fill', 'camera only', 'look'].includes(key)) step.highlight = false;
+      else if (['danger', 'tension', 'threat', 'hostile', 'red', 'enemy'].includes(key)) step.danger = true;
       else if (['no labels', 'no label', 'unlabelled', 'unlabeled', 'no names'].includes(key)) {
         step.showLabels = false;
         step.hideLabels = true;
@@ -1005,6 +1037,8 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
         if (badge.bare === true) parts.push('bare');
         if (badge.bare === false) parts.push('hex');
         if (badge.waves) parts.push('waves');
+        if (badge.replace) parts.push('replace');
+        if (badge.capture) parts.push('capture');
         if (badge.bar) parts.push(badge.barLabel ? `bar "${badge.barLabel}"` : 'bar');
         if (badge.entrance) parts.push(badge.entrance);
         options.push(parts.join(' '));
@@ -1017,9 +1051,11 @@ export function storyScriptFromSteps(steps: MapStoryStep[], headlines: MapHeadli
       for (const shape of step.shapes ?? []) options.push(shape.at);
       if (step.era) options.push(`era ${step.era}`);
       if (step.clearPrevious) options.push('clear');
+      if (step.unlight) options.push('unlight');
       if (step.keepPrevious) options.push('keep previous');
       if (step.fadeAfter) options.push(`fade after ${step.fadeAfter}s`);
       if (step.landedAgo != null) options.push(`landed ${step.landedAgo}s ago`);
+      if (step.blastOnly) options.push('blast');
       if (step.markedAgo != null) options.push(`marked ${step.markedAgo}s ago`);
       if (step.travelSeconds) options.push(`pan over ${step.travelSeconds}s`);
       if (step.hits?.length) options.push(`hits ${step.hits.map((spot) => `${spot.lat}, ${spot.lon}`).join('; ')}`);
@@ -1550,13 +1586,29 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     }
   }
   /** Each country's outline in the beat's era (Poland in 1938 reached further east than today). */
+  // A country the era names some other way is taken only when it is the same country by size: an era that
+  // merges it with a neighbour (historical-basemaps' 1938 "Mesopotamia (GB)" holds Iraq and Transjordan as one)
+  // would light land that was never part of it.
+  const sameSizeEraFeature = <T extends { polygons: [number, number][][][] }>(feature: T | null, id: string): T | null => {
+    if (!feature) return null;
+    const sphereArea = (polygons: [number, number][][][]) => {
+      const area = geoArea({ type: 'MultiPolygon', coordinates: polygons } as never);
+      return Math.min(area, 4 * Math.PI - area);
+    };
+    const modern = sphereArea(mainPolygonsLonLat(id) as [number, number][][][]);
+    const ratio = sphereArea(feature.polygons) / Math.max(1e-9, modern);
+    return ratio > 0.85 && ratio < 1.15 ? feature : null;
+  };
   const eraShapesFor = (ids: string[], index: number): Record<string, [number, number][][][]> | undefined => {
     const era = eraAtStep[index];
     if (!era) return undefined;
     const out: Record<string, [number, number][][][]> = {};
     for (const id of ids) {
       const name = countryById(id)?.name;
-      const feature = name ? findEraFeature(era, name) : null;
+      // By name first; failing that, the era's country standing in the same place at about the same size
+      // (historical-basemaps calls 1938 Iraq "Mesopotamia (GB)"), so the fill always meets that year's border lines.
+      const named = name ? findEraFeature(era, name) : null;
+      const feature = named ?? sameSizeEraFeature(findEraFeatureCovering(era, mainPolygonsLonLat(id) as [number, number][][][]), id);
       if (feature) out[id] = feature.polygons;
     }
     return Object.keys(out).length > 0 ? out : undefined;
@@ -1773,7 +1825,8 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     // Every beat names what it shows (the story can turn that off; a beat can say "no labels").
     const labelsOn = !step.hideLabels && (step.showLabels || story.labelBeats !== false);
     const colorIndex = step.colorIndex ?? (story.colorMode === 'cycle' ? colorTurn : 0);
-    const color = cycle[colorIndex % cycle.length];
+    // "danger" (or "tension"): the beat's country, town and rings go the pinkish red instead of green.
+    const color = step.danger ? EDIT_DANGER : cycle[colorIndex % cycle.length];
     const primary = color === accents.highlight;
     const exitRaw =
       story.previous === 'fade' && next
@@ -1790,13 +1843,21 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     // The same countries already lit (a run of beats on one subject): keep that fill on rather than
     // laying a second one over it, which would darken the country a little more with every beat.
     const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
+    // "unlight": these countries go dark in the fill an earlier beat lit them in; nothing new is lit.
+    if (step.kind === 'countries' && step.unlight) {
+      for (const id of step.countryIds) {
+        const lit = [...highlights].reverse().find((item) => item.countryIds.includes(id) && (item.exitFrame === null || item.exitFrame > start) && item.countryExits?.[id] === undefined);
+        if (lit) lit.countryExits = { ...(lit.countryExits ?? {}), [id]: start };
+        else warnings.push(`Beat at ${step.at}s: "unlight" found no lit ${countryById(id)?.name ?? id} to turn off.`);
+      }
+    }
     const alreadyLit =
-      step.kind === 'countries' && step.highlight && !step.label
+      step.kind === 'countries' && step.highlight && !step.label && !step.unlight
         ? highlights.find((item) => sameIds(item.countryIds, step.countryIds) && (item.exitFrame === null || item.exitFrame >= start))
         : undefined;
     if (alreadyLit) {
       alreadyLit.exitFrame = exitFrame === null || alreadyLit.exitFrame === null ? null : Math.max(alreadyLit.exitFrame, exitFrame);
-    } else if (step.kind === 'countries' && step.highlight && step.countryIds.length > 0 && !(step.shapes ?? []).some((shape) => shape.historic)) {
+    } else if (step.kind === 'countries' && step.highlight && !step.unlight && step.countryIds.length > 0 && !(step.shapes ?? []).some((shape) => shape.historic)) {
       // (A beat with a "historic" country shows that instead of today's outline.)
       const single = step.countryIds.length === 1;
       highlights.push(
@@ -1867,7 +1928,9 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           { ...step.place, label: step.label || step.place.label },
           {
             id: `${STORY_PREFIX}mk-${index}`,
-            color: step.colorIndex !== null ? color : accents.marker,
+            color: step.danger || step.colorIndex !== null ? color : accents.marker,
+            // Rings going out from the town: ink, or the danger red on a tense beat.
+            pulseColor: step.danger ? EDIT_DANGER : EDIT_WAVE,
             // A town reads like a wall map: a small dot and its name in italics beside it, printed on the land.
             size: 13,
             pulse: true,
@@ -1990,9 +2053,11 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           // A historical country is lit as solidly as any other country; a drawn zone sits a little lighter.
           ...(request.historic ? { fillOpacity: 0.9 } : request.kind === 'area' ? { fillOpacity: 0.6 } : {}),
           radiusKm: request.radiusKm,
-          color: step.colorIndex !== null ? color : request.kind === 'area' || request.kind === 'ring' ? (request.historic ? accents.highlight : accents.route) : '#1A1A1A',
+          // On a danger beat a drawn ring or zone is the pinkish danger red (a cordon closing round a place).
+          color: step.danger && (request.kind === 'area' || request.kind === 'ring') && !request.historic ? EDIT_DANGER : step.colorIndex !== null ? color : request.kind === 'area' || request.kind === 'ring' ? (request.historic ? accents.highlight : accents.route) : '#1A1A1A',
           hatched: request.hatched,
           ...(request.ribbon ? { ribbon: true, color: accents.highlight } : {}),
+          ...(request.water ? { color: WATER_BLUE, width: 10 } : {}),
           ...(request.dash ? { dash: request.dash } : {}),
           showLength: request.kind === 'measure' ? request.showLength !== false : false,
           ...(request.flow ? { flow: true } : {}),
@@ -2032,7 +2097,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
         const sideTone = side === 'neutral' ? null : request.side === null && step.colorIndex !== null ? color : sideColor(side, accents);
         // The usual size for the kind, times the story's badge size, a crowd shrink and the beat's own word.
         const crowd = story.badgeCrowdShrink === false ? 1 : crowdScale(requests.length);
-        const size = Math.round(BADGE_SIZES[request.kind] * (story.badgeScale ?? 1) * crowd * (request.scale ?? 1));
+        const size = Math.round((request.square && request.kind !== 'flag' ? PHOTO_SQUARE_SIZE : BADGE_SIZES[request.kind]) * (story.badgeScale ?? 1) * crowd * (request.scale ?? 1));
         // Badges sharing the beat's place stand side by side; a site or plate there pushes them aside.
         const row = onAnchor.indexOf(request);
         const shared = row >= 0 ? onAnchor.length : 1;
@@ -2065,7 +2130,19 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           }
           return;
         }
-        const startFrame = handover ? start : landing + b * stagger;
+        // "replace": whatever badge stands on this spot goes as this one comes in, a beat later.
+        let replaced = false;
+        if (request.replace && !handover) {
+          for (const other of badges) {
+            const there = samePlace(other.moveTo ?? other.place, place) || (Math.abs((other.moveTo ?? other.place).lon - place.lon) < 0.05 && Math.abs((other.moveTo ?? other.place).lat - place.lat) < 0.05);
+            if (!there || other.timing.startFrame >= start || (other.exitFrame !== null && other.exitFrame <= start)) continue;
+            other.exit = 'flip';
+            other.exitFrame = start;
+            other.exitDuration = fadeOut;
+            replaced = true;
+          }
+        }
+        const startFrame = handover ? start : replaced ? start + fadeOut : landing + b * stagger;
         let builtIn: string | null = null;
         if (request.kind === 'flag') builtIn = flagIso(request.slug);
         if (request.kind === 'icon') builtIn = findBuiltInIcon(request.slug.replace(/-/g, ' '))?.id ?? findBuiltInIcon(request.slug)?.id ?? null;
@@ -2093,15 +2170,19 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
             offsetY,
             side,
             // A portrait's rim is a deeper shade of its side, so it keeps an edge over a country in the same colour.
-            rimColor: request.kind === 'org' ? '#FFFFFF' : request.kind === 'icon' ? (other ? TOKEN_OTHER_RIM : TOKEN_RIM) : sideTone ? shade(sideTone, -0.3) : '#D9B44A',
+            rimColor: request.kind === 'org' || request.kind === 'flag' ? '#FFFFFF' : request.kind === 'icon' ? (other ? TOKEN_OTHER_RIM : TOKEN_RIM) : sideTone ? shade(sideTone, -0.3) : '#D9B44A',
             // A bare weapon or vehicle takes its side's colour (olive when it has none); every other icon is a
             // small token: charcoal for the story's own side, off-white for the other side.
             fillColor: request.kind === 'icon' ? (bare ? (sideTone ?? UNIT_COLOR) : other ? TOKEN_OTHER_FILL : TOKEN_FILL) : (sideTone ?? '#D9B44A'),
             bare,
-            ...(request.waves ? { waves: true } : {}),
+            ...(request.waves ? { waves: true, waveColor: step.danger ? EDIT_DANGER : EDIT_WAVE } : {}),
+            // Flags and archive photos stand as squares; people, organisations and tokens stay hexagons.
+            ...(request.kind === 'flag' || request.square ? { sides: 4 } : {}),
+            // A flag stands clean: a thin white edge, no glow.
+            ...(request.kind === 'flag' ? { halo: false, rimWidth: 2 } : {}),
             ...(request.bar ? { barFrame: startFrame + badgeIn, ...(request.barLabel ? { barLabel: request.barLabel } : {}) } : {}),
             iconColor: other ? TOKEN_OTHER_SYMBOL : TOKEN_SYMBOL,
-            entrance: request.entrance ?? rotated,
+            entrance: request.entrance ?? (replaced ? 'flip' : rotated),
             plateEntrance: PLATE_ENTRANCES[turn % PLATE_ENTRANCES.length],
             exit: siteFade !== null ? 'fade' : BADGE_EXITS[turn % BADGE_EXITS.length],
             // A map that opens close ("map | start close") has its opening badges already standing on the first frame.
@@ -2124,6 +2205,21 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           }),
         );
         stepEnd = Math.max(stepEnd, startFrame + badgeIn + (request.moveTo ? moveFrames : 0));
+        // "capture": whatever other badge stands where this one is going fades away as it arrives.
+        if (request.capture && request.moveTo) {
+          const mover = badges[badges.length - 1];
+          const arrival = (mover.moveStart ?? startFrame) + (mover.moveFrames ?? 0);
+          const dest = request.moveTo;
+          for (const other of badges) {
+            if (other === mover) continue;
+            const spot = other.moveTo ?? other.place;
+            if (Math.abs(spot.lat - dest.lat) > 0.08 || Math.abs(spot.lon - dest.lon) > 0.08) continue;
+            if (other.timing.startFrame >= arrival || (other.exitFrame !== null && other.exitFrame <= arrival)) continue;
+            other.exit = 'fade';
+            other.exitFrame = Math.max(other.timing.startFrame + 1, arrival - Math.round(fps * 0.2));
+            other.exitDuration = Math.round(fps * 0.7);
+          }
+        }
       });
     }
 
@@ -2196,13 +2292,14 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
           {
             id: `${STORY_PREFIX}pl-${index}`,
             shape: 'none',
-            color: '#FFFFFF',
+            // On a danger beat the ring and its burst are the danger red (gunfire, an attack); otherwise white.
+            color: step.danger ? EDIT_DANGER : '#FFFFFF',
             size: 84,
             pulse: true,
             pulseStyle: step.pulse === 'burst' ? 'burst' : 'dashed',
             pulseSpeed: 1.6,
             pulseScale: 2.4,
-            pulseColor: '#FFFFFF',
+            pulseColor: step.danger ? EDIT_DANGER : '#FFFFFF',
             showLabel: false,
             timing: { startFrame: landing, durationInFrames: 1, easing: 'linear' },
             exitFrame: pulseExit,
@@ -2399,6 +2496,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
                   ...(placeStrike ? { trackless: true } : {}),
                   // Already landed before the first frame: only the mark and its pulse, in step with the sequence before.
                   ...(placeStrike && step.landedAgo != null ? { landedAgo: Math.round(step.landedAgo * fps) } : {}),
+                  ...(placeStrike && step.blastOnly ? { blastOnly: true } : {}),
                   travelerSize: 24,
                   travelerColor: '#8A8F96',
                   travelerCount: step.iconCount ?? 1,
@@ -2489,7 +2587,7 @@ export function buildMapStory(content: MapContent, canvas: CanvasSettings, story
     }
   }
 
-  // "cross 31.0, 16.6": the badge standing on each spot gets a red X drawn over it at the beat.
+  // "cross 31.0, 16.6": the badge standing on each spot is cancelled at the beat (grey, drop, fade out).
   for (const step of steps) {
     if (!step.cross?.length) continue;
     const at = Math.round(step.at * fps);

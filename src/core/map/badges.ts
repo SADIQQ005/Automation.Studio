@@ -29,7 +29,9 @@ export const BADGE_KIND_LABELS: Record<MapBadgeKind, string> = {
 };
 
 /** Default sizes in pixels at 1080p: people and organisations largest; icons are small tokens. */
-export const BADGE_SIZES: Record<MapBadgeKind, number> = { portrait: 166, org: 166, flag: 140, icon: 88 };
+export const BADGE_SIZES: Record<MapBadgeKind, number> = { portrait: 166, org: 166, flag: 96, icon: 70 };
+/** An archive photo of a place or event stands as a square a little bigger than a flag. */
+export const PHOTO_SQUARE_SIZE = 140;
 
 /**
  * Icon tokens: small hexagons standing on the map like counters on a war-game board, a light symbol on a
@@ -46,7 +48,8 @@ export const TOKEN_OTHER_SYMBOL = '#161817';
 export const BADGE_GOLD = '#D9B44A';
 export const BADGE_ICON_FILL = '#5A463C';
 export const BADGE_ICON_COLOR = '#F2C230';
-export const PLATE_COLOR = '#111111';
+/** Name plates and words laid on the map: one dark rounded tag, white letters. */
+export const PLATE_COLOR = '#26272A';
 
 let badgeCounter = 0;
 const nextId = (prefix: string) => {
@@ -131,6 +134,11 @@ export function badgePoints(width: number, sides: number): string {
 }
 
 export function badgeCorners(width: number, sides: number): [number, number][] {
+  // Four sides: an upright square (flags and archive photos), a little inside the hexagon's width.
+  if (Math.round(sides) === 4) {
+    const h = width * 0.42;
+    return [[-h, -h], [h, -h], [h, h], [-h, h]];
+  }
   const n = Math.max(5, Math.min(8, Math.round(sides)));
   const r = width / 2;
   const points: [number, number][] = [];
@@ -143,6 +151,7 @@ export function badgeCorners(width: number, sides: number): [number, number][] {
 
 /** The perimeter of the badge outline, for drawing the rim on. */
 export function badgePerimeter(width: number, sides: number): number {
+  if (Math.round(sides) === 4) return width * 0.42 * 8;
   const n = Math.max(5, Math.min(8, Math.round(sides)));
   return n * width * Math.sin(Math.PI / n);
 }

@@ -98,6 +98,7 @@ function servePictures(url: string, res: import('node:http').ServerResponse): bo
 const ROUTES: { prefix: string; module: string; handler: string }[] = [
   { prefix: '/api/render', module: '/server/renderApi.ts', handler: 'handleRenderRequest' },
   { prefix: '/api/media', module: '/server/mediaApi.ts', handler: 'handleMediaRequest' },
+  { prefix: '/api/footage', module: '/server/mediaApi.ts', handler: 'handleFootageRequest' },
 ];
 
 export function renderServerPlugin(): Plugin {

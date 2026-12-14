@@ -198,6 +198,7 @@ export const assetRefSchema = z.object({
   height: z.number().nullable(),
   dataUrl: z.string().nullable().default(null),
   bytes: z.number().int().min(0).nullable().default(null),
+  duration: z.number().min(0).nullable().optional(),
 });
 
 export const exportSettingsSchema = z.object({
@@ -267,6 +268,7 @@ export const chartLookSchema = z.object({
   lineWidth: z.number().min(1).max(30).default(chartLookDefaults.lineWidth),
   endLabelNames: z.boolean().default(chartLookDefaults.endLabelNames),
   verticalGridlines: z.boolean().default(chartLookDefaults.verticalGridlines),
+  lineStyle: z.enum(['labelled', 'classic']).optional(),
   barRadius: z.number().min(0).max(60).default(chartLookDefaults.barRadius),
   sliceGap: z.number().min(0).max(30).default(chartLookDefaults.sliceGap),
 });
@@ -650,6 +652,7 @@ export const mapHighlightSchema = z.object({
   spreadReach: z.number().min(0).max(1).optional(),
   eraId: z.string().optional(),
   eraShapes: z.record(z.string(), z.array(z.array(z.array(z.tuple([z.number(), z.number()]))))).optional(),
+  countryExits: z.record(z.string(), z.number()).optional(),
   areaShape: z.boolean().optional(),
   spreadOrigin: mapPlaceSchema.nullable().default(null),
   spreadAngle: z.number().min(-360).max(720).default(0),
@@ -742,6 +745,7 @@ export const mapRouteSchema = z.object({
   holdTraveler: z.boolean().optional(),
   unitsUntil: z.number().nullable().optional(),
   landedAgo: z.number().nullable().optional(),
+  blastOnly: z.boolean().optional(),
   hits: z.array(z.object({ lon: z.number(), lat: z.number(), land: z.number().optional() })).nullable().optional(),
   hideLine: z.boolean().optional(),
   labelStops: z.boolean().optional(),
@@ -878,7 +882,7 @@ export const mapBadgeSchema = z.object({
   offsetX: z.number().default(0),
   offsetY: z.number().default(0),
   size: z.number().min(20).max(600).default(166),
-  sides: z.number().int().min(5).max(8).default(6),
+  sides: z.number().int().min(4).max(8).default(6),
   side: badgeSideSchema.default('a'),
   rimColor: hexColor.default('#D6453D'),
   rimWidth: z.number().min(0).max(30).default(3),
@@ -899,6 +903,7 @@ export const mapBadgeSchema = z.object({
   enabled: z.boolean().default(true),
   crossFrame: z.number().nullable().optional(),
   waves: z.boolean().optional(),
+  waveColor: z.string().optional(),
   barFrame: z.number().nullable().optional(),
   barLabel: z.string().optional(),
 });
@@ -937,6 +942,7 @@ export const mapBadgeRequestSchema = z.object({
   country: z.string().nullable().optional(),
   scale: z.number().min(0.2).max(3).nullable().optional(),
   bare: z.boolean().nullable().optional(),
+  square: z.boolean().nullable().optional(),
 });
 
 export const mapLinkRequestSchema = z.object({
@@ -978,9 +984,11 @@ export const mapStoryStepSchema = z.object({
   pulsePlace: mapPlaceSchema.nullable().optional(),
   plate: z.string().nullable().optional(),
   clearPrevious: z.boolean().optional(),
+  unlight: z.boolean().optional(),
   keepPrevious: z.boolean().optional(),
   fadeAfter: z.number().positive().optional(),
   landedAgo: z.number().nonnegative().optional(),
+  blastOnly: z.boolean().optional(),
   wall: z.object({ lat: z.number(), lon: z.number(), size: z.number().positive().optional() }).optional(),
   markedAgo: z.number().nonnegative().optional(),
   travelSeconds: z.number().positive().optional(),
@@ -1001,6 +1009,7 @@ export const mapStoryStepSchema = z.object({
   iconCount: z.number().int().min(1).max(6).optional(),
   spreadSeconds: z.number().min(0.5).max(120).nullable().optional(),
   hideLabels: z.boolean().optional(),
+  danger: z.boolean().optional(),
   shapes: z.array(mapShapeRequestSchema).optional(),
   era: z.string().nullable().optional(),
 });
@@ -1275,11 +1284,40 @@ export const motionElementSchema = z.object({
     .optional(),
   countryId: z.string().optional(),
   hexSize: z.number().optional(),
-  hexItems: z.array(z.object({ assetId: z.string().nullable(), label: z.string(), delay: z.number() })).optional(),
+  hexItems: z.array(z.object({ assetId: z.string().nullable(), label: z.string(), delay: z.number(), note: z.string().optional(), noteAt: z.number().optional() })).optional(),
+  hexIcons: z.array(z.object({ icon: z.string(), label: z.string(), at: z.number().nullable(), note: z.string().optional() })).optional(),
+  hexIconsAppear: z.boolean().optional(),
+  hexChapter: z.boolean().optional(),
+  hexBlur: z.number().min(0).max(80).optional(),
   hexSplit: z
     .object({ countryId: z.string(), label: z.string(), share: z.number(), assetId: z.string().nullable(), otherLabel: z.string(), to: z.number().nullable().optional(), at: z.number().nullable().optional() })
     .optional(),
+  hexTree: z
+    .object({
+      title: z.string(),
+      rows: z.array(z.number().int().min(1).max(8)).min(1).max(5),
+      labels: z.array(z.string()),
+      pictures: z.array(z.string().nullable()),
+      top: z.string().optional(),
+      suspects: z.array(z.tuple([z.number().int(), z.number().int()])),
+      suspectAt: z.number().nullable(),
+      replaceAt: z.number().nullable(),
+      cellsAt: z.number().nullable(),
+      cells: z.number().int().min(1).max(6),
+      cellsLabel: z.string().optional(),
+      names: z.array(z.string()).optional(),
+      fresh: z.string().optional(),
+    })
+    .optional(),
+  hexTally: z
+    .object({ title: z.string(), total: z.number().int().min(10).max(600), totalLabel: z.string().optional(), out: z.number().int().min(0), outLabel: z.string().optional(), outAt: z.number().nullable(), red: z.number().int().min(0), redLabel: z.string().optional(), redAt: z.number().nullable(), green: z.number().int().min(0), greenLabel: z.string().optional(), greenAt: z.number().nullable(), fallAt: z.number().nullable() })
+    .optional(),
+  hexHall: z
+    .object({ title: z.string(), note: z.string().optional(), seats: z.number().int().min(20).max(600), picture: z.string().nullable(), calls: z.array(z.number().min(0)), dreadAt: z.number().nullable(), camera: z.boolean().optional() })
+    .optional(),
   hexNote: z.string().optional(),
+  hexRed: z.boolean().optional(),
+  hexTitles: z.array(z.object({ text: z.string(), at: z.number() })).optional(),
   hexRank: z.object({ from: z.string(), to: z.string(), at: z.number() }).optional(),
   compareItems: z.array(z.object({ name: z.string(), size: z.string(), countryId: z.string().optional(), polygons: z.array(z.array(z.array(z.array(z.number())))).optional() })).optional(),
   crossAt: z.number().min(0).nullable().optional(),
@@ -1329,8 +1367,12 @@ export const motionElementSchema = z.object({
           x: z.number().min(-0.5).max(1.5).default(0.5),
           height: z.number().min(0.05).max(2).default(0.9),
           fill: z.boolean().default(false),
+          from: z.number().min(0).optional(),
+          speed: z.number().min(0.1).max(8).optional(),
         }),
       ),
+      separate: z.boolean().optional(),
+      backdrop: z.boolean().optional(),
       move: z.string().default('push-in'),
       strength: z.number().min(0).max(4).default(1),
       grade: z.string().default('film'),
@@ -1345,7 +1387,7 @@ export const motionElementSchema = z.object({
       outro: z.object({ kind: z.string(), seconds: z.number().min(0).max(10), direction: z.enum(['left', 'right', 'up', 'down']) }).optional(),
       focusX: z.number().min(0).max(1).optional(),
       focusY: z.number().min(0).max(1).optional(),
-      layout: z.enum(['split', 'grid', 'inset', 'letterbox', 'map', 'chart', 'timeline', 'article']).optional(),
+      layout: z.enum(['split', 'grid', 'inset', 'letterbox', 'map', 'chart', 'timeline', 'article', 'vintage', 'matchcut']).optional(),
       article: z.any().optional(),
       scene: z.any().optional(),
       rows: z.boolean().optional(),
@@ -1356,6 +1398,7 @@ export const motionElementSchema = z.object({
       bars: z.number().min(1).max(4).optional(),
       pull: z.boolean().optional(),
       defocus: z.boolean().optional(),
+      censor: z.union([z.boolean(), z.literal('light')]).optional(),
       sweep: z.boolean().optional(),
     })
     .optional(),

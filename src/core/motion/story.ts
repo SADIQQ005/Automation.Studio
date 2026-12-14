@@ -16,6 +16,8 @@ import type { MapStateLabel, MapStateShape, MapStoryStep, MapEra,
   MotionLoop,
   MotionPalette,
   MotionTextStyle,
+  MatchCutDirection,
+  VintageAspect,
 } from '../types';
 import { anchorAt, anchorTo, newMotionElement } from './defaults';
 import { elementBox, lastMotionSecond } from './animate';
@@ -23,7 +25,8 @@ import { BUILT_IN_ICONS, findBuiltInIcon, isBuiltInIcon } from './icons';
 import { FONT_FACES, FONT_PAIRS, findFontFace, findFontPair } from '../fonts';
 import { findFlag } from '../infographic/flags';
 import { findCountry } from '../map/data';
-import { editChartProject, editMapProject, editTimelineProject, findStateShape } from './embeds';
+import { MATCH_CUT_STYLE_WORDS, editChartProject, editMapProject, editMatchCutProject, editTimelineProject, editVintageProject, findStateShape } from './embeds';
+import type { EditMatchCutOptions, EditVintageOptions } from './embeds';
 import { parseCounterTarget } from '../text/counter';
 
 /** Everything the story builds carries this prefix, so a rebuild replaces only its own work. */
@@ -379,7 +382,38 @@ export function addParagraph(page: MotionArticle, text: string, at: number) {
 }
 
 /** A shot that fills the frame (one picture, a parallax, a split screen or a collage), as against an inset or bars. */
-const FULL_LAYOUTS = new Set(['split', 'grid', 'map', 'chart', 'timeline', 'article']);
+const FULL_LAYOUTS = new Set(['split', 'grid', 'map', 'chart', 'timeline', 'article', 'vintage', 'matchcut']);
+
+/** Old-film looks a "vintage" beat can name, and the preset each stands for. */
+const VINTAGE_PRESET_WORDS: Record<string, string> = {
+  silent: 'silent-1920s',
+  'silent film': 'silent-1920s',
+  '1920s': 'silent-1920s',
+  newsreel: 'newsreel-1940s',
+  '1940s': 'newsreel-1940s',
+  'archival tv': 'archival-television',
+  'archival television': 'archival-television',
+  broadcast: 'archival-television',
+  faded: 'faded-photo',
+  'faded photo': 'faded-photo',
+  sepia: 'sepia-archive',
+  'sepia archive': 'sepia-archive',
+  bw: 'clean-bw',
+  'black and white': 'clean-bw',
+  'clean bw': 'clean-bw',
+  worn: 'worn-reel',
+  'worn reel': 'worn-reel',
+};
+
+const TIME_PATTERN = '(\\d+:\\d{1,2}(?:\\.\\d+)?|\\d+(?:\\.\\d+)?s?)';
+/** "from 0:12", or "from 0:03 0:10" for the first and second clip of a split or a match cut. */
+const FROM_PATTERN = new RegExp(`^(?:from|start at|starts at|trim)\\s+${TIME_PATTERN}(?:\\s*(?:,|and|then)?\\s*${TIME_PATTERN})?$`);
+/** "speed 0.5", "speed 2x", "slow motion". */
+const readClipSpeed = (key: string): number | null => {
+  if (key === 'slow motion' || key === 'slow-mo' || key === 'slowmo') return 0.5;
+  const match = /^(?:speed|playback)\s+(\d+(?:\.\d+)?)x?$/.exec(key);
+  return match ? Math.max(0.1, Math.min(8, Number(match[1]))) : null;
+};
 const isFullShot = (element: MotionElement) => element.kind === 'parallax' && (!element.parallax?.layout || FULL_LAYOUTS.has(element.parallax.layout));
 
 /** Grade words a beat may use, and the names they stand for. */
@@ -720,6 +754,7 @@ export function buildMotionStory(
     let placement: Placement = { kind: 'auto' };
     let enter: MotionEnter | null = null;
     let enterSeconds: number | null = null;
+    let blurAmount: number | null = null;
     let loop: MotionLoop | null = null;
     let alias: string | null = null;
     let sizeWidth: number | null = null;
@@ -733,6 +768,8 @@ export function buildMotionStory(
     let pulseStrength: number | null = null;
     let pictureName: string | null = null;
     let nextAfter: number | null = null;
+    let notesAt: number[] = [];
+    const postcardTitles: { text: string; at: number }[] = [];
     let rankChange: { from: string; to: string; at: number } | null = null;
     let carried: string | null = null;
     let stagger: number | null = null;
@@ -746,6 +783,10 @@ export function buildMotionStory(
     let grade: string | null = null;
     let parallaxTitle: string | null = null;
     let parallaxCaption: string | null = null;
+    // Video clips: where in each clip the shot starts, and how fast it plays.
+    let clipFrom: number | null = null;
+    let clipFrom2: number | null = null;
+    let clipSpeed: number | null = null;
     const layout: MotionParallax['layout'] =
       command === 'splitscreen' || command === 'split-screen' || command === 'versus' ? 'split'
       : command === 'collage' || command === 'mosaic' || command === 'contact' ? 'grid'
@@ -754,6 +795,8 @@ export function buildMotionStory(
       : command === 'chart' || command === 'graph' ? 'chart'
       : command === 'timeline' || command === 'years' ? 'timeline'
       : ARTICLE_WORDS.has(command) ? 'article'
+      : command === 'vintage' || command === 'old-film' || command === 'archive-film' ? 'vintage'
+      : command === 'matchcut' || command === 'match-cut' ? 'matchcut'
       : undefined;
     const isScene = layout === 'map' || layout === 'chart' || layout === 'timeline' || layout === 'article';
     const articleBits: { by?: string; date?: string; section?: string; tilt?: MotionArticle['tilt']; paper?: boolean } = {};
@@ -766,12 +809,35 @@ export function buildMotionStory(
     let transition: MotionTransition | null = null;
     let focus: { x: number; y: number } | null = null;
     const flags = new Set<string>();
-    for (const option of optionParts) {
+    // A hierarchy reads its own options (rows, labels, suspect…), so they are not checked here.
+    for (const option of command === 'hierarchy' || command === 'org-chart' || command === 'hall' || command === 'seating' || command === 'tally' || command === 'headcount' || layout === 'vintage' || layout === 'matchcut' ? [] : optionParts) {
       const key = option.toLowerCase().replace(/\s+/g, ' ').trim();
       if (!key) continue;
       // "end | dip" reads its own options.
       if (command === 'end' || command === 'out') continue;
+      // "postcard … | titles "PRESIDENT" at 2.7s; "CHAIRMAN" at 5.4s": titles listed under the name, each at its own second.
+      if ((command === 'hexagon' || command === 'postcard' || command === 'hex') && /^titles?\s/.test(key)) {
+        for (const match of option.trim().matchAll(/["“]([^"”]+)["”]\s*(?:at\s*(\d+(?:\.\d+)?)\s*s?)?/g)) postcardTitles.push({ text: match[1], at: match[2] ? Number(match[2]) : 1.5 + postcardTitles.length });
+        continue;
+      }
+      // "postcard … | red": the name under the postcard in red.
+      if ((command === 'hexagon' || command === 'postcard' || command === 'hex') && ['red', 'red name', 'in red'].includes(key)) {
+        flags.add('red');
+        continue;
+      }
       if (isParallax) {
+        // A video clip: where in it the shot starts, and its speed.
+        const fromMatch = FROM_PATTERN.exec(key);
+        if (fromMatch) {
+          clipFrom = parseTime(fromMatch[1]);
+          clipFrom2 = fromMatch[2] ? parseTime(fromMatch[2]) : null;
+          continue;
+        }
+        const speed = readClipSpeed(key);
+        if (speed !== null) {
+          clipSpeed = speed;
+          continue;
+        }
         // Camera moves, grades, strength and the words that float inside the shot.
         const move = PARALLAX_MOVES[key];
         const cut = readTransition(key);
@@ -800,7 +866,7 @@ export function buildMotionStory(
             stopYear = stopMatch[1];
             continue;
           }
-          if (['counter', 'strip', 'stack', 'cards'].includes(key)) {
+          if (['counter', 'strip', 'stack', 'cards', 'classic'].includes(key)) {
             flags.add(key);
             continue;
           }
@@ -834,7 +900,7 @@ export function buildMotionStory(
         else if (strengthWord) depthStrength = Math.min(3, Number(strengthWord[1]));
         else if (titleMatch) parallaxTitle = titleMatch[1];
         else if (captionMatch) parallaxCaption = captionMatch[1];
-        else if (['no grain', 'no dust', 'no shake', 'leak', 'light leak', 'fog', 'smoke', 'haze', 'handheld', 'dust', 'still', 'focus pull', 'pull focus', 'rack focus', 'defocus', 'blur out', 'sweep', 'light sweep', 'shine', 'across', 'stacked', 'rows', 'left', 'right', 'top left', 'top right', 'bottom left', 'bottom right', 'big', 'small', 'separate', 'layered', 'backdrop', 'blurred', 'soft background'].includes(key)) flags.add(key);
+        else if (['no grain', 'no dust', 'no shake', 'leak', 'light leak', 'fog', 'smoke', 'haze', 'handheld', 'dust', 'still', 'focus pull', 'pull focus', 'rack focus', 'defocus', 'blur out', 'sweep', 'light sweep', 'shine', 'across', 'stacked', 'rows', 'left', 'right', 'top left', 'top right', 'bottom left', 'bottom right', 'big', 'small', 'separate', 'layered', 'backdrop', 'blurred', 'soft background', 'censor', 'censored', 'blur violence', 'censor light', 'light censor'].includes(key)) flags.add(key);
         if (move || gradeMatch || strengthWord || titleMatch || captionMatch || flags.has(key)) continue;
       }
       const rel = /^(below|under|above|over|left of|right of)\s+(.+)$/.exec(key);
@@ -853,10 +919,17 @@ export function buildMotionStory(
       const strengthMatch = /^strength\s+(\d+(?:\.\d+)?)$/.exec(key);
       const pictureMatch = /^(?:image|photo|picture|pictures)\s+["“]?(.+?)["”]?$/i.exec(option.trim());
       const nextMatch = /^(?:second|next|then)\s+(?:after|in)\s+(\d+(?:\.\d+)?)\s*s?$/.exec(key);
+      // "notes at 10.8s, 13.4s": when each card's note (the third and fourth quoted parts) comes in, two cards side by side.
+      const notesAtMatch = /^notes?\s+at\s+(\d+(?:\.\d+)?)\s*s?(?:\s*,\s*(\d+(?:\.\d+)?)\s*s?)?$/.exec(key);
       const rankMatch = /^rank\s+["“](.+?)["”]\s*->\s*["“](.+?)["”](?:\s+(?:at|after)\s+(\d+(?:\.\d+)?)\s*s?)?$/i.exec(option.trim());
       const carryMatch = /^carry(?:ing)?\s+["“]?(.+?)["”]?$/i.exec(option.trim());
       const staggerMatch = /^(?:stagger|every)\s+(\d+(?:\.\d+)?)s?$/.exec(key);
       const fontMatch = /^(?:font|face|typeface)\s+(.+)$/.exec(key);
+      const blurMatch = /^blur\s+(\d+(?:\.\d+)?)(?:px)?$/.exec(key);
+      if (blurMatch) {
+        blurAmount = Number(blurMatch[1]);
+        continue;
+      }
       if (fontMatch) {
         fontChoice = fontMatch[1];
         continue;
@@ -888,6 +961,7 @@ export function buildMotionStory(
       else if (strengthMatch) pulseStrength = Number(strengthMatch[1]);
       else if (pictureMatch) pictureName = pictureMatch[1].trim();
       else if (nextMatch) nextAfter = Number(nextMatch[1]);
+      else if (notesAtMatch) notesAt = [Number(notesAtMatch[1]), ...(notesAtMatch[2] ? [Number(notesAtMatch[2])] : [])];
       else if (rankMatch) rankChange = { from: rankMatch[1], to: rankMatch[2], at: Number(rankMatch[3] ?? 2) };
       else if (carryMatch) carried = carryMatch[1].trim();
       else if (staggerMatch) stagger = Number(staggerMatch[1]);
@@ -998,6 +1072,32 @@ export function buildMotionStory(
       case 'note':
       case 'kicker':
       case 'chapter':
+        if (command === 'chapter' && quoted(rest).length >= 2) {
+          // "chapter "CHAPTER ONE" "THE BOY FROM THE DESERT"": a chapter card. The shot behind blurs and darkens,
+          // the first line comes in small and light, the title under it large and heavy, each sliding up.
+          const [kicker = '', title = ''] = quoted(rest);
+          const element = newMotionElement('hexagon', {
+            id: id('chapter'),
+            name: alias ?? title.replace(/\*/g, '').slice(0, 40),
+            text: title,
+            hexItems: [],
+            hexNote: kicker,
+            hexChapter: true,
+            ...(blurAmount !== null ? { hexBlur: blurAmount } : {}),
+            width: W,
+            height: H,
+            x: W / 2,
+            y: H / 2,
+            pinned: true,
+            loop: 'none',
+          });
+          push(timing(element, 'fade'));
+          element.enterDuration = enterSeconds ?? 0.8;
+          element.exit = 'fade';
+          element.exitDuration = 0.8;
+          break;
+        }
+      // falls through
       case 'section':
       case 'source':
       case 'footnote':
@@ -1170,6 +1270,233 @@ export function buildMotionStory(
         lastImage = element.id;
         break;
       }
+      case 'icons':
+      case 'icon-row':
+      case 'cutoff':
+      case 'cut-off':
+      case 'crossed': {
+        const appear = command === 'icons' || command === 'icon-row';
+        // "cutoff plane "INTERNATIONAL FLIGHTS" at 2s; oil-pump "OIL EQUIPMENT" at 4s": icons in a row over the
+        // blurred shot, each named under it, each crossed out in red at its own second.
+        const body = rest.replace(/\|.*$/, '');
+        const items: { icon: string; label: string; at: number | null }[] = [];
+        for (const part of body.split(';')) {
+          const match = /^\s*([a-z0-9-]+)\s+["“]([^"”]+)["”](?:\s+["“]([^"”]+)["”])?(?:\s+(?:at|x|crossed at)\s+(\d+(?:\.\d+)?)\s*s?)?\s*$/i.exec(part);
+          if (!match) {
+            if (part.trim()) problems.push(`${where}: write each as icon "WORDS" at 2s, e.g. plane "INTERNATIONAL FLIGHTS" at 2s.`);
+            continue;
+          }
+          const found = findBuiltInIcon(match[1].replace(/-/g, ' ')) ?? findBuiltInIcon(match[1]);
+          if (!found) problems.push(`${where}: no icon called "${match[1]}".`);
+          items.push({ icon: found?.id ?? match[1], label: match[2].trim(), at: match[4] ? Number(match[4]) : null, ...(match[3] ? { note: match[3].trim() } : {}) });
+        }
+        if (items.length === 0) break;
+        const element = newMotionElement('hexagon', {
+          id: id('cutoff'),
+          name: alias ?? items.map((item) => item.label).join(', ').slice(0, 60),
+          text: '',
+          hexItems: [],
+          hexIcons: items,
+          ...(appear ? { hexIconsAppear: true } : {}),
+          width: W,
+          height: H,
+          x: W / 2,
+          y: H / 2,
+          pinned: true,
+          loop: 'none',
+        });
+        push(timing(element, 'fade'));
+        element.enterDuration = enterSeconds ?? 0.6;
+        element.exit = 'fade';
+        element.exitDuration = 0.6;
+        break;
+      }
+      case 'hierarchy':
+      case 'org-chart': {
+        // "hierarchy "THE BA'ATH PARTY" | rows 1 3 5 | labels "LEADERS" "GENERALS" "MEMBERS" | suspect 2.1 2.3 at 4s |
+        // replace at 6s | cells 3 "FIVE-MAN CELLS" at 9s": rows of small postcards joined by thin lines over the
+        // blurred shot; suspects get a green border, then flip to new members; then the rows below the top break
+        // up into cells of five whose lines upward fade out.
+        const parts = ['', ...optionParts.map((part) => part.trim())];
+        const [title = ''] = quoted(rest);
+        let rows: number[] = [1, 3, 5];
+        let labels: string[] = [];
+        let pictureNames: (string | null)[] = [];
+        let top: string | undefined;
+        const suspects: [number, number][] = [];
+        let suspectAt: number | null = null;
+        let replaceAt: number | null = null;
+        let cellsAt: number | null = null;
+        let cells = 3;
+        let cellsLabel: string | undefined;
+        let names: string[] | undefined;
+        let fresh: string | undefined;
+        const seconds = (text: string) => {
+          const match = /\bat\s+(\d+(?:\.\d+)?)\s*s?\b/i.exec(text);
+          return match ? Number(match[1]) : null;
+        };
+        for (const part of parts.slice(1)) {
+          const key = part.split(/\s+/)[0].toLowerCase();
+          if (key === 'rows') {
+            const counts = (part.match(/\d+/g) ?? []).map(Number).filter((n) => n >= 1 && n <= 8).slice(0, 5);
+            if (counts.length) rows = counts;
+            else problems.push(`${where}: write the rows as counts from the top, e.g. rows 1 3 5.`);
+          } else if (key === 'labels') labels = quoted(part);
+          else if (key === 'top') top = quoted(part)[0];
+          else if (key === 'names' || key === 'name') names = part.replace(/^\S+\s*/, '').split(';').map((name) => name.trim().replace(/^["“]|["”]$/g, '').replace(/^-$/, ''));
+          else if (key === 'new' || key === 'fresh') fresh = quoted(part)[0];
+          else if (key === 'pictures' || key === 'picture') {
+            pictureNames = part.replace(/^\S+\s*/, '').split(',').map((name) => name.trim()).map((name) => (!name || name === '-' ? null : name));
+          } else if (key === 'suspect' || key === 'suspects') {
+            for (const match of part.replace(/\bat\s+\d+(?:\.\d+)?\s*s?\b/i, '').matchAll(/(\d+)\.(\d+)/g)) suspects.push([Number(match[1]), Number(match[2])]);
+            suspectAt = seconds(part) ?? 1.5;
+          } else if (key === 'replace' || key === 'replaced') replaceAt = seconds(part) ?? (suspectAt ?? 1.5) + 2;
+          else if (key === 'cells' || key === 'cell') {
+            const count = /^cells?\s+(\d+)/i.exec(part);
+            if (count) cells = Math.max(1, Math.min(6, Number(count[1])));
+            cellsLabel = quoted(part)[0];
+            cellsAt = seconds(part) ?? 2;
+          } else if (part) problems.push(`${where}: "${part}" is not something a hierarchy knows (rows, labels, top, pictures, names, new, suspect, replace, cells).`);
+        }
+        for (const [row, card] of suspects) if (row < 1 || row > rows.length || card < 1 || card > rows[row - 1]) problems.push(`${where}: suspect ${row}.${card} is not a card in rows ${rows.join(' ')}.`);
+        const pictures = pictureNames.map((name) => {
+          if (!name) return null;
+          const found = findAsset(assets, `portrait__${name}`) ?? findAsset(assets, name);
+          if (!found) {
+            missingPictures.push(name);
+            problems.push(`${where}: needs a picture of ${name}. Upload one named "portrait__${name}"; a plain figure shows until then.`);
+          }
+          return found?.id ?? null;
+        });
+        const element = newMotionElement('hexagon', {
+          id: id('hierarchy'),
+          name: alias ?? (title || 'hierarchy'),
+          text: '',
+          hexItems: [],
+          hexTree: { title, rows, labels, pictures, ...(top ? { top } : {}), suspects, suspectAt, replaceAt, cellsAt, cells, ...(cellsLabel ? { cellsLabel } : {}), ...(names ? { names } : {}), ...(fresh ? { fresh } : {}) },
+          width: W,
+          height: H,
+          x: W / 2,
+          y: H / 2,
+          pinned: true,
+          loop: 'none',
+        });
+        push(timing(element, 'fade'));
+        element.enterDuration = enterSeconds ?? 0.6;
+        element.exit = 'fade';
+        element.exitDuration = 0.6;
+        break;
+      }
+      case 'tally':
+      case 'headcount': {
+        // "tally "KHULD HALL" | people 300 "SEVERAL HUNDRED" | out 66 "66 ESCORTED OUT" at 0.3s | red 22 "22 SENTENCED TO DEATH" at 2.4s |
+        // green 12 "THE MINISTERS" at 9s | fall at 11s": a crowd of small figures; some walk out into their own group, some of those turn red.
+        const [title = ''] = quoted(rest);
+        const tally: NonNullable<MotionElement['hexTally']> = { title, total: 300, out: 0, outAt: null, red: 0, redAt: null, green: 0, greenAt: null, fallAt: null };
+        const secondsIn = (text: string) => {
+          const match = /\bat\s+(\d+(?:\.\d+)?)\s*s?\b/i.exec(text);
+          return match ? Number(match[1]) : null;
+        };
+        for (const raw of optionParts.map((part) => part.trim()).filter(Boolean)) {
+          const key = raw.split(/\s+/)[0].toLowerCase();
+          const count = Number(/^\S+\s+(\d+)/.exec(raw)?.[1] ?? NaN);
+          const words = quoted(raw)[0];
+          if (key === 'people' || key === 'total' || key === 'crowd') {
+            if (count >= 10 && count <= 600) tally.total = count;
+            else problems.push(`${where}: write the crowd as people 300 (between 10 and 600).`);
+            if (words) tally.totalLabel = words;
+          } else if (key === 'out') {
+            tally.out = Number.isFinite(count) ? count : 0;
+            if (words) tally.outLabel = words;
+            tally.outAt = secondsIn(raw) ?? 0.8;
+          } else if (key === 'red') {
+            tally.red = Number.isFinite(count) ? count : 0;
+            if (words) tally.redLabel = words;
+            tally.redAt = secondsIn(raw) ?? (tally.outAt ?? 0.8) + 2.5;
+          } else if (key === 'green') {
+            tally.green = Number.isFinite(count) ? count : 0;
+            if (words) tally.greenLabel = words;
+            tally.greenAt = secondsIn(raw) ?? 6;
+          } else if (key === 'fall') tally.fallAt = secondsIn(raw) ?? 8;
+          else problems.push(`${where}: "${raw}" is not something a tally knows (people, out, red, green, fall).`);
+        }
+        if (tally.out > tally.total) problems.push(`${where}: out ${tally.out} is more than the ${tally.total} people.`);
+        if (tally.red > tally.out) problems.push(`${where}: red ${tally.red} is more than the ${tally.out} who walk out.`);
+        tally.out = Math.min(tally.out, tally.total);
+        tally.red = Math.min(tally.red, tally.out);
+        tally.green = Math.min(tally.green, tally.total - tally.out);
+        const element = newMotionElement('hexagon', {
+          id: id('tally'),
+          name: alias ?? (title || 'tally'),
+          text: '',
+          hexItems: [],
+          hexTally: tally,
+          width: W,
+          height: H,
+          x: W / 2,
+          y: H / 2,
+          pinned: true,
+          loop: 'none',
+        });
+        push(timing(element, 'fade'));
+        element.enterDuration = enterSeconds ?? 0.6;
+        element.exit = 'fade';
+        element.exitDuration = 0.6;
+        break;
+      }
+      case 'hall':
+      case 'seating': {
+        // "hall "KHULD HALL" "22 JULY 1979" | seats 240 | picture saddam-1979 | call 10 from 1s every 1.1s | dread at 7s | camera":
+        // a hall from above, stage at the top, curved rows of seats; at each call one seat turns red and walks out.
+        const [title = '', note = ''] = quoted(rest);
+        let seats = 240;
+        let pictureId: string | null = null;
+        const calls: number[] = [];
+        let dreadAt: number | null = null;
+        let camera = false;
+        for (const raw of optionParts.map((part) => part.trim()).filter(Boolean)) {
+          const key = raw.split(/\s+/)[0].toLowerCase();
+          if (key === 'seats') {
+            const n = Number(/\d+/.exec(raw)?.[0] ?? NaN);
+            if (n >= 20 && n <= 600) seats = Math.round(n);
+            else problems.push(`${where}: write the seats as a count between 20 and 600, e.g. seats 240.`);
+          } else if (key === 'picture') {
+            const name = raw.replace(/^\S+\s*/, '').trim();
+            const found = findAsset(assets, `portrait__${name}`) ?? findAsset(assets, name);
+            if (!found) {
+              missingPictures.push(name);
+              problems.push(`${where}: needs a picture of ${name}. Upload one named "portrait__${name}".`);
+            }
+            pictureId = found?.id ?? null;
+          } else if (key === 'call' || key === 'calls') {
+            const every = /(\d+)\s+from\s+(\d+(?:\.\d+)?)\s*s?\s+every\s+(\d+(?:\.\d+)?)\s*s?/i.exec(raw);
+            if (every) for (let k = 0; k < Math.min(60, Number(every[1])); k++) calls.push(Number(every[2]) + k * Number(every[3]));
+            else for (const match of raw.replace(/^\S+\s*(at\s*)?/i, '').matchAll(/(\d+(?:\.\d+)?)\s*s?/g)) calls.push(Number(match[1]));
+            if (!calls.length) problems.push(`${where}: write the calls as call 10 from 1s every 1.1s, or call at 1s, 2.2s, 3s.`);
+          } else if (key === 'dread' || key === 'fear') {
+            dreadAt = Number(/(\d+(?:\.\d+)?)/.exec(raw)?.[1] ?? 0);
+          } else if (key === 'camera') camera = true;
+          else problems.push(`${where}: "${raw}" is not something a hall knows (seats, picture, call, dread, camera).`);
+        }
+        const element = newMotionElement('hexagon', {
+          id: id('hall'),
+          name: alias ?? (title || 'hall'),
+          text: '',
+          hexItems: [],
+          hexHall: { title, ...(note ? { note } : {}), seats, picture: pictureId, calls: calls.sort((x, y) => x - y), dreadAt, ...(camera ? { camera } : {}) },
+          width: W,
+          height: H,
+          x: W / 2,
+          y: H / 2,
+          pinned: true,
+          loop: 'none',
+        });
+        push(timing(element, 'fade'));
+        element.enterDuration = enterSeconds ?? 0.6;
+        element.exit = 'fade';
+        element.exitDuration = 0.6;
+        break;
+      }
       case 'shares':
       case 'share-split': {
         // "shares "SHARE OF THE PROFITS" Libya 50% vs occidental | then 55% at 3s": the country's shape and a
@@ -1239,6 +1566,7 @@ export function buildMotionStory(
         break;
       }
       case 'hexagon':
+      case 'postcard':
       case 'hex': {
         // "hexagon "THE ARMY" | picture libyan-soldiers-2011": one big hexagon photo in the middle of the frame
         // over a darkened shot (a map stays faintly seen behind it), the photo creeping in slowly, and its
@@ -1251,6 +1579,8 @@ export function buildMotionStory(
         const names = (pictureName ?? (label || rest.replace(/["“”]/g, '').trim())).split(/\s*(?:,|\+|&)\s*/).filter(Boolean).slice(0, 2);
         const wanted = names[0] ?? '';
         const lookUp = (name: string) => {
+          // "picture -" (or blank / none): a blank postcard with a plain figure, for someone with no photo.
+          if (pictureName && /^(-|blank|none)$/i.test(name.trim())) return null;
           // A badge upload named portrait__<name> is the exact picture; a looser match on the bare name could pick another person's photo.
           const found = findAsset(assets, `portrait__${name}`) ?? findAsset(assets, name);
           if (!found) {
@@ -1260,7 +1590,11 @@ export function buildMotionStory(
           return found;
         };
         const asset = lookUp(wanted);
-        const pair = names.length > 1 ? [{ assetId: asset?.id ?? null, label, delay: 0 }, { assetId: lookUp(names[1])?.id ?? null, label: labels[1] ?? '', delay: nextAfter ?? 0 }] : undefined;
+        const second = nextAfter ?? 0;
+        // A third and fourth quoted part are notes under each name (a title, a rank), each at its own time.
+        const noteFor = (index: number, delay: number) =>
+          labels[index + 2] ? { note: labels[index + 2], noteAt: notesAt[index] ?? delay + 1.2 } : {};
+        const pair = names.length > 1 ? [{ assetId: asset?.id ?? null, label, delay: 0, ...noteFor(0, 0) }, { assetId: lookUp(names[1])?.id ?? null, label: labels[1] ?? '', delay: second, ...noteFor(1, second) }] : undefined;
         const element = newMotionElement('hexagon', {
           id: id('hexagon'),
           name: alias ?? (label || wanted),
@@ -1272,6 +1606,9 @@ export function buildMotionStory(
           // strikes out the old rank and writes the new one under it.
           ...(!pair && labels[1] ? { hexNote: labels[1] } : {}),
           ...(!pair && rankChange ? { hexRank: rankChange } : {}),
+          // "| red": the name under the postcard in red (a WANTED notice).
+          ...(flags.has('red') || flags.has('red name') || flags.has('in red') ? { hexRed: true } : {}),
+          ...(!pair && postcardTitles.length ? { hexTitles: postcardTitles } : {}),
           width: W,
           height: H,
           x: W / 2,
@@ -1353,7 +1690,8 @@ export function buildMotionStory(
           problems.push(`${where}: name the object and keep the amount between 0 and 100%.`);
           break;
         }
-        const level = { level: share, levelAt: at + 0.35, levelLabel: label };
+        // "| no value" leaves the amount itself off (the caption says it in words).
+        const level = { level: share, levelAt: at + 0.35, levelLabel: flags.has('no value') ? '' : label };
         // Only a drawing, picture, country or crowd already on screen can fill in place (never a line of text).
         const fillable = ['image', 'country', 'grid', 'node', 'person', 'stack'];
         const key = normalizeName(objectName);
@@ -1406,10 +1744,19 @@ export function buildMotionStory(
             target = drafts[drafts.length - 1];
           }
         } else {
-          // Already filled: it moves on from where it stands (50% → 55%), and keeps its caption.
+          // Already filled: it moves on from where it stands (50% → 55%), and keeps its caption, unless a new
+          // caption is given: then the old one fades as the new level comes in, and the new one takes its place.
           const before = target.element.level;
           Object.assign(target.element, level, before != null ? { levelFrom: before } : {});
-          if (before != null) break;
+          if (before != null && !caption) break;
+          if (before != null && caption) {
+            const old = [...drafts].reverse().find((draft) => draft.element.name === `${target!.element.name} caption` && (draft.element.exitAt === null || draft.element.exitAt > at));
+            if (old) {
+              old.element.exitAt = at + 0.2;
+              old.element.exit = 'fade';
+              old.element.exitDuration = 0.4;
+            }
+          }
         }
         if (caption) {
           const text = newMotionElement('text', {
@@ -2116,7 +2463,7 @@ export function buildMotionStory(
           }
           if (rows.length < 2) problems.push(`${where}: a chart needs at least two values, e.g. chart line "GDP" "trillion $" 1980=0.19 1990=0.36 2000=1.2.`);
           entry.build = (seconds) => {
-            element.parallax!.scene = editChartProject(type, title || chartTitle, unit, rows, seriesNames, seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) }, sourceText);
+            element.parallax!.scene = editChartProject(type, title || chartTitle, unit, rows, seriesNames, seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) }, sourceText, flags.has('classic') ? 'classic' : 'labelled');
           };
         } else {
           const entries: { year: string; caption: string | null }[] = [];
@@ -2128,6 +2475,237 @@ export function buildMotionStory(
           };
         }
         scenes.push(entry);
+        drafts.push({ element, placement: { kind: 'at', x: W / 2, y: H / 2 }, scene, follows: null, sized: true });
+        break;
+      }
+      case 'vintage':
+      case 'old-film':
+      case 'archive-film': {
+        // A still or a clip in an old-film finish: vintage "Tripoli 1969" | newsreel | tv | title "LIBYA" "1969".
+        const [name = ''] = quoted(rest);
+        const asset = name ? findAsset(assets, name, ['image', 'video']) : null;
+        if (!name) problems.push(`${where}: name the picture or clip, e.g. vintage "Tripoli 1969" | newsreel.`);
+        else if (!asset) {
+          missingPictures.push(name);
+          problems.push(`${where}: needs a picture or clip called "${name}"; the old-film frame shows empty until then.`);
+        }
+        const look: EditVintageOptions = { asset, preset: 'newsreel-1940s', aspect: 'full', from: 0, speed: 1, zoomStart: 1, zoomEnd: 1.06, focusX: 0.5, focusY: 0.5, title: '', subtitle: '', source: '', box: null };
+        let presetNamed = false;
+        let cut: MotionTransition | null = null;
+        for (const option of optionParts) {
+          const raw = option.trim();
+          const key = raw.toLowerCase().replace(/\s+/g, ' ');
+          if (!key) continue;
+          const transitionWord = readTransition(key);
+          if (transitionWord) {
+            cut = transitionWord;
+            continue;
+          }
+          const presetId = VINTAGE_PRESET_WORDS[key];
+          if (presetId) {
+            look.preset = presetId;
+            presetNamed = true;
+            if (presetId === 'archival-television' && look.aspect === 'full') look.aspect = 'tv';
+            continue;
+          }
+          if (['tv', 'television', 'old tv', 'tv frame'].includes(key)) {
+            look.aspect = 'tv';
+            continue;
+          }
+          const aspects: Record<string, VintageAspect> = { '4:3': '4:3', academy: '1.37:1', '1.37': '1.37:1', '1.37:1': '1.37:1', full: 'full', 'full frame': 'full' };
+          if (aspects[key]) {
+            look.aspect = aspects[key];
+            continue;
+          }
+          const fromMatch = FROM_PATTERN.exec(key);
+          if (fromMatch) {
+            look.from = parseTime(fromMatch[1]) ?? 0;
+            continue;
+          }
+          const speed = readClipSpeed(key);
+          if (speed !== null) {
+            look.speed = speed;
+            continue;
+          }
+          const moveWord = PARALLAX_MOVES[key];
+          if (moveWord) {
+            [look.zoomStart, look.zoomEnd] = moveWord === 'hold' ? [1, 1] : moveWord === 'pull-out' ? [1.1, 1] : moveWord === 'punch-in' ? [1, 1.16] : [1, 1.1];
+            continue;
+          }
+          const focusMatch = /^focus\s+(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%$/.exec(key);
+          if (focusMatch) {
+            look.focusX = Math.min(1, Number(focusMatch[1]) / 100);
+            look.focusY = Math.min(1, Number(focusMatch[2]) / 100);
+            continue;
+          }
+          const titleMatch = /^title\s+(.+)$/i.exec(raw);
+          if (titleMatch) {
+            const [first = '', second = ''] = quoted(titleMatch[1]);
+            look.title = first;
+            look.subtitle = second;
+            continue;
+          }
+          const sourceMatch = /^source\s+["“]?(.+?)["”]?$/i.exec(raw);
+          if (sourceMatch) {
+            look.source = sourceMatch[1];
+            continue;
+          }
+          // "box 10% 30% 20% 35% at 2s": a thin box drawn on round a person or detail the narration names.
+          const boxMatch = /^box\s+(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%(?:\s+at\s+(\d+(?:\.\d+)?)\s*s?)?$/.exec(key);
+          if (boxMatch) {
+            look.box = { x: Number(boxMatch[1]) / 100, y: Number(boxMatch[2]) / 100, width: Number(boxMatch[3]) / 100, height: Number(boxMatch[4]) / 100, at: Number(boxMatch[5] ?? 1) };
+            continue;
+          }
+          problems.push(`${where}: a vintage shot does not know "${raw}". It takes a look (silent, newsreel, archival tv, faded, sepia, bw, worn), a frame (tv, 4:3, academy, full), from, speed, push in / pull out / hold, focus, title, source, box and a cut.`);
+        }
+        if (look.aspect === 'tv' && !presetNamed) look.preset = 'archival-television';
+        const element = newMotionElement('parallax', {
+          id: id('vintage'),
+          name: alias ?? (name || 'vintage'),
+          width: W,
+          height: H,
+          parallax: { layers: [], move: 'hold', strength: 0, grade: 'none', title: '', caption: '', grain: false, dust: false, shake: false, leak: false, fog: false, layout: 'vintage' },
+        });
+        element.x = W / 2;
+        element.y = H / 2;
+        element.enterAt = at;
+        element.exitAt = until;
+        cutIn(element, cut, at);
+        scenes.push({
+          element,
+          where,
+          map: [],
+          build: (seconds) => {
+            element.parallax!.scene = editVintageProject(look, seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) });
+          },
+        });
+        drafts.push({ element, placement: { kind: 'at', x: W / 2, y: H / 2 }, scene, follows: null, sized: true });
+        break;
+      }
+      case 'matchcut':
+      case 'match-cut': {
+        // Two shots joined on a shape they share: matchcut "Coin" "Planet" | style zoom | match 50% 45% -> 52% 50% | cut at 2.5s.
+        // Or one word held still while the page around it changes: matchcut word "OIL" | cards 10 | over 3s.
+        const words = /^word\b/i.test(rest);
+        const names = quoted(words ? rest.replace(/^word\s*/i, '') : rest);
+        const plan: EditMatchCutOptions = {
+          mode: words ? 'words' : 'shots',
+          a: null,
+          b: null,
+          fromA: 0,
+          fromB: 0,
+          anchorA: { x: 0.5, y: 0.5 },
+          anchorB: { x: 0.5, y: 0.5 },
+          anchorSize: 0.25,
+          turn: 0,
+          style: 'zoom',
+          direction: 'left',
+          cutAt: null,
+          over: null,
+          word: words ? (names[0] ?? '') : '',
+          cards: 10,
+          lines: '',
+          related: '',
+        };
+        if (words && !plan.word) problems.push(`${where}: name the word to hold, e.g. matchcut word "OIL".`);
+        if (!words) {
+          if (names.length < 2) problems.push(`${where}: a match cut needs two pictures or clips, e.g. matchcut "Coin" "Planet".`);
+          [plan.a, plan.b] = names.slice(0, 2).map((name) => {
+            const found = findAsset(assets, name, ['image', 'video']);
+            if (!found) {
+              missingPictures.push(name);
+              problems.push(`${where}: needs a picture or clip called "${name}"; a marked placeholder shows until then.`);
+            }
+            return found;
+          });
+          plan.a = plan.a ?? null;
+          plan.b = plan.b ?? null;
+        }
+        let cut: MotionTransition | null = null;
+        for (const option of optionParts) {
+          const raw = option.trim();
+          const key = raw.toLowerCase().replace(/\s+/g, ' ');
+          if (!key) continue;
+          const transitionWord = readTransition(key);
+          if (transitionWord) {
+            cut = transitionWord;
+            continue;
+          }
+          const styleMatch = /^style\s+(.+?)(?:\s+(left|right|up|down))?$/.exec(key);
+          if (styleMatch && MATCH_CUT_STYLE_WORDS[styleMatch[1]]) {
+            plan.style = styleMatch[1];
+            if (styleMatch[2]) plan.direction = styleMatch[2] as MatchCutDirection;
+            continue;
+          }
+          const cutMatch = /^cut(?:\s+at)?\s+(\d+(?:\.\d+)?)\s*s?$/.exec(key);
+          if (cutMatch) {
+            plan.cutAt = Number(cutMatch[1]);
+            continue;
+          }
+          const overMatch = /^(?:over|for)\s+(\d+(?:\.\d+)?)\s*s?$/.exec(key);
+          if (overMatch) {
+            plan.over = Number(overMatch[1]);
+            continue;
+          }
+          const matchMatch = /^match\s+(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%(?:\s*->\s*(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%)?$/.exec(key);
+          if (matchMatch) {
+            plan.anchorA = { x: Math.min(1, Number(matchMatch[1]) / 100), y: Math.min(1, Number(matchMatch[2]) / 100) };
+            plan.anchorB = matchMatch[3] ? { x: Math.min(1, Number(matchMatch[3]) / 100), y: Math.min(1, Number(matchMatch[4]) / 100) } : { ...plan.anchorA };
+            continue;
+          }
+          const sizeMatch = /^size\s+(\d+(?:\.\d+)?)%$/.exec(key);
+          if (sizeMatch) {
+            plan.anchorSize = Math.max(0.02, Math.min(1, Number(sizeMatch[1]) / 100));
+            continue;
+          }
+          const turnMatch = /^turn\s+(-?\d+(?:\.\d+)?)$/.exec(key);
+          if (turnMatch) {
+            plan.turn = Math.max(-180, Math.min(180, Number(turnMatch[1])));
+            continue;
+          }
+          const fromMatch = FROM_PATTERN.exec(key);
+          if (fromMatch) {
+            plan.fromA = parseTime(fromMatch[1]) ?? 0;
+            plan.fromB = fromMatch[2] ? (parseTime(fromMatch[2]) ?? 0) : plan.fromB;
+            continue;
+          }
+          const cardsMatch = /^cards\s+(\d+)$/.exec(key);
+          if (cardsMatch) {
+            plan.cards = Number(cardsMatch[1]);
+            continue;
+          }
+          const linesMatch = /^(?:lines|text)\s+(.+)$/i.exec(raw);
+          if (linesMatch) {
+            plan.lines = quoted(linesMatch[1]).join('\n');
+            continue;
+          }
+          const relatedMatch = /^(?:related|about)\s+["“]?(.+?)["”]?$/i.exec(raw);
+          if (relatedMatch) {
+            plan.related = relatedMatch[1];
+            continue;
+          }
+          problems.push(`${where}: a match cut does not know "${raw}". It takes style (zoom, punch, whip left, spin, iris, dissolve, archive, dreamy), match, size, turn, cut at, over, from, and for words cards, lines and related.`);
+        }
+        const element = newMotionElement('parallax', {
+          id: id('matchcut'),
+          name: alias ?? (words ? plan.word : names.join(' to ')) ?? 'match cut',
+          width: W,
+          height: H,
+          parallax: { layers: [], move: 'hold', strength: 0, grade: 'none', title: '', caption: '', grain: false, dust: false, shake: false, leak: false, fog: false, layout: 'matchcut' },
+        });
+        element.x = W / 2;
+        element.y = H / 2;
+        element.enterAt = at;
+        element.exitAt = until;
+        cutIn(element, cut, at);
+        scenes.push({
+          element,
+          where,
+          map: [],
+          build: (seconds) => {
+            element.parallax!.scene = editMatchCutProject(plan, seconds, { width: W, height: H, fps: 30, durationInFrames: Math.round(seconds * 30) });
+          },
+        });
         drafts.push({ element, placement: { kind: 'at', x: W / 2, y: H / 2 }, scene, follows: null, sized: true });
         break;
       }
@@ -2407,23 +2985,27 @@ export function buildMotionStory(
           const [quotedName] = quoted(segment);
           const words = segment.replace(/["“][^"”]*["”]/g, ' ').toLowerCase().split(/\s+/).filter(Boolean);
           const name = (quotedName ?? segment.replace(/\s+(left|right|centre|center|middle|small|big|huge|near|far|edge)\b/gi, '')).trim();
-          const asset = findAsset(assets, name);
+          const fill = index === 0 || panelled;
+          // A background, a panel or an inset can be a video clip as well as a picture; cut-outs are pictures.
+          const asset = findAsset(assets, name, fill || layout === 'inset' ? ['image', 'video'] : ['image']);
           if (!asset) {
             missingPictures.push(name);
             problems.push(
               index === 0
-                ? `${where}: needs a picture called "${name}" for the background; a dark placeholder shows until then.`
+                ? `${where}: needs a picture or clip called "${name}" for the background; a dark placeholder shows until then.`
                 : `${where}: needs a cut-out called "${name}" (a PNG with the background removed); a placeholder shows until then.`,
             );
           }
-          const fill = index === 0 || panelled;
+          const clip = asset?.kind === 'video' ? { from: Math.max(0, (index === 0 ? clipFrom : (clipFrom2 ?? clipFrom)) ?? 0), speed: clipSpeed ?? 1 } : {};
           // "edge" pushes a cut-out against the frame's side, so a rough edge on that side runs off the frame.
           const edge = words.includes('edge');
           const x = words.includes('left') ? (edge ? 0.1 : 0.3) : words.includes('right') ? (edge ? 0.9 : 0.7) : 0.5;
           const height = words.includes('huge') ? 1.08 : words.includes('big') ? 0.98 : words.includes('small') ? 0.58 : words.includes('far') ? 0.5 : 0.84;
           const depth = fill ? (single && isShot ? 1 : 0.35) : words.includes('far') ? 0.7 : words.includes('near') ? 2.2 : cutDepths[Math.min(index - 1, cutDepths.length - 1)];
-          return { assetId: asset?.id ?? null, name, depth, x, height, fill };
+          return { assetId: asset?.id ?? null, name, depth, x, height, fill, ...clip };
         });
+        // Footage already moves, so a clip holds still unless the beat names a camera move.
+        const clipShot = !panelled && layers[0]?.from !== undefined;
         const element = newMotionElement('parallax', {
           id: id('parallax'),
           name: alias ?? layers[layers.length - 1].name,
@@ -2432,7 +3014,7 @@ export function buildMotionStory(
           parallax: {
             layers,
             // Shots vary their move from one to the next unless the beat names one.
-            move: parallaxMove ?? (panelled ? 'push-in' : isShot ? nextShotMove(lastShotMove, layers.length > 1) : layout === 'inset' ? 'push-in' : layers.length > 1 ? 'push-in' : 'drift'),
+            move: parallaxMove ?? (clipShot ? 'hold' : panelled ? 'push-in' : isShot ? nextShotMove(lastShotMove, layers.length > 1) : layout === 'inset' ? 'push-in' : layers.length > 1 ? 'push-in' : 'drift'),
             strength: depthStrength ?? 1,
             grade: grade ?? (isShot || layout === 'inset' ? shotGrade : 'film'),
             title: parallaxTitle ?? '',
@@ -2452,6 +3034,10 @@ export function buildMotionStory(
             ...(panelled ? { stagger: stagger ?? 0.32 } : {}),
             ...(flags.has('focus pull') || flags.has('pull focus') || flags.has('rack focus') ? { pull: true } : {}),
             ...(flags.has('defocus') || flags.has('blur out') ? { defocus: true } : {}),
+            // "censor": an act of violence or blood stays blurred the whole time it is on screen.
+            ...(flags.has('censor') || flags.has('censored') || flags.has('blur violence') ? { censor: true } : {}),
+            // "censor light": a softer blur that keeps the shapes readable while blood or a wound stays unclear.
+            ...(flags.has('censor light') || flags.has('light censor') ? { censor: 'light' as const } : {}),
             ...(flags.has('sweep') || flags.has('light sweep') || flags.has('shine') ? { sweep: true } : {}),
             ...(flags.has('separate') || flags.has('layered') ? { separate: true } : {}),
             ...(flags.has('backdrop') || flags.has('blurred') || flags.has('soft background') ? { backdrop: true } : {}),
@@ -3257,7 +3843,8 @@ function layout(drafts: Draft[], W: number, H: number) {
             break;
           }
           default:
-            if (anchor) placeBeside(element, anchor, 'below');
+            // Under the picture it belongs to, only while that picture is still on screen; otherwise low in the frame.
+            if (anchor && (anchor.exitAt === null || anchor.exitAt > element.enterAt)) placeBeside(element, anchor, 'below');
             else {
               element.x = Math.round(((MARGIN_X * sx) + W) / 2);
               element.y = Math.round(H * 0.82);

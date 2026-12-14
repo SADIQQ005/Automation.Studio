@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { MEDIA_FOLDER, MEDIA_ROUTE, mediaRelativePath, safeMediaFileName, videoMimeFor } from '../src/core/vintage/media';
+import { FOOTAGE_FOLDER, FOOTAGE_ROUTE, MEDIA_FOLDER, MEDIA_ROUTE, mediaRelativePath, safeFootageName, safeMediaFileName, videoMimeFor } from '../src/core/vintage/media';
 
 /**
  * Local media store for imported videos. Uploads are written into the
@@ -12,6 +12,7 @@ import { MEDIA_FOLDER, MEDIA_ROUTE, mediaRelativePath, safeMediaFileName, videoM
 
 const projectRoot = process.cwd();
 const mediaRoot = path.join(projectRoot, MEDIA_FOLDER);
+const footageRoot = path.join(projectRoot, FOOTAGE_FOLDER);
 export const MAX_MEDIA_BYTES = 8 * 1024 * 1024 * 1024;
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -86,10 +87,10 @@ async function upload(req: IncomingMessage, res: ServerResponse, originalName: s
   }
 }
 
-function serve(req: IncomingMessage, res: ServerResponse, fileName: string): void {
-  const file = path.join(mediaRoot, fileName);
-  if (!file.startsWith(mediaRoot + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-    sendJson(res, 404, { error: `No media file ${fileName} in ${MEDIA_FOLDER}/. Import the video again.` });
+function serve(req: IncomingMessage, res: ServerResponse, fileName: string, root = mediaRoot): void {
+  const file = path.join(root, fileName);
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+    sendJson(res, 404, { error: root === footageRoot ? `No clip ${fileName} in ${FOOTAGE_FOLDER}/.` : `No media file ${fileName} in ${MEDIA_FOLDER}/. Import the video again.` });
     return;
   }
   const { size } = fs.statSync(file);
@@ -136,5 +137,45 @@ export async function handleMediaRequest(req: IncomingMessage, res: ServerRespon
     return true;
   }
   sendJson(res, 404, { error: `No media endpoint at ${url.pathname}.` });
+  return true;
+}
+
+/**
+ * The project's footage/ folder: /api/footage/ lists the clips in it (name, bytes, modified time) and
+ * /api/footage/<name> serves one with range support, so the edit plays clips where they sit.
+ */
+export async function handleFootageRequest(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  if (!url.pathname.startsWith(FOOTAGE_ROUTE)) return false;
+  const rest = decodeURIComponent(url.pathname.slice(FOOTAGE_ROUTE.length).replace(/^\//, ''));
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Range' });
+    res.end();
+    return true;
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    sendJson(res, 404, { error: `No footage endpoint at ${url.pathname}.` });
+    return true;
+  }
+  if (rest === '') {
+    const files = fs.existsSync(footageRoot)
+      ? fs
+          .readdirSync(footageRoot, { withFileTypes: true })
+          .filter((entry) => entry.isFile() && safeFootageName(entry.name))
+          .map((entry) => {
+            const stat = fs.statSync(path.join(footageRoot, entry.name));
+            return { name: entry.name, bytes: stat.size, modified: stat.mtimeMs };
+          })
+      : [];
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    sendJson(res, 200, { files });
+    return true;
+  }
+  const fileName = safeFootageName(rest);
+  if (!fileName) {
+    sendJson(res, 400, { error: 'That is not a clip name.' });
+    return true;
+  }
+  serve(req, res, fileName, footageRoot);
   return true;
 }

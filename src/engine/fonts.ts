@@ -19,6 +19,8 @@ import '@fontsource/bebas-neue';
 import '@fontsource/great-vibes';
 import '@fontsource/didact-gothic';
 import '@fontsource/caprasimo';
+// Chapter-card titles (Aref Ruqaa, SIL Open Font License), bundled from src/assets/fonts.
+import './chapterFont.css';
 
 const handle = delayRender('Waiting for bundled fonts');
 
@@ -31,6 +33,7 @@ const FACES = [
   '"Great Vibes"',
   '"Didact Gothic"',
   'Caprasimo',
+  '"Aref Ruqaa"',
 ];
 
 // Faces on the Mac itself (Impact, Helvetica, Courier New, and any installed paid face) need no loading.

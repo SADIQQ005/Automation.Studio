@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Eraser, FolderOpen, Palette, Scissors, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, Eraser, FolderOpen, Palette, Sparkles } from 'lucide-react';
 import { useWorkspace } from '../core/store';
 import { COMPOSITION_LABEL } from '../core/types';
 import type { CompositionType } from '../core/types';
@@ -7,8 +7,7 @@ import { durationInSeconds, formatSeconds } from '../core/utils';
 import { cn } from '../core/utils';
 
 const MODULES: { id: CompositionType; icon: React.ElementType; note: string }[] = [
-  { id: 'motion', icon: Sparkles, note: 'Edits stills, maps, charts, timelines and text from your beats into an MP4' },
-  { id: 'matchcut', icon: Scissors, note: 'Join two shots on a shape they share' },
+  { id: 'motion', icon: Sparkles, note: 'Edits stills, clips, maps, charts, timelines, old film, match cuts and text from your beats into an MP4' },
   { id: 'screenshot', icon: Eraser, note: 'Turn a page screenshot clean and white' },
 ];
 

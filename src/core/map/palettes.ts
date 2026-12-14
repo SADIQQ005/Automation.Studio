@@ -43,38 +43,46 @@ export interface MapPalette {
  * Starting points for the clean vector map. Every colour stays editable after
  * a palette is applied; editing one marks the style as custom.
  */
-/** The map in an edit: charcoal sea, dark land, green for everything that is pointed out. */
+/** Danger, threat and tension on the edit map: a pinkish red for countries, rings and strikes. */
+export const EDIT_DANGER = '#D8615C';
+/** Rings going out from a place or badge (radio, signals, a marked spot): near-black ink on the atlas. */
+export const EDIT_WAVE = '#22231F';
+
+/**
+ * The map in an edit: an atlas look. Pale blue sea, parchment land with its shaded relief showing, thin dark
+ * borders, dark serif names, a natural green for everything that is pointed out and a pinkish red for danger.
+ */
 export const EDIT_MAP_PALETTE: MapPalette = {
   id: 'edit-charcoal',
-  name: 'Edit charcoal',
-  description: 'Charcoal sea, dark slate land, off-white names and the channel green for every highlight, route and marker. The look maps take inside an edit.',
+  name: 'Edit atlas',
+  description: 'Pale blue sea, parchment land with shaded relief, dark serif names, green for every highlight and a pinkish red for danger or tension. The look maps take inside an edit.',
   colors: {
-    background: '#1B1C1E',
-    ocean: '#161718',
-    land: '#2F3134',
-    border: '#4A4D51',
-    coastline: '#5A5D61',
-    graticule: '#222325',
-    river: '#3B3E42',
-    label: '#F2EFE8',
-    labelHalo: '#161718',
-    landPalette: ['#2F3134', '#2B2D30', '#333539', '#292B2E', '#313337', '#2D2F32', '#35373B'],
+    background: '#8FB4C8',
+    ocean: '#96BACD',
+    land: '#EBDDBC',
+    border: '#8C8270',
+    coastline: '#6E8F9E',
+    graticule: '#96BACD',
+    river: '#8FB4C8',
+    label: '#3D3A32',
+    labelHalo: '#F1E5C8',
+    landPalette: ['#EBDDBC', '#EDE0C2', '#E9DAB6', '#EEE2C5', '#EADBB8', '#ECDEBF', '#E8D8B3'],
   },
   accents: {
-    highlight: '#00D45A',
-    highlightOutline: '#00A947',
-    front: '#B7FFD2',
-    cycle: ['#00D45A', '#7FE3A6', '#1E9E55', '#D3EADB', '#F2EFE8', '#9C9E9A'],
-    marker: '#00D45A',
-    route: '#00D45A',
-    traveler: '#F2EFE8',
-    title: '#F2EFE8',
-    dataLow: '#1F3A2B',
-    dataMid: '#1E9E55',
-    dataHigh: '#00D45A',
-    noData: '#2F3134',
+    highlight: '#5C9A49',
+    highlightOutline: '#467C37',
+    front: '#A9D38F',
+    cycle: ['#5C9A49', '#9CC283', '#3E7832', '#CFE0BF', '#F2EFE8', '#9C9E9A'],
+    marker: '#22231F',
+    route: '#2A2B27',
+    traveler: '#FFFFFF',
+    title: '#2A2B27',
+    dataLow: '#D9E7CC',
+    dataMid: '#8DBB73',
+    dataHigh: '#3E7832',
+    noData: '#EBDDBC',
   },
-  labelTag: { backgroundColor: '#00D45A', color: '#0F1110' },
+  labelTag: { backgroundColor: '#26272A', color: '#F7F5F0' },
 };
 
 export const MAP_PALETTES: MapPalette[] = [

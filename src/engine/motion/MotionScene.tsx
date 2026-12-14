@@ -1,10 +1,13 @@
 import React from 'react';
 import { geoAzimuthalEqualArea, geoCentroid, geoMercator, geoPath } from 'd3';
-import { AbsoluteFill, Img, Sequence, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, Freeze, Img, OffthreadVideo, Sequence, getRemotionEnvironment, useCurrentFrame, useVideoConfig } from 'remotion';
 import { MapScene } from '../maps/MapScene';
 import { ChartScene } from '../charts/ChartScene';
 import { TimelineScene } from '../timeline/TimelineScene';
-import type { AssetRef, ChartProject, MapProject, MotionElement, MotionPalette, MotionProject, ThemeTypography, TimelineProject } from '../../core/types';
+import { VintageScene } from '../vintage/VintageScene';
+import { MatchCutScene } from '../matchcut/MatchCutScene';
+import { mediaUrl } from '../../core/vintage/media';
+import type { AssetRef, ChartProject, MapProject, MatchCutProject, MotionElement, MotionPalette, MotionParallaxLayer, MotionProject, ThemeTypography, TimelineProject, VintageProject } from '../../core/types';
 import { parseProject } from '../../core/schema';
 import {
   arrowGeometry,
@@ -224,6 +227,37 @@ const assetSource = (assets: AssetRef[], id: string | null, palette?: MotionPale
   if (!asset) return null;
   if (asset.dataUrl) return asset.dataUrl;
   return asset.relativePath ? `/api/media?path=${encodeURIComponent(asset.relativePath)}` : null;
+};
+
+/** Where renders reach video clips (the render server says; CLI renders fall back to the dev server). */
+const DEFAULT_MEDIA_ORIGIN = 'http://localhost:3000';
+const MediaOriginContext = React.createContext<string | null>(null);
+
+/** A video clip that plays from when its shot comes in, muted, holding its last frame if it runs out. */
+const ClipFrames: React.FC<{ src: string; from: number; speed: number; available: number; fit: 'cover' | 'contain'; position: string }> = ({ src, from, speed, available, fit, position }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  return (
+    <Freeze frame={Math.max(0, Math.min(frame, available - 1))} active={frame >= available}>
+      <OffthreadVideo src={src} muted trimBefore={Math.round(from * fps)} playbackRate={speed} style={{ width: '100%', height: '100%', objectFit: fit, objectPosition: position }} />
+    </Freeze>
+  );
+};
+
+const ClipMedia: React.FC<{ asset: AssetRef; layer?: Pick<MotionParallaxLayer, 'from' | 'speed'> | null; startAt: number; fit?: 'cover' | 'contain'; position?: string }> = ({ asset, layer, startAt, fit = 'cover', position = '50% 50%' }) => {
+  const origin = React.useContext(MediaOriginContext);
+  const { fps } = useVideoConfig();
+  const src = mediaUrl(asset.relativePath, origin ?? (getRemotionEnvironment().isRendering ? DEFAULT_MEDIA_ORIGIN : null));
+  if (!src) return null;
+  const from = Math.max(0, layer?.from ?? 0);
+  const speed = layer?.speed ?? 1;
+  // Frames of the shot the clip can fill before it runs out, played at its speed.
+  const available = asset.duration ? Math.max(1, Math.floor(((asset.duration - from) * fps) / speed)) : Number.POSITIVE_INFINITY;
+  return (
+    <Sequence from={Math.round(startAt * fps)} layout="none">
+      <ClipFrames src={src} from={from} speed={speed} available={available} fit={fit} position={position} />
+    </Sequence>
+  );
 };
 
 /** The wrapper every boxed element shares: position, entrance transform, blur and wipe. */
@@ -1477,6 +1511,509 @@ const CompareElement: React.FC<{ element: MotionElement; state: ElementState; wi
 };
 
 /**
+ * "cutoff": icons in a row over the blurred shot, each in a dark hexagon with its name under it; at its own
+ * second a red pen line crosses it out (two strokes drawn on) and it dims, as the narration names it.
+ */
+/** Words broken onto lines of about `width` letters, for a name under an icon. */
+const wrapWords = (text: string, width: number): string[] => {
+  const lines: string[] = [];
+  for (const word of text.split(/\s+/)) {
+    const last = lines[lines.length - 1];
+    if (last && (last + ' ' + word).length <= width) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines;
+};
+
+const CrossedIcons: React.FC<{ element: MotionElement; since: number; width: number; height: number }> = ({ element, since, width, height }) => {
+  const items = element.hexIcons ?? [];
+  const ease = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+  const count = items.length;
+  const size = Math.min(230, (width * 0.8) / Math.max(1, count) - 40);
+  const gap = Math.min((width * 0.84) / Math.max(1, count), size + 170);
+  const startX = width / 2 - (gap * (count - 1)) / 2;
+  const cy = height * 0.45;
+  const hex = (r: number) =>
+    Array.from({ length: 6 }, (_, i) => {
+      const a = (Math.PI / 3) * i - Math.PI / 2;
+      return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`;
+    }).join(' ');
+  return (
+    <svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
+      {items.map((item, index) => {
+        const x = startX + gap * index;
+        const appear = Boolean(element.hexIconsAppear);
+        // "icons": each comes in at its own second (or one after another) and is never crossed out.
+        const shown = ease((since - (appear && item.at != null ? item.at : 0.2 + index * 0.22)) / 0.5);
+        const cross = appear || item.at == null ? 0 : Math.max(0, Math.min(1, (since - item.at) / 0.4));
+        const labelLines = wrapWords(item.label.toUpperCase(), 13);
+        const noteLines = item.note ? wrapWords(item.note.toUpperCase(), 20) : [];
+        const noteIn = appear ? ease((since - (item.at ?? 0.2 + index * 0.22) - 0.35) / 0.5) : 1;
+        // A slow breath on the hexagon while it stands, so the row never sits dead still.
+        const breath = appear ? 1 + 0.018 * Math.sin((since - (item.at ?? 0)) * 2.1 + index) : 1;
+        // Crossed out: the icon and its name flicker like a failing light for about 0.8 s, then settle a little dimmer
+        // and stay on screen to the end of the row.
+        const sinceCross = item.at == null || appear ? -1 : since - item.at;
+        const FLICKER = [1, 0.2, 0.85, 0.15, 1, 0.35, 0.9, 0.3, 0.8, 0.5, 0.75];
+        const flicker = sinceCross >= 0.15 && sinceCross < 0.15 + FLICKER.length * 0.07 ? FLICKER[Math.floor((sinceCross - 0.15) / 0.07)] : 1;
+        const settled = sinceCross >= 0.15 + FLICKER.length * 0.07 ? 0.7 : 1;
+        const dim = sinceCross < 0 ? 1 : Math.min(flicker, settled);
+        // Off-white shapes with their inner details (a note's $, a coin's rim) cut in charcoal, so a thing reads as what it is.
+        const markup = iconMarkup(item.icon, { ...DEFAULT_ICON_COLORS, ink: '#F2EFE8', light: '#F2EFE8', mid: '#B8B2A6', accent: '#1A1B1D', alternate: '#D9D3C6', hole: '#1A1B1D', line: 5 } as IconColors);
+        const r = size / 2;
+        const arm = r * 0.78;
+        const stroke = (x1: number, y1: number, x2: number, y2: number, k: number) => {
+          const length = Math.hypot(x2 - x1, y2 - y1);
+          return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#E5322D" strokeWidth={Math.max(10, size * 0.07)} strokeLinecap="round" strokeDasharray={length} strokeDashoffset={length * (1 - k)} />;
+        };
+        return (
+          <g key={index} transform={`translate(${x.toFixed(1)} ${(cy + (1 - shown) * 18).toFixed(1)})`} opacity={shown}>
+            <g opacity={dim}>
+              <g transform={`scale(${breath.toFixed(4)})`}>
+                <polygon points={hex(r)} fill="#1A1B1D" fillOpacity={0.88} stroke="#F2EFE8" strokeOpacity={0.5} strokeWidth={3} />
+                {markup ? <svg x={-r * 0.62} y={-r * 0.62} width={r * 1.24} height={r * 1.24} viewBox="0 0 200 200" dangerouslySetInnerHTML={{ __html: markup }} /> : null}
+              </g>
+              <text x={0} y={r + 54} textAnchor="middle" fontFamily={COMPARE_FONT} fontWeight={800} fontSize={28} letterSpacing="0.14em" fill="#F2EFE8">
+                {labelLines.map((line, lineIndex) => (
+                  <tspan key={lineIndex} x={0} dy={lineIndex === 0 ? 0 : 36}>
+                    {line}
+                  </tspan>
+                ))}
+              </text>
+              {noteLines.length ? (
+                <text x={0} y={r + 54 + labelLines.length * 36 + 12} textAnchor="middle" fontFamily={COMPARE_FONT} fontWeight={600} fontStyle="italic" fontSize={21} letterSpacing="0.1em" fill="#F2EFE8" opacity={0.72 * noteIn}>
+                  {noteLines.map((line, lineIndex) => (
+                    <tspan key={lineIndex} x={0} dy={lineIndex === 0 ? 0 : 28}>
+                      {line}
+                    </tspan>
+                  ))}
+                </text>
+              ) : null}
+            </g>
+            {cross > 0 ? (
+              <>
+                {stroke(-arm, -arm, arm, arm, Math.min(1, cross * 2))}
+                {stroke(arm, -arm, -arm, arm, Math.max(0, cross * 2 - 1))}
+              </>
+            ) : null}
+          </g>
+        );
+      })}
+    </svg>
+  );
+};
+
+/**
+ * "hierarchy": rows of small postcards joined by thin lines over the blurred shot, built from the top down.
+ * Suspects get a green border; at the replace time they flip over to new members; at the cells time everything
+ * under the top card breaks up into separate cells of five, and the lines up to the top fade and break.
+ */
+const TreeFigure: React.FC<{ size: number; fresh: boolean }> = ({ size, fresh }) => (
+  <svg width={size} height={size} viewBox="0 0 100 100" style={{ position: 'absolute', left: 0, top: 0 }}>
+    <rect width={100} height={100} fill={fresh ? '#3B3E3B' : '#2A2C2B'} />
+    <circle cx={50} cy={38} r={17} fill={fresh ? '#C9C3B6' : '#8E8A82'} />
+    <path d="M14 100 C16 70 32 60 50 60 C68 60 84 70 86 100 Z" fill={fresh ? '#C9C3B6' : '#8E8A82'} />
+  </svg>
+);
+
+const TallyChart: React.FC<{ element: MotionElement; since: number; width: number; height: number }> = ({ element, since, width, height }) => {
+  const tally = element.hexTally!;
+  const ease = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+  const smooth = (t: number) => {
+    const x = Math.max(0, Math.min(1, t));
+    return x * x * (3 - 2 * x);
+  };
+  const total = tally.total;
+  // The crowd on the left, as a block of rows.
+  const leftCols = Math.max(6, Math.round(Math.sqrt(total * 1.5)));
+  const leftRows = Math.ceil(total / leftCols);
+  const cell = Math.min(44, (width * 0.46) / leftCols, (height * 0.56) / leftRows);
+  const leftX = width * 0.3 - ((leftCols - 1) * cell) / 2;
+  const topY = height * 0.5 - ((leftRows - 1) * cell) / 2;
+  // Those who walk out, as their own block on the right.
+  const out = tally.out;
+  const rightCols = Math.max(1, Math.round(Math.sqrt(out * 1.8)));
+  const rightRows = Math.ceil(out / Math.max(1, rightCols));
+  const rcell = Math.min(cell * 1.15, (width * 0.3) / Math.max(1, rightCols));
+  const rightX = width * 0.76 - ((rightCols - 1) * rcell) / 2;
+  const rightY = height * 0.5 - ((rightRows - 1) * rcell) / 2;
+  // Who walks out and who is picked: spread through the crowd, the same every render.
+  const pickSpread = (pool: number[], n: number, seed0: number) => {
+    const chosen: number[] = [];
+    let seed = seed0;
+    const left = [...pool];
+    while (chosen.length < n && left.length) {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      chosen.push(left.splice((seed >>> 8) % left.length, 1)[0]);
+    }
+    return chosen;
+  };
+  const all = Array.from({ length: total }, (_, i) => i);
+  const outList = pickSpread(all, out, 11);
+  const slotOf = new Map<number, number>();
+  // Reading order in the right block follows where they sat, so the walk is tidy.
+  [...outList].sort((a, b) => a - b).forEach((index, slot) => slotOf.set(index, slot));
+  // The red ones: spread through the right block.
+  const redSlots = new Set(pickSpread(Array.from({ length: out }, (_, i) => i), tally.red, 23));
+  const stayed = all.filter((i) => !slotOf.has(i));
+  const greenSet = new Set(pickSpread(stayed, tally.green, 37));
+  const outAt = tally.outAt ?? Infinity;
+  const grey = ease((since - outAt) / 0.4);
+  const figure = (key: string, x: number, y: number, size: number, fill: string, opacity: number, fall = 0, glow = 0) => {
+    const h = size * 0.86;
+    return (
+      <g key={key} transform={`translate(${x.toFixed(1)} ${(y + h * 0.42).toFixed(1)}) scale(1 ${(1 - fall * 0.82).toFixed(3)}) translate(0 ${(-h * 0.42).toFixed(1)})`} opacity={opacity}>
+        {glow > 0 ? <circle cx={0} cy={0} r={size * 0.62} fill="#1FCB64" opacity={0.22 * glow} /> : null}
+        <circle cx={0} cy={-h * 0.2} r={size * 0.15} fill={fill} />
+        <path d={`M${-size * 0.27} ${h * 0.4} C${-size * 0.26} ${h * 0.06} ${-size * 0.14} ${-h * 0.02} 0 ${-h * 0.02} C${size * 0.14} ${-h * 0.02} ${size * 0.26} ${h * 0.06} ${size * 0.27} ${h * 0.4} Z`} fill={fill} />
+      </g>
+    );
+  };
+  const mix = (a: string, b: string, t: number) => {
+    const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+    const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+    return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * Math.max(0, Math.min(1, t)))).join(',')})`;
+  };
+  const people: React.ReactNode[] = [];
+  for (let i = 0; i < total; i++) {
+    const appear = ease((since - 0.2 - (Math.floor(i / leftCols) / leftRows) * 0.6) / 0.4);
+    const sx = leftX + (i % leftCols) * cell;
+    const sy = topY + Math.floor(i / leftCols) * cell;
+    const slot = slotOf.get(i);
+    if (slot == null) {
+      const green = greenSet.has(i) && tally.greenAt != null ? ease((since - tally.greenAt - (i % 7) * 0.04) / 0.5) : 0;
+      people.push(figure(`p${i}`, sx, sy, cell, mix('#F2EFE8', '#1FCB64', green), 0.9 * appear, 0, green));
+      continue;
+    }
+    const tx = rightX + (slot % rightCols) * rcell;
+    const ty = rightY + Math.floor(slot / rightCols) * rcell;
+    const walk = smooth((since - outAt - 0.5 - (slot / Math.max(1, out)) * 0.6) / 1.3);
+    // A small arc as they cross, so the walk reads as being led out rather than sliding.
+    const x = sx + (tx - sx) * walk;
+    const y = sy + (ty - sy) * walk - Math.sin(walk * Math.PI) * height * 0.05;
+    const size = cell + (rcell - cell) * walk;
+    const red = redSlots.has(slot) && tally.redAt != null ? ease((since - tally.redAt - (slot / Math.max(1, out)) * 0.5) / 0.4) : 0;
+    const fall = redSlots.has(slot) && tally.fallAt != null ? smooth((since - tally.fallAt - (slot / Math.max(1, out)) * 0.8) / 0.6) : 0;
+    const fill = red > 0 ? mix('#7A7670', '#E5322D', red) : mix('#F2EFE8', '#7A7670', grey);
+    people.push(figure(`p${i}`, x, y, size, fill, (0.9 - fall * 0.6) * appear, fall));
+  }
+  // Words under each group; a later line takes the place of the one before.
+  const label = (key: string, text: string | undefined, x: number, y: number, inAt: number | null, outAt2: number | null, maxWidth: number, color = '#F2EFE8') => {
+    if (!text || inAt == null) return null;
+    const show = ease((since - inAt) / 0.6) * (outAt2 != null ? 1 - ease((since - outAt2) / 0.4) : 1);
+    if (show <= 0) return null;
+    return (
+      <div key={key} style={{ position: 'absolute', left: x - maxWidth / 2, width: maxWidth, top: y, textAlign: 'center', opacity: show, transform: `translateY(${((1 - show) * 10).toFixed(1)}px)`, fontFamily: COMPARE_FONT, fontSize: Math.min(28, (maxWidth * 1.7) / Math.max(1, text.length)), lineHeight: 1.3, fontWeight: 700, fontStyle: 'italic', letterSpacing: '0.14em', color, textTransform: 'uppercase' }}>
+        {text.split(/(\*[^*]+\*)/).map((part, index) => (part.startsWith('*') && part.endsWith('*') ? <span key={index} style={{ color: '#1FCB64' }}>{part.slice(1, -1)}</span> : <React.Fragment key={index}>{part}</React.Fragment>))}
+      </div>
+    );
+  };
+  const leftBottom = topY + (leftRows - 1) * cell + cell * 0.75;
+  const rightBottom = Math.max(rightY + (rightRows - 1) * rcell + rcell * 0.75, leftBottom);
+  const titleIn = ease((since - 0.1) / 0.7);
+  return (
+    <div style={{ position: 'absolute', left: 0, top: 0, width, height }}>
+      {tally.title ? (
+        <div style={{ position: 'absolute', left: 0, width, top: height * 0.07, textAlign: 'center', opacity: titleIn * 0.92, fontFamily: COMPARE_FONT, fontSize: 34, fontWeight: 800, fontStyle: 'italic', letterSpacing: '0.18em', color: '#F2EFE8', textTransform: 'uppercase' }}>{tally.title}</div>
+      ) : null}
+      <svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0 }}>
+        {people}
+      </svg>
+      {label('total', tally.totalLabel, width * 0.3, leftBottom + 18, 0.5, tally.greenAt, width * 0.5)}
+      {label('green', tally.greenLabel, width * 0.3, leftBottom + 18, tally.greenAt, null, width * 0.52)}
+      {label('out', tally.outLabel, width * 0.76, rightBottom + 18, tally.outAt != null ? tally.outAt + 1.2 : null, tally.redAt, width * 0.34)}
+      {label('red', tally.redLabel, width * 0.76, rightBottom + 18, tally.redAt, null, width * 0.34)}
+    </div>
+  );
+};
+
+const HallChart: React.FC<{ element: MotionElement; since: number; assets: AssetRef[]; width: number; height: number }> = ({ element, since, assets, width, height }) => {
+  const hall = element.hexHall!;
+  const ease = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+  const clamp = (t: number) => Math.max(0, Math.min(1, t));
+  // The fan of seats opens downward from a point just above the stage.
+  const cx = width / 2;
+  const cy = height * 0.17;
+  const r0 = height * 0.25;
+  const r1 = height * 0.74;
+  const span = (52 * Math.PI) / 180;
+  const aisle = (17 * Math.PI) / 180;
+  const aisleGap = (2.6 * Math.PI) / 180;
+  const rowCount = Math.max(5, Math.min(14, Math.round(Math.sqrt(hall.seats / 3))));
+  const rowGap = (r1 - r0) / Math.max(1, rowCount - 1);
+  // Seats per row follow the row's length, scaled so the total comes close to the count asked for.
+  const lengths = Array.from({ length: rowCount }, (_, r) => (r0 + rowGap * r) * (2 * span - 2 * aisleGap));
+  const total = lengths.reduce((a, b) => a + b, 0);
+  type Seat = { x: number; y: number; r: number; angle: number; row: number };
+  const seats: Seat[] = [];
+  lengths.forEach((length, row) => {
+    const radius = r0 + rowGap * row;
+    const n = Math.max(6, Math.round((length / total) * hall.seats));
+    // Three blocks of seats split by two aisles.
+    const blocks: [number, number][] = [[-span, -aisle - aisleGap], [-aisle + aisleGap, aisle - aisleGap], [aisle + aisleGap, span]];
+    const widthAll = blocks.reduce((sum, [a, b]) => sum + (b - a), 0);
+    for (const [a, b] of blocks) {
+      const m = Math.max(2, Math.round((n * (b - a)) / widthAll));
+      for (let k = 0; k < m; k++) {
+        const angle = a + ((k + 0.5) / m) * (b - a);
+        seats.push({ x: cx + radius * Math.sin(angle), y: cy + radius * Math.cos(angle), r: radius, angle, row });
+      }
+    }
+  });
+  const dot = Math.max(5, Math.min(11, rowGap * 0.26, (Math.PI * 2 * r0 * (span / Math.PI)) / Math.max(1, (lengths[0] / total) * hall.seats) * 0.3));
+  // Who is called: spread across the hall, the same every render.
+  const picked: number[] = [];
+  let seed = 7;
+  let tries = 0;
+  while (picked.length < Math.min(hall.calls.length, seats.length)) {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    const index = (seed >>> 8) % seats.length;
+    tries++;
+    const near = tries < 4000 && picked.some((other) => Math.hypot(seats[other].x - seats[index].x, seats[other].y - seats[index].y) < dot * 9);
+    if (!picked.includes(index) && !near) picked.push(index);
+    if (tries > 20000) break;
+  }
+  const callOf = new Map<number, number>();
+  picked.forEach((index, k) => callOf.set(index, hall.calls[k]));
+  const dread = hall.dreadAt != null ? ease((since - hall.dreadAt) / 1.2) : 0;
+  const rowIn = (row: number) => ease((since - 0.3 - row * 0.07) / 0.5);
+  const exitY = cy + r1 + rowGap * 0.9;
+  // The walk out: along the row to the nearest aisle, then down the aisle and out at the back.
+  const walk = (seat: Seat, t: number) => {
+    const side = seat.angle >= 0 ? 1 : -1;
+    const aisleAngle = Math.abs(seat.angle) > aisle * 2.2 ? side * (span + aisleGap * 1.2) : side * aisle;
+    const ax = cx + seat.r * Math.sin(aisleAngle);
+    const ay = cy + seat.r * Math.cos(aisleAngle);
+    const ex = cx + (r1 + rowGap * 0.9) * Math.sin(aisleAngle);
+    const ey = cy + (r1 + rowGap * 0.9) * Math.cos(aisleAngle);
+    const first = Math.hypot(ax - seat.x, ay - seat.y);
+    const second = Math.hypot(ex - ax, ey - ay);
+    const along = t * (first + second);
+    if (along <= first) {
+      const f = first ? along / first : 1;
+      return { x: seat.x + (ax - seat.x) * f, y: seat.y + (ay - seat.y) * f };
+    }
+    const f = second ? (along - first) / second : 1;
+    return { x: ax + (ex - ax) * f, y: ay + (ey - ay) * f };
+  };
+  const titleIn = ease((since - 0.1) / 0.7);
+  const stageIn = ease((since - 0.2) / 0.6);
+  const asset = hall.picture ? assets.find((entry) => entry.id === hall.picture) ?? null : null;
+  const card = 92;
+  const edge = 5;
+  const stageY = cy + r0 * 0.42;
+  const stageW = width * 0.3;
+  const label = (text: string, y: number, size: number, opacity: number, weight = 700) => (
+    <div style={{ position: 'absolute', left: 0, width, top: y, textAlign: 'center', opacity, fontFamily: COMPARE_FONT, fontSize: size, fontWeight: weight, fontStyle: 'italic', letterSpacing: '0.18em', color: '#F2EFE8', textTransform: 'uppercase' }}>{text}</div>
+  );
+  return (
+    <div style={{ position: 'absolute', left: 0, top: 0, width, height }}>
+      {hall.title ? label(hall.title, height * 0.035, 34, titleIn * 0.92, 800) : null}
+      {hall.note ? label(hall.note, height * 0.035 + 46, 22, titleIn * 0.75, 600) : null}
+      <svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0 }}>
+        {/* The stage: a shallow curved front edge. */}
+        <path d={`M${cx - stageW / 2} ${stageY - 30} L${cx + stageW / 2} ${stageY - 30} L${cx + stageW / 2} ${stageY} Q${cx} ${stageY + 34} ${cx - stageW / 2} ${stageY} Z`} fill="#F2EFE8" fillOpacity={0.08 * stageIn} stroke="#F2EFE8" strokeOpacity={0.5 * stageIn} strokeWidth={2.5} />
+        {/* The back wall with its two doors where the aisles end. */}
+        <path d={`M${cx - (r1 + rowGap * 0.9) * Math.sin(span + aisleGap * 2.4)} ${cy + (r1 + rowGap * 0.9) * Math.cos(span + aisleGap * 2.4)} A${r1 + rowGap * 0.9} ${r1 + rowGap * 0.9} 0 0 0 ${cx + (r1 + rowGap * 0.9) * Math.sin(span + aisleGap * 2.4)} ${cy + (r1 + rowGap * 0.9) * Math.cos(span + aisleGap * 2.4)}`} fill="none" stroke="#F2EFE8" strokeOpacity={0.28 * stageIn} strokeWidth={2} strokeDasharray="16 10" />
+        {hall.camera
+          ? (() => {
+              // A film camera on its tripod at the back, facing the stage.
+              const x = cx;
+              const y = exitY + 6;
+              const o = stageIn * 0.85;
+              return (
+                <g opacity={o} transform={`translate(${x} ${y})`}>
+                  <rect x={-17} y={-30} width={34} height={22} rx={3} fill="#F2EFE8" />
+                  <path d="M-8 -30 L-14 -42 L14 -42 L8 -30 Z" fill="#F2EFE8" />
+                  <circle cx={-8} cy={-40} r={0} />
+                  <path d="M0 -8 L-12 14 M0 -8 L12 14 M0 -8 L0 14" stroke="#F2EFE8" strokeWidth={2.5} />
+                </g>
+              );
+            })()
+          : null}
+        {seats.map((seat, index) => {
+          const call = callOf.get(index);
+          const appear = rowIn(seat.row);
+          if (appear <= 0) return null;
+          const shake = dread > 0 && call == null ? Math.sin(since * 9 + index * 1.7) * 0.6 * dread : 0;
+          const pulse = dread > 0 ? (0.5 + 0.5 * Math.sin(since * 3.2 + seat.row * 0.6)) * dread : 0;
+          const filled = call == null || since < call;
+          const red = call != null ? ease((since - call) / 0.25) : 0;
+          const leave = call != null ? clamp((since - call - 0.55) / 1.5) : 0;
+          // The seat itself: filled while someone sits in it, an empty ring once they are gone.
+          const seatFill = call != null && leave > 0 ? 0 : 1;
+          const tint = `rgb(${Math.round(242 - (242 - 222) * pulse * 0.6)},${Math.round(239 - (239 - 120) * pulse * 0.6)},${Math.round(232 - (232 - 110) * pulse * 0.6)})`;
+          const pieces: React.ReactNode[] = [
+            <circle key={`s${index}`} cx={seat.x + shake} cy={seat.y} r={dot * (0.75 + 0.25 * appear)} fill={filled && seatFill ? tint : 'none'} fillOpacity={0.82 * appear} stroke="#F2EFE8" strokeOpacity={filled && seatFill ? 0 : 0.4} strokeWidth={1.6} />,
+          ];
+          if (call != null && since >= call) {
+            const at = walk(seat, ease(leave));
+            const gone = clamp((leave - 0.82) / 0.18);
+            const ring = clamp((since - call) / 0.6);
+            pieces.push(
+              <g key={`c${index}`}>
+                {ring < 1 ? <circle cx={seat.x} cy={seat.y} r={dot * (1 + ring * 2.6)} fill="none" stroke="#E5322D" strokeOpacity={0.8 * (1 - ring)} strokeWidth={3} /> : null}
+                <circle cx={at.x} cy={at.y} r={dot * 1.1} fill="#E5322D" fillOpacity={red * (1 - gone)} />
+              </g>,
+            );
+          }
+          return <React.Fragment key={index}>{pieces}</React.Fragment>;
+        })}
+      </svg>
+      {asset?.dataUrl ? (
+        <div style={{ position: 'absolute', left: cx - card / 2 - edge, top: stageY - 30 - card - edge * 2 + 14, width: card + edge * 2, height: card + edge * 2, background: '#ECE8DF', opacity: stageIn, boxShadow: '0 14px 26px rgba(0,0,0,0.5)', transform: 'rotate(-1.5deg)' }}>
+          <img src={asset.dataUrl} alt="" style={{ position: 'absolute', left: edge, top: edge, width: card, height: card, objectFit: 'cover', objectPosition: '50% 25%', filter: 'grayscale(0.3) contrast(1.05)' }} />
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+const TreeChart: React.FC<{ element: MotionElement; since: number; assets: AssetRef[]; width: number; height: number }> = ({ element, since, assets, width, height }) => {
+  const tree = element.hexTree!;
+  const ease = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+  const rows = tree.rows;
+  const count = rows.length;
+  const maxRow = Math.max(...rows);
+  const size = Math.round(Math.min(150, (width * 0.62) / Math.max(1, maxRow) - 34, (height * 0.62) / count - 70));
+  const border = Math.max(5, Math.round(size * 0.05));
+  const card = size + border * 2;
+  const gapX = Math.min(card + 70, (width * 0.66) / Math.max(1, maxRow - 1 || 1));
+  const topY = height * 0.27;
+  const bottomY = height * 0.8;
+  const gapY = count > 1 ? (bottomY - topY) / (count - 1) : 0;
+  const rowY = (r: number) => (count > 1 ? topY + gapY * r : height * 0.5);
+  const cardX = (r: number, c: number) => width / 2 + (c - (rows[r] - 1) / 2) * gapX;
+  const cells = tree.cellsAt != null ? ease((since - tree.cellsAt) / 1.2) : 0;
+  const cellsIn = tree.cellsAt != null ? ease((since - tree.cellsAt - 0.8) / 1.0) : 0;
+  const suspectIn = tree.suspectAt != null ? ease((since - tree.suspectAt) / 0.5) : 0;
+  const flip = tree.replaceAt != null ? Math.max(0, Math.min(1, (since - tree.replaceAt) / 0.7)) : 0;
+  const isSuspect = (r: number, c: number) => tree.suspects.some(([row, card]) => row === r + 1 && card === c + 1);
+  let pictureIndex = 0;
+  const pictureFor: (string | null)[][] = rows.map((n) => Array.from({ length: n }, () => tree.pictures[pictureIndex++] ?? null));
+  const rowIn = (r: number) => ease((since - 0.3 - r * 0.55) / 0.7);
+  let nameIndex = 0;
+  const nameFor: string[][] = rows.map((n) => Array.from({ length: n }, () => tree.names?.[nameIndex++] ?? ''));
+  const named = Boolean(tree.names?.some(Boolean));
+  // A name under a card: small spaced italic capitals, on two lines when long.
+  const cardName = (key: string, text: string, x: number, y: number, opacity: number) =>
+    text ? (
+      <div key={key} style={{ position: 'absolute', left: x - 110, top: y, width: 220, textAlign: 'center', opacity, fontFamily: COMPARE_FONT, fontSize: 17, lineHeight: '21px', fontWeight: 700, fontStyle: 'italic', letterSpacing: '0.1em', color: '#F2EFE8', textTransform: 'uppercase' }}>
+        {wrapWords(text.toUpperCase(), 16).map((line, index) => (
+          <div key={index}>{line}</div>
+        ))}
+      </div>
+    ) : null;
+  const lines: React.ReactNode[] = [];
+  for (let r = 1; r < count; r++) {
+    for (let c = 0; c < rows[r]; c++) {
+      // Each card hangs from the card above it in the same share of the row.
+      const parent = Math.min(rows[r - 1] - 1, Math.floor(((c + 0.5) / rows[r]) * rows[r - 1]));
+      const x1 = cardX(r - 1, parent);
+      const y1 = rowY(r - 1) + card / 2;
+      const x2 = cardX(r, c);
+      const y2 = rowY(r) - card / 2;
+      const mid = (y1 + y2) / 2;
+      const grow = ease((since - 0.55 - r * 0.55) / 0.6);
+      const d = `M${x1.toFixed(1)} ${y1.toFixed(1)} V${mid.toFixed(1)} H${x2.toFixed(1)} V${y2.toFixed(1)}`;
+      lines.push(<path key={`l${r}-${c}`} d={d} fill="none" stroke="#F2EFE8" strokeOpacity={0.55 * (1 - cells)} strokeWidth={2.5} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - grow} />);
+    }
+  }
+  // Cells of five: everything under the top card regroups into separate clusters, each with its own outline.
+  const cellCount = tree.cells;
+  const cellCard = Math.round(size * 0.62);
+  const cellGap = cellCard + 16;
+  const cellWidth = cellGap * 5 - 16 + 40;
+  const cellSpacing = Math.min(cellWidth + 70, (width * 0.92) / cellCount);
+  const cellY = height * 0.66;
+  const cellX = (k: number) => width / 2 + (k - (cellCount - 1) / 2) * cellSpacing;
+  const label = (text: string, x: number, y: number, opacity: number, sizePx = 26) => (
+    <div style={{ position: 'absolute', left: x, top: y, transform: 'translate(-50%, 0)', opacity, whiteSpace: 'nowrap', fontFamily: COMPARE_FONT, fontSize: sizePx, fontWeight: 700, fontStyle: 'italic', letterSpacing: '0.16em', marginRight: '-0.16em', color: '#F2EFE8', textTransform: 'uppercase' }}>{text}</div>
+  );
+  const postcard = (key: string, x: number, y: number, side: number, opacity: number, lean: number, inner: React.ReactNode, green: number, scaleX = 1) => {
+    const edge = Math.max(4, Math.round(side * 0.05));
+    const total = side + edge * 2;
+    return (
+      <div key={key} style={{ position: 'absolute', left: x - total / 2, top: y - total / 2, width: total, height: total, background: '#ECE8DF', opacity, boxShadow: green > 0 ? `0 0 0 ${(6 * green).toFixed(1)}px #1FCB64, 0 14px 26px rgba(0,0,0,0.45)` : '0 14px 26px rgba(0,0,0,0.45)', transform: `rotate(${lean.toFixed(2)}deg) scaleX(${scaleX.toFixed(3)})` }}>
+        <div style={{ position: 'absolute', left: edge, top: edge, width: side, height: side, overflow: 'hidden', background: '#2A2C2B' }}>{inner}</div>
+      </div>
+    );
+  };
+  const picture = (assetId: string | null, side: number, fresh: boolean) => {
+    const asset = assetId ? assets.find((entry) => entry.id === assetId) ?? null : null;
+    return asset?.dataUrl ? <img src={asset.dataUrl} alt="" style={{ width: side, height: side, objectFit: 'cover', objectPosition: '50% 30%', filter: 'grayscale(0.3) contrast(1.05)' }} /> : <TreeFigure size={side} fresh={fresh} />;
+  };
+  const titleIn = ease((since - 0.1) / 0.7);
+  return (
+    <div style={{ position: 'absolute', left: 0, top: 0, width, height }}>
+      {tree.title ? label(tree.title, width / 2, height * 0.07, titleIn * 0.9, 34) : null}
+      <svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0 }}>
+        {lines}
+        {/* After the break-up, each cell's line up to the top is cut short: it fades out halfway, so nobody sees above. */}
+        {cellsIn > 0
+          ? Array.from({ length: cellCount }, (_, k) => {
+              const x = cellX(k);
+              const yTop = rowY(0) + card / 2 + 24;
+              const yBottom = cellY - cellCard / 2 - 28;
+              const mid = yTop + (yBottom - yTop) * 0.55;
+              return (
+                <g key={`cut${k}`} opacity={cellsIn}>
+                  <line x1={x} y1={yBottom} x2={x} y2={mid} stroke="#F2EFE8" strokeOpacity={0.5} strokeWidth={2.5} strokeDasharray="7 9" />
+                  <text x={x} y={mid - 14} textAnchor="middle" fontFamily={COMPARE_FONT} fontWeight={800} fontSize={40} fill="#1FCB64">?</text>
+                </g>
+              );
+            })
+          : null}
+        {cellsIn > 0
+          ? Array.from({ length: cellCount }, (_, k) => (
+              <rect key={`box${k}`} x={cellX(k) - cellWidth / 2} y={cellY - cellCard / 2 - 20} width={cellWidth} height={cellCard + 40} rx={18} fill="none" stroke="#F2EFE8" strokeOpacity={0.45 * cellsIn} strokeWidth={2.5} strokeDasharray="10 8" />
+            ))
+          : null}
+      </svg>
+      {rows.map((n, r) => {
+        // Rows under the top fade away as the party breaks up into cells.
+        const fade = r === 0 ? 1 : 1 - cells;
+        if (fade <= 0) return null;
+        return (
+          <React.Fragment key={`row${r}`}>
+            {tree.labels[r] && count > 1 && (r > 0 || named) ? label(tree.labels[r], cardX(r, 0) - card / 2 - 40 - tree.labels[r].length * 9, rowY(r) - 16, rowIn(r) * 0.8 * fade, 24) : null}
+            {Array.from({ length: n }, (_, c) => {
+              const suspect = isSuspect(r, c);
+              // The flip: the old card turns edge-on, and the new member turns face-on in its place.
+              const turning = suspect && flip > 0 ? Math.abs(Math.cos(flip * Math.PI)) : 1;
+              const fresh = suspect && flip >= 0.5;
+              const green = suspect ? suspectIn * (fresh ? 1 - ease((since - (tree.replaceAt ?? 0) - 0.6) / 0.8) : 0.75 + 0.25 * Math.sin(since * 4)) : 0;
+              const lean = ((r * 7 + c * 3) % 5) - 2;
+              const shownName = fresh ? tree.fresh ?? '' : nameFor[r][c];
+              const nameShown = rowIn(r) * fade * (suspect && flip > 0 ? Math.abs(Math.cos(flip * Math.PI)) : 1);
+              return (
+                <React.Fragment key={`f${r}-${c}`}>
+                  {postcard(`c${r}-${c}`, cardX(r, c), rowY(r) + (1 - rowIn(r)) * 16, size, rowIn(r) * fade, lean * 0.6, picture(fresh ? null : pictureFor[r][c], size, fresh), green, Math.max(0.02, turning))}
+                  {cardName(`n${r}-${c}`, shownName, cardX(r, c), rowY(r) + card / 2 + 12, nameShown)}
+                </React.Fragment>
+              );
+            })}
+          </React.Fragment>
+        );
+      })}
+      {!named && (tree.labels[0] || tree.top) ? label(tree.top ?? tree.labels[0], cardX(0, 0), rowY(0) + card / 2 + 14, rowIn(0) * 0.9, 28) : null}
+      {cellsIn > 0
+        ? Array.from({ length: cellCount }, (_, k) => (
+            <React.Fragment key={`cell${k}`}>
+              {Array.from({ length: 5 }, (_, m) => {
+                const x = cellX(k) + (m - 2) * cellGap;
+                const pop = ease((since - (tree.cellsAt ?? 0) - 0.8 - m * 0.08 - k * 0.15) / 0.6);
+                return postcard(`k${k}-${m}`, x, cellY + (1 - pop) * 14, cellCard - 8, pop, ((k + m) % 3) - 1, <TreeFigure size={cellCard - 8} fresh={false} />, 0);
+              })}
+            </React.Fragment>
+          ))
+        : null}
+      {tree.cellsLabel && cellsIn > 0 ? label(tree.cellsLabel, width / 2, cellY + cellCard / 2 + 40, cellsIn * 0.9, 30) : null}
+    </div>
+  );
+};
+
+/**
  * "split": a country's shape and a company's logo side by side over the blurred shot, each filled from the
  * bottom to its share, the figure under each counting with it. A later share ("then 55% at 3s") moves both.
  */
@@ -1562,25 +2099,46 @@ const SplitShares: React.FC<{ element: MotionElement; since: number; assets: Ass
 };
 
 /**
- * One big hexagon photo in the middle of the frame ("hexagon"): the shot behind darkens so it is only faintly
- * seen, the hexagon settles in with its rim drawing round, the photo inside creeps in and drifts slowly, and
- * the name rises in under it in large spaced capitals a moment later.
+ * One portrait in the middle of the frame ("hexagon", or "postcard"): the shot behind darkens so it is only
+ * faintly seen, a square print like a postcard settles in with a slight lean, the photo inside creeps in and
+ * drifts slowly, and the name rises in under it in large spaced italic capitals a moment later.
  */
+// Chapter titles: Aref Ruqaa, a calligraphic face drawn from Arabic Ruqʿah lettering (SIL Open Font License, bundled in src/assets/fonts).
+const CHAPTER_FONT = '"Aref Ruqaa", "Source Serif 4 Variable", Georgia, serif';
+
+// Chapter titles stay on one line: a long title is set smaller so it keeps a clear margin on both sides.
+let chapterMeasure: CanvasRenderingContext2D | null = null;
+const chapterTitleSize = (text: string, width: number, base = 104, spacing = 0.05): number => {
+  if (typeof document === 'undefined') return base;
+  chapterMeasure = chapterMeasure ?? document.createElement('canvas').getContext('2d');
+  if (!chapterMeasure) return base;
+  chapterMeasure.font = `700 ${base}px ${CHAPTER_FONT}`;
+  const natural = chapterMeasure.measureText(text).width + text.length * base * spacing;
+  const room = width * 0.84;
+  return natural > room ? Math.floor((base * room) / natural) : base;
+};
+
 const HexagonElement: React.FC<{ element: MotionElement; state: ElementState; assets: AssetRef[]; width: number; height: number }> = ({ element, state, assets, width, height }) => {
   const since = state.since;
   const ease = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
   // "statement": words alone over the blurred shot, no picture.
   const wordsOnly = Array.isArray(element.hexItems) && element.hexItems.length === 0;
   const items = wordsOnly ? [] : element.hexItems?.length ? element.hexItems : [{ assetId: element.assetId, label: element.text ?? '', delay: 0 }];
-  // One hexagon with notes under its name (age, a rank changing) stands left of centre with the words beside it.
-  const beside = items.length === 1 && Boolean(element.hexNote || element.hexRank);
-  const size = element.hexSize ?? (items.length > 1 ? 440 : 540);
-  const cy = height * 0.45;
-  const r = size / 2;
+  // Each picture is a square portrait like a postcard: a print with a light border, a slight lean and a soft
+  // shadow, standing in the middle of the frame; its name, and any note (an age, a rank changing), sit under it.
+  const single = items.length === 1;
+  const noted = single && Boolean(element.hexNote || element.hexRank || element.hexTitles?.length);
+  const size = element.hexSize ?? (items.length > 1 ? 380 : (element.hexTitles?.length ?? 0) > 1 ? 340 : noted ? 400 : 440);
+  const border = Math.round(size * 0.045);
+  const card = size + border * 2;
+  // With notes under the name the postcard sits higher, so name, note and rank all keep inside the frame.
+  const titlesCount = element.hexTitles?.length ?? 0;
+  const cy = height * (titlesCount > 1 ? 0.29 : element.hexRank ? 0.33 : noted ? 0.37 : 0.4);
   // With two, the first stands alone in the middle until the second arrives, then slides aside for it.
-  const gap = size * 0.62;
+  // Two cards stand far enough apart that two long names (and notes under them) never touch.
+  const gap = card * (element.hexItems?.some((item) => item.note || item.label.length > 14) ? 0.8 : 0.66);
   const second = items.length > 1 ? ease((since - items[1].delay) / 0.9) : 0;
-  const centres = items.length > 1 ? [width / 2 - gap * (items[1].delay > 0 ? second : 1), width / 2 + gap] : [beside ? width * 0.36 : width / 2];
+  const centres = items.length > 1 ? [width / 2 - gap * (items[1].delay > 0 ? second : 1), width / 2 + gap] : [width / 2];
   const greenWords = (text: string) =>
     text.split(/(\*[^*]+\*)/).map((part, index) =>
       part.startsWith('*') && part.endsWith('*') ? (
@@ -1592,6 +2150,7 @@ const HexagonElement: React.FC<{ element: MotionElement; state: ElementState; as
       ),
     );
   const textStyle: React.CSSProperties = { fontFamily: COMPARE_FONT, fontWeight: 800, color: '#F2EFE8', textTransform: 'uppercase', whiteSpace: 'nowrap' };
+  const below = cy + card / 2 + 46;
   return (
     <div style={{ position: 'absolute', left: 0, top: 0, width, height, opacity: state.opacity, pointerEvents: 'none' }}>
       {/* The shot behind softens and darkens, so it is still faintly seen. */}
@@ -1599,116 +2158,158 @@ const HexagonElement: React.FC<{ element: MotionElement; state: ElementState; as
         style={{
           position: 'absolute',
           inset: 0,
-          background: `rgba(14, 15, 16, ${0.62 * ease(since / 0.8)})`,
-          backdropFilter: `blur(${(9 * ease(since / 0.8)).toFixed(2)}px)`,
-          WebkitBackdropFilter: `blur(${(9 * ease(since / 0.8)).toFixed(2)}px)`,
+          // Chapter cards blur the shot heavily and darken it more, so the title stands well clear of it.
+          background: `rgba(14, 15, 16, ${(element.hexChapter ? (element.hexBlur !== undefined && element.hexBlur < 15 ? 0.5 : 0.72) : 0.62) * ease(since / 0.8)})`,
+          transform: 'translateZ(0)',
+          backdropFilter: `blur(${((element.hexChapter ? element.hexBlur ?? 28 : 9) * ease(since / 0.8)).toFixed(2)}px)`,
+          WebkitBackdropFilter: `blur(${((element.hexChapter ? element.hexBlur ?? 28 : 9) * ease(since / 0.8)).toFixed(2)}px)`,
         }}
       />
-      {items.map((item, index) => {
-        const local = since - item.delay;
-        if (local <= 0) return null;
-        const asset = item.assetId ? assets.find((entry) => entry.id === item.assetId) ?? null : null;
-        const cx = centres[index];
-        const grow = ease(local / 0.9);
-        const rim = ease((local - 0.2) / 1.1);
-        const word = ease((local - (items.length > 1 ? 0.6 : 1.2)) / 0.7);
-        const points = Array.from({ length: 6 }, (_, i) => {
-          const a = (Math.PI / 3) * i - Math.PI / 2;
-          return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-        });
-        const pointText = points.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ');
-        const perimeter = 6 * r;
-        // The photo creeps in and drifts across over the whole time it is on screen.
-        const creep = 1.06 + Math.min(1, local / 9) * 0.08;
-        const drift = Math.min(1, local / 9) * size * 0.03 * (index % 2 === 0 ? 1 : -1);
-        const clipId = `hexclip-${element.id.replace(/[^a-zA-Z0-9_-]/g, '')}-${index}`;
-        const photoW = size * creep;
-        const photoH = ((size * 2) / Math.sqrt(3)) * creep;
-        return (
-          <React.Fragment key={index}>
-            <svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
-              <defs>
-                <clipPath id={clipId}>
-                  <polygon points={pointText} />
-                </clipPath>
-              </defs>
-              <g opacity={grow} transform={`translate(${cx} ${cy}) scale(${0.92 + 0.08 * grow}) translate(${-cx} ${-cy})`}>
-                <polygon points={pointText} fill="#1B1D1C" transform="translate(14 22)" opacity={0.55} style={{ filter: 'blur(14px)' }} />
-                <polygon points={pointText} fill="#2A2C2B" />
-                {asset?.dataUrl ? (
-                  <image
-                    href={asset.dataUrl}
-                    x={cx - photoW / 2 - drift}
-                    y={cy - photoH / 2}
-                    width={photoW}
-                    height={photoH}
-                    preserveAspectRatio="xMidYMid slice"
-                    clipPath={`url(#${clipId})`}
-                    style={{ filter: 'grayscale(0.35) contrast(1.05)' }}
-                  />
-                ) : null}
-                <polygon points={pointText} fill="none" stroke="#1FCB64" strokeWidth={7} strokeLinejoin="round" strokeDasharray={rim < 1 ? `${perimeter * rim} ${perimeter}` : undefined} />
-              </g>
-            </svg>
-            {item.label && !beside ? (
-              <div style={{ position: 'absolute', left: cx, top: cy + r + 40, transform: `translate(-50%, ${(1 - word) * 14}px)`, opacity: word, whiteSpace: 'nowrap', fontFamily: COMPARE_FONT, fontSize: items.length > 1 ? 50 : 64, fontWeight: 800, letterSpacing: '0.22em', marginRight: '-0.22em', color: '#F2EFE8', textTransform: 'uppercase' }}>
-                {item.label}
+      {/* Everything over the softened shot sits on its own layer, so the names and cards never flicker as the
+          blurred map or shot behind them redraws (a backdrop blur over a moving map can flash text in the player). */}
+      <div style={{ position: 'absolute', left: 0, top: 0, width, height, transform: 'translateZ(0)', willChange: 'transform', backfaceVisibility: 'hidden' }}>
+        {items.map((item, index) => {
+          const local = since - item.delay;
+          if (local <= 0) return null;
+          const asset = item.assetId ? assets.find((entry) => entry.id === item.assetId) ?? null : null;
+          const cx = centres[index];
+          const grow = ease(local / 0.9);
+          const word = ease((local - (items.length > 1 ? 0.6 : 0.9)) / 0.7);
+          // The print settles from a slightly bigger lean to its resting one, like a card laid down.
+          const lean = (index % 2 === 0 ? -1.6 : 1.6) * (0.55 + 0.45 * (1 - grow));
+          // The photo creeps in and drifts across over the whole time it is on screen.
+          const creep = 1.04 + Math.min(1, local / 9) * 0.07;
+          const drift = Math.min(1, local / 9) * size * 0.025 * (index % 2 === 0 ? 1 : -1);
+          return (
+            <React.Fragment key={index}>
+              <div
+                style={{
+                  position: 'absolute',
+                  left: cx - card / 2,
+                  top: cy - card / 2,
+                  width: card,
+                  height: card,
+                  background: '#ECE8DF',
+                  boxShadow: '0 26px 46px rgba(0,0,0,0.5), 0 3px 8px rgba(0,0,0,0.35)',
+                  opacity: grow,
+                  transform: `translateY(${((1 - grow) * 22).toFixed(2)}px) rotate(${lean.toFixed(3)}deg) scale(${(0.94 + 0.06 * grow).toFixed(4)})`,
+                }}
+              >
+                <div style={{ position: 'absolute', left: border, top: border, width: size, height: size, overflow: 'hidden', background: '#2A2C2B' }}>
+                  {asset?.dataUrl ? (
+                    <img
+                      src={asset.dataUrl}
+                      alt=""
+                      style={{
+                        position: 'absolute',
+                        left: (size - size * creep) / 2 - drift,
+                        top: (size - size * creep) / 2,
+                        width: size * creep,
+                        height: size * creep,
+                        objectFit: 'cover',
+                        objectPosition: '50% 30%',
+                        filter: 'grayscale(0.3) contrast(1.05)',
+                      }}
+                    />
+                  ) : (
+                    <TreeFigure size={size} fresh={false} />
+                  )}
+                </div>
               </div>
-            ) : null}
-          </React.Fragment>
-        );
-      })}
-      {beside
-        ? (() => {
-            const left = centres[0] + r + 80;
-            const rank = element.hexRank;
-            const nameIn = ease((since - 0.7) / 0.7);
-            const noteIn = ease((since - 1.1) / 0.7);
-            const rankIn = ease((since - 1.5) / 0.7);
-            const strike = rank ? ease((since - rank.at) / 0.5) : 0;
-            const newRank = rank ? ease((since - rank.at - 0.45) / 0.7) : 0;
-            const rankWidth = rank ? rank.from.length * 40 * 0.86 : 0;
-            // A long new rank ("LEADER OF THE REVOLUTION") comes down in size to fit beside the hexagon, and
-            // wraps onto a second line rather than run off the frame.
-            const room = width - left - 90;
-            const newSize = rank ? Math.max(44, Math.min(64, room / Math.max(1, rank.to.length * 0.9))) : 64;
-            return (
-              <div style={{ position: 'absolute', left, top: cy - 150 }}>
-                <div style={{ ...textStyle, fontSize: 72, letterSpacing: '0.16em', opacity: nameIn, transform: `translateY(${(1 - nameIn) * 14}px)` }}>{items[0].label}</div>
-                {element.hexNote ? (
-                  <div style={{ ...textStyle, fontSize: 40, letterSpacing: '0.24em', marginTop: 18, opacity: noteIn * 0.9, transform: `translateY(${(1 - noteIn) * 12}px)` }}>{greenWords(element.hexNote)}</div>
-                ) : null}
-                {rank ? (
-                  <div style={{ marginTop: 34, opacity: rankIn, transform: `translateY(${(1 - rankIn) * 12}px)` }}>
-                    <div style={{ position: 'relative', display: 'inline-block' }}>
-                      <div style={{ ...textStyle, fontSize: 40, letterSpacing: '0.2em', opacity: 1 - strike * 0.45 }}>{rank.from}</div>
-                      {/* The old rank is struck through with one hand-drawn red line. */}
-                      <svg width={rankWidth + 40} height={60} style={{ position: 'absolute', left: -20, top: -6, overflow: 'visible' }}>
-                        <path d={`M4 34 Q ${(rankWidth + 40) / 2} 22 ${rankWidth + 36} 30`} fill="none" stroke="#E5322D" strokeWidth={7} strokeLinecap="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - strike} />
-                      </svg>
+              {item.label && !noted ? (
+                <div style={{ position: 'absolute', left: cx, top: below, transform: `translate(-50%, ${(1 - word) * 14}px)`, opacity: word, whiteSpace: 'nowrap', fontFamily: COMPARE_FONT, fontSize: items.length > 1 ? Math.min(46, (gap * 1.75) / Math.max(1, item.label.length)) : 60, fontWeight: 800, fontStyle: 'italic', letterSpacing: '0.16em', marginRight: '-0.16em', color: element.hexRed ? '#E5322D' : '#F2EFE8', textTransform: 'uppercase' }}>
+                  {item.label}
+                </div>
+              ) : null}
+              {item.note && items.length > 1
+                ? (() => {
+                    // A card's note (a title or rank) comes in under its name at its own time, smaller and in italics.
+                    const noteIn = ease((since - (item.noteAt ?? item.delay + 1.2)) / 0.6);
+                    return noteIn > 0 ? (
+                      <div style={{ position: 'absolute', left: cx - gap * 0.88, top: below + 62, width: gap * 1.76, textAlign: 'center', transform: `translateY(${(1 - noteIn) * 10}px)`, opacity: noteIn * 0.92, fontFamily: COMPARE_FONT, fontSize: 22, lineHeight: '30px', fontWeight: 700, fontStyle: 'italic', letterSpacing: '0.16em', color: '#F2EFE8', textTransform: 'uppercase' }}>
+                        {greenWords(item.note)}
+                      </div>
+                    ) : null;
+                  })()
+                : null}
+            </React.Fragment>
+          );
+        })}
+        {noted
+          ? (() => {
+              const rank = element.hexRank;
+              const nameIn = ease((since - 0.7) / 0.7);
+              const noteIn = ease((since - 1.1) / 0.7);
+              const rankIn = ease((since - 1.5) / 0.7);
+              const strike = rank ? ease((since - rank.at) / 0.5) : 0;
+              const newRank = rank ? ease((since - rank.at - 0.45) / 0.7) : 0;
+              const room = width - 240;
+              const newSize = rank ? Math.max(40, Math.min(56, room / Math.max(1, rank.to.length * 0.9))) : 56;
+              return (
+                <div style={{ position: 'absolute', left: 0, width, top: below, textAlign: 'center' }}>
+                  <div style={{ ...textStyle, fontStyle: 'italic', fontSize: Math.max(44, Math.min(64, room / Math.max(1, items[0].label.length * 0.86))), letterSpacing: '0.14em', marginRight: '-0.14em', ...(element.hexRed ? { color: '#E5322D' } : {}), opacity: nameIn, transform: `translateY(${(1 - nameIn) * 14}px)` }}>{items[0].label}</div>
+                  {element.hexNote ? (
+                    <div style={{ ...textStyle, fontStyle: 'italic', fontWeight: 600, fontSize: 34, letterSpacing: '0.24em', marginRight: '-0.24em', marginTop: 14, opacity: noteIn * 0.9, transform: `translateY(${(1 - noteIn) * 12}px)` }}>{greenWords(element.hexNote)}</div>
+                  ) : null}
+                  {rank ? (
+                    <div style={{ marginTop: 22, opacity: rankIn, transform: `translateY(${(1 - rankIn) * 12}px)` }}>
+                      <div style={{ position: 'relative', display: 'inline-block' }}>
+                        <div style={{ ...textStyle, fontStyle: 'italic', fontWeight: 600, fontSize: 34, letterSpacing: '0.2em', opacity: 1 - strike * 0.45 }}>{rank.from}</div>
+                        {/* The old rank is struck through with one hand-drawn red line. */}
+                        <svg width={rank.from.length * 34 * 0.9 + 40} height={60} style={{ position: 'absolute', left: -20, top: -10, overflow: 'visible' }}>
+                          <path d={`M4 34 Q ${(rank.from.length * 34 * 0.9 + 40) / 2} 22 ${rank.from.length * 34 * 0.9 + 36} 30`} fill="none" stroke="#E5322D" strokeWidth={6} strokeLinecap="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - strike} />
+                        </svg>
+                      </div>
+                      <div style={{ ...textStyle, fontStyle: 'italic', fontSize: newSize, letterSpacing: '0.16em', color: '#1FCB64', marginTop: 10, whiteSpace: 'normal', lineHeight: 1.15, opacity: newRank, transform: `translateY(${(1 - newRank) * 14}px)` }}>{rank.to}</div>
                     </div>
-                    <div style={{ ...textStyle, fontSize: newSize, letterSpacing: '0.18em', color: '#1FCB64', marginTop: 16, maxWidth: room, whiteSpace: 'normal', lineHeight: 1.15, opacity: newRank, transform: `translateY(${(1 - newRank) * 14}px)` }}>{rank.to}</div>
+                  ) : null}
+                  {/* Titles, one under another, each coming in at its own second. */}
+                  {element.hexTitles?.map((title, index) => {
+                    const titleIn = ease((since - title.at) / 0.6);
+                    return (
+                      <div key={index} style={{ ...textStyle, fontStyle: 'italic', fontWeight: 700, fontSize: Math.min(30, (width - 300) / Math.max(1, title.text.length * 0.8)), letterSpacing: '0.16em', marginRight: '-0.16em', marginTop: index === 0 ? 20 : 10, opacity: titleIn * 0.95, transform: `translateY(${(1 - titleIn) * 12}px)` }}>
+                        {greenWords(title.text)}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()
+          : null}
+        {element.hexSplit ? <SplitShares element={element} since={since} assets={assets} width={width} height={height} /> : null}
+        {element.hexIcons?.length ? <CrossedIcons element={element} since={since} width={width} height={height} /> : null}
+        {element.hexTree ? <TreeChart element={element} since={since} assets={assets} width={width} height={height} /> : null}
+        {element.hexTally ? <TallyChart element={element} since={since} width={width} height={height} /> : null}
+        {element.hexHall ? <HallChart element={element} since={since} assets={assets} width={width} height={height} /> : null}
+        {wordsOnly && element.text && !element.hexSplit && !element.hexIcons?.length && !element.hexTree && !element.hexHall && !element.hexTally
+          ? (() => {
+              const words = ease((since - 0.35) / 0.8);
+              const note = ease((since - 0.9) / 0.7);
+              if (element.hexChapter) {
+                // Chapter card: the small light line first, then the heavy title slides up under it; the words creep
+                // slowly towards the viewer the whole time the card is up.
+                const kickerIn = ease((since - 0.3) / 0.7);
+                const titleIn = ease((since - 0.75) / 0.8);
+                return (
+                  <div style={{ position: 'absolute', left: 0, width, top: height * 0.47, textAlign: 'center', transform: `translateY(-50%) scale(${(1 + 0.035 * clamp01(since / 5.5)).toFixed(4)})` }}>
+                    {element.hexNote ? (
+                      <div style={{ ...textStyle, fontSize: 46, fontWeight: 300, fontStyle: 'italic', textTransform: 'none', letterSpacing: '0.08em', marginRight: '-0.08em', opacity: kickerIn * 0.85, transform: `translateY(${(1 - kickerIn) * 16}px)` }}>{greenWords(element.hexNote)}</div>
+                    ) : null}
+                    <div style={{ ...textStyle, fontFamily: CHAPTER_FONT, fontSize: chapterTitleSize(element.text.replace(/\*/g, '').toUpperCase(), width), fontWeight: 700, letterSpacing: '0.05em', marginRight: '-0.05em', marginTop: 14, lineHeight: 1.15, opacity: titleIn, transform: `translateY(${(1 - titleIn) * 26}px)` }}>{greenWords(element.text.toUpperCase())}</div>
                   </div>
-                ) : null}
-              </div>
-            );
-          })()
-        : null}
-      {element.hexSplit ? <SplitShares element={element} since={since} assets={assets} width={width} height={height} /> : null}
-      {wordsOnly && element.text && !element.hexSplit
-        ? (() => {
-            const words = ease((since - 0.35) / 0.8);
-            const note = ease((since - 0.9) / 0.7);
-            return (
-              <div style={{ position: 'absolute', left: 0, width, top: height * 0.42, textAlign: 'center', transform: `translateY(-50%)` }}>
-                <div style={{ ...textStyle, fontSize: 104, letterSpacing: '0.16em', marginRight: '-0.16em', opacity: words, transform: `translateY(${(1 - words) * 18}px)` }}>{greenWords(element.text)}</div>
-                {element.hexNote ? (
-                  <div style={{ ...textStyle, fontSize: 36, letterSpacing: '0.3em', marginRight: '-0.3em', marginTop: 26, opacity: note * 0.85 }}>{greenWords(element.hexNote)}</div>
-                ) : null}
-              </div>
-            );
-          })()
-        : null}
+                );
+              }
+              return (
+                <div style={{ position: 'absolute', left: 0, width, top: height * 0.42, textAlign: 'center', transform: `translateY(-50%)` }}>
+                  <div style={{ ...textStyle, fontSize: 104, letterSpacing: '0.16em', marginRight: '-0.16em', opacity: words, transform: `translateY(${(1 - words) * 18}px)` }}>{greenWords(element.text)}</div>
+                  {element.hexNote ? (
+                    <div style={{ ...textStyle, fontSize: 36, letterSpacing: '0.3em', marginRight: '-0.3em', marginTop: 26, opacity: note * 0.85 }}>{greenWords(element.hexNote)}</div>
+                  ) : null}
+                </div>
+              );
+            })()
+          : null}
+      </div>
     </div>
   );
 };
@@ -3203,7 +3804,9 @@ const InsetElement: React.FC<{ element: MotionElement; state: ElementState; asse
           transform: `translate(${(move.x * boxW).toFixed(2)}px, ${(move.y * boxH).toFixed(2)}px) scale(${(1 + move.zoom).toFixed(4)})`,
         }}
       >
-        {src ? (
+        {asset?.kind === 'video' ? (
+          <ClipMedia asset={asset} layer={layer} startAt={element.enterAt} />
+        ) : src ? (
           <Img src={src} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         ) : (
           <div style={{ width: '100%', height: '100%', background: 'linear-gradient(180deg, #2C3338, #23292D)', color: '#BFC5C9', fontFamily: 'var(--font-body)', fontSize: 22, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -3466,6 +4069,7 @@ const EmbeddedScene: React.FC<{ element: MotionElement; assets: AssetRef[] }> = 
     const themed = typography ? { ...scene, theme: { ...scene.theme, typography } } : scene;
     return shot.layout === 'map' ? { ...themed, assets: [...(themed.assets ?? []), ...assets] } : themed;
   }, [scene, typography, assets, shot.layout]);
+  const origin = React.useContext(MediaOriginContext);
   if (!scene || !withAssets) return null;
   const from = Math.round(element.enterAt * scene.canvas.fps);
   return (
@@ -3475,6 +4079,8 @@ const EmbeddedScene: React.FC<{ element: MotionElement; assets: AssetRef[] }> = 
           {shot.layout === 'map' ? <MapScene project={withAssets as MapProject} /> : null}
           {shot.layout === 'chart' ? <ChartScene project={withAssets as ChartProject} /> : null}
           {shot.layout === 'timeline' ? <TimelineScene project={withAssets as TimelineProject} /> : null}
+          {shot.layout === 'vintage' ? <VintageScene project={withAssets as VintageProject} mediaOrigin={origin ?? undefined} /> : null}
+          {shot.layout === 'matchcut' ? <MatchCutScene project={withAssets as MatchCutProject} mediaOrigin={origin ?? undefined} /> : null}
         </SceneBoundary>
       </div>
     </Sequence>
@@ -3522,7 +4128,9 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
   // "backdrop": a moment after the shot opens it goes soft and darker, so words over it stand out,
   // while the slow camera move keeps the picture alive underneath.
   const backdropIn = shot.backdrop ? smooth(clamp01((t - element.enterAt - 0.3) / 1.0)) : 0;
-  const focusBlur = pullBlur + softBlur + backdropIn * 9;
+  // "censor": violence or blood is never shown sharp; the picture stays blurred from its first frame.
+  const censorBlur = shot.censor === 'light' ? 9 : shot.censor ? 26 : 0;
+  const focusBlur = pullBlur + softBlur + backdropIn * 9 + censorBlur;
   const rootFilter = [fx.smear > 0.5 ? `url(#${smearId})` : '', fx.blur + focusBlur > 0.05 ? `blur(${(fx.blur + focusBlur).toFixed(2)}px)` : ''].filter(Boolean).join(' ');
   const panelled = shot.layout === 'split' || shot.layout === 'grid';
 
@@ -3534,6 +4142,11 @@ const ParallaxElement: React.FC<{ element: MotionElement; state: ElementState; a
   };
 
   const picture = (assetId: string | null, name: string, cover: boolean) => {
+    const asset = assetId ? assets.find((entry) => entry.id === assetId) : undefined;
+    if (asset?.kind === 'video') {
+      const layer = shot.layers.find((entry) => entry.assetId === assetId) ?? null;
+      return <ClipMedia asset={asset} layer={layer} startAt={element.enterAt} fit={cover ? 'cover' : 'contain'} position={cover ? '50% 50%' : '50% 100%'} />;
+    }
     const src = assetSource(assets, assetId, palette);
     if (src) return <Img src={src} style={{ width: '100%', height: '100%', objectFit: cover ? 'cover' : 'contain', objectPosition: cover ? '50% 50%' : '50% 100%' }} />;
     // Until the picture is uploaded: a dark plate (background) or a silhouette (cut-out), named.
@@ -3939,12 +4552,16 @@ export const MotionView: React.FC<{ project: MotionProject }> = ({ project }) =>
   );
 };
 
-export const MotionScene: React.FC<{ project: MotionProject }> = ({ project }) => {
+export const MotionScene: React.FC<{ project: MotionProject; mediaOrigin?: string }> = ({ project, mediaOrigin }) => {
   // Checked once per project: checking on every frame also handed every scene a fresh copy of the
   // project each frame, so maps and labels worked everything out again from scratch on every frame.
   const parsed = React.useMemo(() => parseProject(project), [project]);
   if (!parsed.ok || parsed.project.compositionType !== 'motion') {
     throw new Error(`This motion graphics project does not match the project schema: ${parsed.ok ? 'wrong type' : parsed.problems.join('; ')}`);
   }
-  return <MotionView project={parsed.project} />;
+  return (
+    <MediaOriginContext.Provider value={mediaOrigin ?? null}>
+      <MotionView project={parsed.project} />
+    </MediaOriginContext.Provider>
+  );
 };

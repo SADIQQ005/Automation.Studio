@@ -177,8 +177,11 @@ interface WorkspaceValue {
 const WorkspaceContext = createContext<WorkspaceValue | undefined>(undefined);
 
 const VIEW_IDS: ViewId[] = ['editor', 'projects', 'themes'];
-/** The sections in the app. Text Card, Article and Picture Animation were retired; their old project files still open. */
-const COMPOSITION_TYPES: CompositionType[] = ['chart', 'motion', 'timeline', 'map', 'matchcut', 'vintage', 'screenshot'];
+/**
+ * The sections in the app. Text Card, Article and Picture Animation were retired, and Vintage Film and
+ * Match Cut became beats on the Edit page; their old project files still open.
+ */
+const COMPOSITION_TYPES: CompositionType[] = ['chart', 'motion', 'timeline', 'map', 'screenshot'];
 
 function isViewId(value: string | undefined): value is ViewId {
   return value !== undefined && (VIEW_IDS as string[]).includes(value);
@@ -194,7 +197,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     isViewId(restored?.view) ? restored.view : 'editor',
   );
   const [module, setModule] = useState<CompositionType>(() =>
-    isCompositionType(restored?.module) ? restored.module : 'chart',
+    isCompositionType(restored?.module) ? restored.module : 'motion',
   );
   const [chartProject, setChartProject] = useState<Project>(
     () => restored?.chart ?? SAMPLE_CHART_PROJECT,

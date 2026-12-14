@@ -214,8 +214,8 @@ describe('phase 4: samples, end and polish', () => {
     expect(built.elements[1].align).not.toBe('center');
   });
 
-  it('turns the map beats\' gold, brown and black into the edit colours', () => {
-    expect(recolorForEdit({ rim: '#D9B44A', fill: '#5a463c', label: { color: '#1A1A1A' }, keep: '#123456' })).toEqual({ rim: '#00D45A', fill: '#232427', label: { color: '#F2EFE8' }, keep: '#123456' });
+  it('turns the map beats\' gold and brown into the atlas colours, and keeps dark labels dark', () => {
+    expect(recolorForEdit({ rim: '#D9B44A', fill: '#5a463c', label: { color: '#1A1A1A' }, strike: '#B3261E', keep: '#123456' })).toEqual({ rim: '#5C9A49', fill: '#232427', label: { color: '#1A1A1A' }, strike: '#D8615C', keep: '#123456' });
   });
 
   it('keeps words out of letterbox bars', () => {

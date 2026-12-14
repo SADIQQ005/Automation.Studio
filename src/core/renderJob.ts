@@ -23,8 +23,14 @@ export interface RenderUpdate {
 export const isTerminalStatus = (status: RenderStatus): boolean =>
   status === 'done' || status === 'failed' || status === 'cancelled';
 
+/** A draft is half size and quick, for checking timing; a final is full size with every frame checked. */
+export type RenderQuality = 'draft' | 'final';
+
 export interface RenderRequest {
   project: Project;
+  quality?: RenderQuality;
+  /** Draw it again even if nothing changed since the last render. */
+  force?: boolean;
 }
 
 const BASE = '/api/render';
@@ -50,11 +56,11 @@ async function readError(response: Response): Promise<string> {
   return `The render server replied with ${response.status}.`;
 }
 
-export async function startRender(project: Project): Promise<string> {
+export async function startRender(project: Project, quality: RenderQuality = 'final', force = false): Promise<string> {
   const response = await fetch(BASE, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ project } satisfies RenderRequest),
+    body: JSON.stringify({ project, quality, force } satisfies RenderRequest),
   });
   if (!response.ok) {
     throw new Error(await readError(response));

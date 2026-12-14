@@ -1,7 +1,10 @@
-import type { CanvasSettings, ChartProject, ChartType, MapEra, MapProject, MapStateLabel, MapStateShape, MapStoryStep, ThemeColors, ThemeSettings, TimelineProject } from '../types';
-import { SAMPLE_MAP_PROJECT, SAMPLE_PROJECTS, SAMPLE_TIMELINE_PROJECT } from '../project';
+import type { AssetRef, CanvasSettings, ChartProject, ChartType, MapEra, MapProject, MapStateLabel, MapStateShape, MapStoryStep, MatchCutDirection, MatchCutProject, MatchCutShot, ThemeColors, ThemeSettings, TimelineProject, VintageAspect, VintageProject } from '../types';
+import { SAMPLE_MAP_PROJECT, SAMPLE_MATCHCUT_PROJECT, SAMPLE_PROJECTS, SAMPLE_TIMELINE_PROJECT, SAMPLE_VINTAGE_PROJECT } from '../project';
+import { VINTAGE_PRESETS } from '../vintage/presets';
+import { defaultVintageFocusBox, defaultVintageTvFrame, defaultVintageWatermark } from '../vintage/defaults';
+import { MATCH_CUT_PRESETS, defaultMatchCutShot, defaultMatchCutTransition, defaultMatchCutWords, matchCutPresetById } from '../matchcut/defaults';
 import { clearedMapContent } from '../map/defaults';
-import { EDIT_MAP_PALETTE, recolorMapContent } from '../map/palettes';
+import { EDIT_DANGER, EDIT_MAP_PALETTE, recolorMapContent } from '../map/palettes';
 
 export { EDIT_MAP_PALETTE };
 import { buildMapStory, parseStoryScript } from '../map/story';
@@ -45,20 +48,19 @@ const editBackground = <T extends { background: object }>(project: T) => ({
 const frames = (seconds: number, canvas: CanvasSettings) => Math.max(30, Math.round(seconds * canvas.fps));
 
 /**
- * Colours the map beats set by hand (gold badge rims, brown icon plates, black labels made for a pale map,
- * a red strike, olive units) and what they become on the charcoal edit map: green, charcoal or off-white.
+ * Colours the map beats set by hand (gold badge rims, brown icon plates, a red strike) and what they become on
+ * the atlas edit map: its green, charcoal tokens and the danger red. Dark labels and olive units already read
+ * on the pale land, so they stay as built.
  */
+const EDIT_ATLAS_GREEN = EDIT_MAP_PALETTE.accents.highlight;
 const EDIT_MAP_SWAPS: Record<string, string> = {
-  '#D9B44A': EDIT_GREEN_HEX,
-  '#D6453D': EDIT_GREEN_HEX,
-  '#F2C230': EDIT_GREEN_HEX,
-  '#B3261E': EDIT_GREEN_HEX,
-  '#FFC247': EDIT_GREEN_HEX,
+  '#D9B44A': EDIT_ATLAS_GREEN,
+  '#D6453D': EDIT_ATLAS_GREEN,
+  '#F2C230': EDIT_ATLAS_GREEN,
+  '#FFC247': EDIT_ATLAS_GREEN,
+  '#B3261E': EDIT_DANGER,
   '#5A463C': '#232427',
   '#7A6458': '#3A3C3F',
-  '#1A1A1A': EDIT_INK,
-  // Olive units become the cream of the old map's boats and tanks, so their dark linework still reads.
-  '#6B7044': '#D8CCAA',
 };
 
 /** Walks what a map build made and swaps those colours, leaving everything else as built. */
@@ -148,8 +150,10 @@ export function editMapProject(
       basemapLabels: { countries: true, states: stateLabels.length > 0 },
       // Faint shaded relief on the land, so long full-screen map shots keep some texture.
       terrain: true,
+      // The relief reads as warm shading on the pale atlas land, not a grey wash over it.
+      terrainStrength: 0.8,
     },
-    text: { ...blank.text, title, subtitle: '', source: '', showTitle: !!title, showSubtitle: false, showSource: false, color: EDIT_INK, panel: false },
+    text: { ...blank.text, title, subtitle: '', source: '', showTitle: !!title, showSubtitle: false, showSource: false, color: EDIT_MAP_PALETTE.accents.title, panel: false },
   };
   const story = { ...(content.story ?? base.content.story!), steps: parsed.steps, headlines: parsed.headlines, ...(startClose ? { startWide: false } : {}) };
   const sized = { ...canvas, durationInFrames: frames(seconds, canvas) };
@@ -175,11 +179,15 @@ export function editMapProject(
   }
   for (const warning of built.warnings) if (!warning.startsWith('The last step')) problems.push(`${where} (map): ${warning}`);
   const recolored = recolorForEdit(built.content);
+  // On the pale atlas, the land around a highlighted country keeps its own parchment colour: dimming it
+  // toward the sea only turned it grey.
+  recolored.highlights = recolored.highlights.map((highlight) => ({ ...highlight, dimOthers: 0 }));
   return {
     ...base,
     canvas: sized,
     theme: editTheme(base.theme),
-    background: editBackground(base) as MapProject['background'],
+    // Around the world's edge the atlas sea carries on, not the edit's charcoal.
+    background: { ...editBackground(base), color: EDIT_MAP_PALETTE.colors.background } as MapProject['background'],
     content: { ...content, ...recolored, story },
     animation: { ...base.animation, intro: { ...base.animation.intro, durationInFrames: 0 } },
   };
@@ -195,6 +203,7 @@ export function editChartProject(
   seconds: number,
   canvas: CanvasSettings,
   source: string,
+  lineStyle: 'labelled' | 'classic' = 'labelled',
 ): ChartProject {
   const base = SAMPLE_PROJECTS[type];
   const count = Math.max(1, ...rows.map((row) => row.values.length));
@@ -247,6 +256,7 @@ export function editChartProject(
         lineWidth: base.content.look?.lineWidth ?? 5,
         endLabelNames: count > 1,
         verticalGridlines: false,
+        lineStyle,
         barRadius: base.content.look?.barRadius ?? 2,
         sliceGap: base.content.look?.sliceGap ?? 3,
       },
@@ -294,4 +304,178 @@ export function editTimelineProject(
       },
     },
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Vintage film and match cuts as shots (they used to be their own pages)  */
+/* ------------------------------------------------------------------ */
+
+/** What a "vintage" beat asks for. */
+export interface EditVintageOptions {
+  asset: AssetRef | null;
+  preset: string;
+  aspect: VintageAspect;
+  /** Video: where in the clip the shot starts; and its speed. */
+  from: number;
+  speed: number;
+  /** Still: the slow push, from and to. */
+  zoomStart: number;
+  zoomEnd: number;
+  focusX: number;
+  focusY: number;
+  title: string;
+  subtitle: string;
+  source: string;
+  box: { x: number; y: number; width: number; height: number; at: number } | null;
+}
+
+/** An old-film shot: a still or a clip with a period finish (grain, flicker, gate weave, the old-TV window). */
+export function editVintageProject(options: EditVintageOptions, seconds: number, canvas: CanvasSettings): VintageProject {
+  const base = SAMPLE_VINTAGE_PROJECT;
+  const fps = canvas.fps;
+  const preset = VINTAGE_PRESETS.find((entry) => entry.id === options.preset) ?? VINTAGE_PRESETS.find((entry) => entry.id === 'newsreel-1940s') ?? VINTAGE_PRESETS[0];
+  const asset = options.asset;
+  const video = asset?.kind === 'video';
+  return {
+    ...base,
+    canvas: { ...canvas, durationInFrames: frames(seconds, canvas) },
+    assets: asset ? [asset] : [],
+    content: {
+      ...base.content,
+      sourceKind: video ? 'video' : 'image',
+      assetId: asset?.id ?? null,
+      fit: 'cover',
+      aspect: options.aspect,
+      trimStart: video ? options.from : 0,
+      videoDuration: video ? (asset?.duration ?? null) : null,
+      playbackRate: options.speed,
+      // Renders carry no sound.
+      keepAudio: false,
+      volume: 0,
+      zoomStart: options.zoomStart,
+      zoomEnd: options.zoomEnd,
+      focusX: options.focusX,
+      focusY: options.focusY,
+      fillBehind: 'black',
+      look: { ...preset.look },
+      text: {
+        ...base.content.text,
+        show: !!(options.title || options.subtitle),
+        text: options.title,
+        subtext: options.subtitle,
+        uppercase: true,
+        startFrame: 8,
+        endFrame: null,
+      },
+      tv: { ...(base.content.tv ?? defaultVintageTvFrame()), transitionIn: 'flicker', transitionOut: 'fade' },
+      focusBox: options.box
+        ? { ...defaultVintageFocusBox(), enabled: true, color: EDIT_GREEN_HEX, x: options.box.x, y: options.box.y, width: options.box.width, height: options.box.height, startFrame: Math.round(options.box.at * fps), endFrame: null }
+        : { ...defaultVintageFocusBox(), enabled: false },
+      sourceLabel: { text: options.source, startFrame: 12, holdFrames: options.source ? 120 : null },
+      // The edit carries its own logo, if any.
+      watermark: { ...(base.content.watermark ?? defaultVintageWatermark()), enabled: false },
+    },
+    // The cut into and out of the shot is the edit's; the scene adds no fade of its own.
+    animation: { fadeInFrames: 0, fadeOutFrames: 0 },
+  } as VintageProject;
+}
+
+/** What a "matchcut" beat asks for. */
+export interface EditMatchCutOptions {
+  mode: 'shots' | 'words';
+  a: AssetRef | null;
+  b: AssetRef | null;
+  fromA: number;
+  fromB: number;
+  anchorA: { x: number; y: number };
+  anchorB: { x: number; y: number };
+  anchorSize: number;
+  turn: number;
+  style: string;
+  direction: MatchCutDirection;
+  /** Seconds from the shot's start; null puts the cut in the middle. */
+  cutAt: number | null;
+  /** How long the move lasts (shots), or the whole run of cards (words). */
+  over: number | null;
+  word: string;
+  cards: number;
+  lines: string;
+  related: string;
+}
+
+/** The match-cut styles a beat can name, and the preset each one starts from. */
+export const MATCH_CUT_STYLE_WORDS: Record<string, string> = {
+  zoom: 'clean-zoom',
+  'clean zoom': 'clean-zoom',
+  punch: 'punch-in',
+  'punch in': 'punch-in',
+  'punch-in': 'punch-in',
+  whip: 'whip-pan',
+  'whip pan': 'whip-pan',
+  spin: 'spin-through',
+  iris: 'iris-open',
+  dissolve: 'archive-film',
+  archive: 'archive-film',
+  'archive film': 'archive-film',
+  dreamy: 'dreamy',
+};
+
+const matchShot = (asset: AssetRef | null, from: number, anchor: { x: number; y: number }, size: number, turn: number): MatchCutShot => ({
+  ...defaultMatchCutShot(anchor.x, anchor.y),
+  kind: asset?.kind === 'video' ? 'video' : 'image',
+  assetId: asset?.id ?? null,
+  videoDuration: asset?.kind === 'video' ? (asset.duration ?? null) : null,
+  trimStart: asset?.kind === 'video' ? from : 0,
+  anchorSize: size,
+  rotation: turn,
+});
+
+/**
+ * Two shots joined on a shape they share, or one word held still while the page around it changes.
+ * In the edit look: no grain or vignette of its own (the edit's texture layer covers every shot), and
+ * a word match cut is off-white text on charcoal with the held word under a green marker.
+ */
+export function editMatchCutProject(options: EditMatchCutOptions, seconds: number, canvas: CanvasSettings): MatchCutProject {
+  const base = SAMPLE_MATCHCUT_PROJECT;
+  const preset = matchCutPresetById(MATCH_CUT_STYLE_WORDS[options.style] ?? options.style) ?? MATCH_CUT_PRESETS[0];
+  const move = Math.max(0.2, Math.min(6, options.over ?? preset.transition.duration ?? 1.2));
+  const cutAt = Math.max(move / 2, Math.min(seconds - move / 2, options.cutAt ?? seconds / 2));
+  const finish = { ...preset.finish(), grain: 0, vignette: preset.id === 'archive-film' ? preset.finish().vignette : 0 };
+  const words = defaultMatchCutWords();
+  return {
+    ...base,
+    canvas: { ...canvas, durationInFrames: frames(seconds, canvas) },
+    assets: [options.a, options.b].filter((asset): asset is AssetRef => !!asset),
+    content: {
+      ...base.content,
+      mode: options.mode,
+      shotA: matchShot(options.a, options.fromA, options.anchorA, options.anchorSize, 0),
+      shotB: matchShot(options.b, options.fromB, options.anchorB, options.anchorSize, options.turn),
+      transition: {
+        ...defaultMatchCutTransition(),
+        ...preset.transition,
+        style: preset.style,
+        cutAt,
+        duration: move,
+        direction: options.direction,
+      },
+      finish,
+      words: {
+        ...words,
+        word: options.word || words.word,
+        highlightStyle: 'marker',
+        highlightColor: EDIT_GREEN_HEX,
+        wordColor: '#111111',
+        textColor: EDIT_INK,
+        pageColor: EDIT_CHARCOAL,
+        pageTone: 'dark',
+        cards: Math.max(2, Math.min(40, options.cards || words.cards)),
+        sequenceSeconds: Math.max(0.5, Math.min(seconds, options.over ?? words.sequenceSeconds)),
+        source: options.lines.trim() ? 'custom' : 'random',
+        customText: options.lines,
+        relatedWords: options.related,
+      },
+    },
+    animation: { fadeIn: 0, fadeOut: 0 },
+  } as MatchCutProject;
 }

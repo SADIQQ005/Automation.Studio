@@ -1,0 +1,15 @@
+/* Aref Ruqaa (SIL Open Font License) — the chapter-card title face. */
+@font-face {
+  font-family: 'Aref Ruqaa';
+  src: url('../assets/fonts/aref-ruqaa-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Aref Ruqaa';
+  src: url('../assets/fonts/aref-ruqaa-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}

@@ -170,6 +170,16 @@ const ICONS: Record<string, IconDef> = {
       r(30, 90, 140, 94, k.light) + [0, 1, 2, 3, 4, 5, 6].map((i) => p(`M${30 + i * 20} 70 h20 v20 a10 10 0 0 1 -20 0 Z`, i % 2 ? k.light : k.accent)).join('') +
       r(42, 110, 64, 44, k.light) + r(118, 110, 38, 74, k.mid) + ground(),
   },
+  razor: {
+    label: 'Razor blade',
+    aliases: ['razor blade', 'blade', 'knife', 'pocket knife', 'penknife', 'cut'],
+    draw: (k) => p('M40 152 L128 104 L144 132 L58 180 Z', k.mid) + p('M128 104 L174 36 L186 46 L144 132 Z', k.light) + l(64, 160, 122, 128),
+  },
+  bullet: {
+    label: 'Bullet',
+    aliases: ['slug', 'round', 'cartridge', 'ammunition', 'gunshot'],
+    draw: (k) => p('M78 96 Q100 20 122 96 Z', k.accent) + r(76, 96, 48, 66, k.light) + r(70, 162, 60, 12, k.mid),
+  },
   hospital: {
     label: 'Hospital',
     aliases: ['healthcare', 'health', 'clinic'],
@@ -342,6 +352,17 @@ const ICONS: Record<string, IconDef> = {
     label: 'Document',
     aliases: ['report', 'paper', 'law', 'regulation', 'contract', 'policy', 'bureaucracy', 'paperwork'],
     draw: (k) => p('M54 26 L126 26 L152 52 L152 180 L54 180 Z', k.light) + p('M126 26 L126 52 L152 52', k.mid) + [0, 1, 2, 3, 4, 5, 6].map((i) => l(68, 70 + i * 14, i === 6 ? 110 : 138, 70 + i * 14, 'stroke-width="2"')).join('') + c(130, 160, 12, k.accent, 'stroke-width="2"'),
+  },
+  videotape: {
+    label: 'Videotape',
+    aliases: ['videotapes', 'tape', 'tapes', 'cassette', 'cassettes', 'video tape', 'video cassette', 'vhs', 'recording', 'film reel'],
+    // A video cassette: the case, its window with the two reels, and the label strip along the bottom.
+    draw: (k) =>
+      r(28, 58, 144, 88, k.light, 'stroke-width="3" rx="6"') +
+      r(54, 76, 92, 38, k.mid, 'stroke-width="2.5" rx="4"') +
+      c(78, 95, 13, k.light, 'stroke-width="2.5"') + c(122, 95, 13, k.light, 'stroke-width="2.5"') +
+      c(78, 95, 4, k.ink) + c(122, 95, 4, k.ink) +
+      r(66, 124, 68, 12, k.accent, 'stroke-width="2"'),
   },
   paperwork: {
     label: 'Stack of papers',
@@ -760,6 +781,25 @@ const ICONS: Record<string, IconDef> = {
       p('M150 94 L182 72 L186 82 L164 104 L186 126 L182 136 L150 114 Z', k.light) +
       r(58, 94, 12, 20, k.light, 'rx="3"') +
       c(96, 104, 16, k.light) + c(96, 104, 5, k.accent),
+  },
+  mineral: {
+    label: 'Minerals',
+    aliases: ['minerals', 'ore', 'ores', 'crystal', 'crystals', 'gem', 'gems', 'mining', 'mineral-rich', 'deposits'],
+    // A cluster of three crystals standing on a rock.
+    draw: (k) =>
+      p('M28 160 L52 128 L148 124 L176 160 Z', k.mid) +
+      p('M70 138 L60 82 L84 44 L104 84 L96 138 Z', k.light) +
+      p('M100 140 L102 70 L124 30 L146 68 L136 140 Z', k.light) +
+      p('M132 142 L138 100 L156 80 L170 104 L160 144 Z', k.light) +
+      p('M84 44 L84 138', 'none', `stroke="${k.mid}" stroke-width="5"`) +
+      p('M124 30 L120 140', 'none', `stroke="${k.mid}" stroke-width="5"`),
+  },
+  gold: {
+    label: 'Gold bars',
+    aliases: ['gold bars', 'gold bar', 'bullion', 'gold reserves', 'gold-backed', 'gold backed', 'gold standard', 'ingot', 'ingots'],
+    // Three bars stacked two and one, each a bevelled block seen from the front.
+    draw: (k) =>
+      [[44, 128], [104, 128], [74, 88]].map(([x, y]) => p(`M${x} ${y + 36} L${x + 8} ${y} L${x + 44} ${y} L${x + 52} ${y + 36} Z`, k.light) + p(`M${x + 14} ${y + 8} L${x + 38} ${y + 8}`, 'none', `stroke="${k.mid}" stroke-width="5"`)).join('') + ground(170),
   },
   radiation: {
     label: 'Radiation sign',

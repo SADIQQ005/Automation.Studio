@@ -123,6 +123,9 @@ describe('badge shape', () => {
     expect(hex[0][0]).toBeCloseTo(0);
     expect(hex[0][1]).toBeCloseTo(-50);
     expect(badgeCorners(100, 7)).toHaveLength(7);
+    const square = badgeCorners(100, 4);
+    expect(square).toHaveLength(4);
+    expect(square[0][1]).toBeCloseTo(square[1][1]);
   });
 
   it('shows initials while waiting for a picture', () => {
@@ -199,10 +202,10 @@ describe('building badges from the story', () => {
     expect(built.warnings.filter((warning) => warning.includes('link'))).toEqual([]);
     expect(built.content.markers.some((marker) => marker.shape === 'star' && marker.place.label === 'YONGBYON')).toBe(true);
     expect(built.content.markers.some((marker) => marker.pulseStyle === 'burst')).toBe(true);
-    expect(built.content.markers.some((marker) => marker.shape === 'none' && marker.label.backgroundColor === '#111111')).toBe(true);
+    expect(built.content.markers.some((marker) => marker.shape === 'none' && marker.label.backgroundColor === '#26272A')).toBe(true);
   });
 
-  it('puts the second side in its own colour and keeps flags gold', () => {
+  it('puts the second side in its own colour and stands flags as white-edged squares', () => {
     const badges = build().content.badges ?? [];
     const kim = badges.find((badge) => badge.slug === 'kim-il-sung')!;
     const bush = badges.find((badge) => badge.slug === 'george-bush')!;
@@ -210,7 +213,9 @@ describe('building badges from the story', () => {
     expect(kim.side).toBe('a');
     expect(bush.side).toBe('b');
     expect(kim.rimColor).not.toBe(bush.rimColor);
-    expect(flag.rimColor).toBe('#D9B44A');
+    expect(flag.rimColor).toBe('#FFFFFF');
+    expect(flag.sides).toBe(4);
+    expect(kim.sides).toBe(6);
   });
 
   it('draws a link only after both of its badges are in', () => {

@@ -50,13 +50,11 @@ import {
   MapMaterial,
   MapRoutesEditor,
 } from './MapEditor';
-import { VintageMaterial } from './VintageEditor';
 import { MapStoryPanel } from './MapStoryEditor';
 import { MapBadgeAssetsPanel, MapBadgesEditor, MapConnectorsEditor } from './MapBadgesEditor';
 import { MapErasEditor, MapShapesEditor } from './MapShapesEditor';
 import { MotionAssetsPanel, MotionElementsPanel, MotionStoryPanel } from './MotionEditor';
 import { ScreenshotMaterial } from './ScreenshotEditor';
-import { MatchCutMaterial } from './MatchCutEditor';
 import { ChartMomentsPanel } from './ChartLookEditor';
 import {
   ColorField,
@@ -1466,7 +1464,7 @@ export const LeftPanel: React.FC = () => {
           <MotionStoryPanel project={project} />
         </PanelSection>
       ) : null}
-      <PanelSection title={isMotionModule ? 'Pictures' : 'Input material'} hint={isMotionModule ? `${project.assets.filter((asset) => asset.kind === 'image').length} added` : isEditable ? 'Editable' : 'Empty'}>
+      <PanelSection title={isMotionModule ? 'Pictures' : 'Input material'} hint={isMotionModule ? `${project.assets.filter((asset) => asset.kind === 'image' || asset.kind === 'video').length} added` : isEditable ? 'Editable' : 'Empty'}>
         {isChartModule ? (
           <ChartMaterial project={project} analysis={chartAnalysis} />
         ) : isTextCardModule ? (
@@ -1479,14 +1477,12 @@ export const LeftPanel: React.FC = () => {
           <TimelineMaterial project={project} />
         ) : isMapModule ? (
           <MapMaterial project={project} />
-        ) : isVintageModule ? (
-          <VintageMaterial project={project} />
         ) : isMotionModule ? (
           <MotionAssetsPanel project={project} />
         ) : isScreenshotModule ? (
           <ScreenshotMaterial project={project} />
-        ) : isMatchCutModule ? (
-          <MatchCutMaterial project={project} />
+        ) : isVintageModule || isMatchCutModule ? (
+          <Notice>Vintage film and match cuts are beats on the Edit page now. This old file still plays and renders.</Notice>
         ) : (
           <Notice>This module has no editable material.</Notice>
         )}

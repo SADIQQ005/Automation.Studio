@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Copy, Image as ImageIcon, Play, Plus, Trash2, Upload } from 'lucide-react';
+import { ChevronDown, ChevronUp, Copy, Film, Image as ImageIcon, Play, Plus, Trash2, Upload } from 'lucide-react';
 import { useWorkspace } from '../core/store';
 import type {
   AssetRef,
@@ -15,7 +15,9 @@ import { EASING_OPTIONS } from '../core/animation';
 import { DEFAULT_BACKGROUND } from '../core/types';
 import { anchorAt, anchorTo, defaultMotionPalette, motionId, newCameraKey, newMotionElement } from '../core/motion/defaults';
 import { importMotionAsset } from '../core/motion/importAsset';
-import { pullFolderPictures } from '../core/motion/folderPictures';
+import { pullFolderFootage, pullFolderPictures } from '../core/motion/folderPictures';
+import { importVideoFile } from '../core/vintage/importVideo';
+import { videoMimeFor } from '../core/vintage/media';
 import { BUILT_IN_ICONS, DEFAULT_ICON_COLORS, iconDataUrl, isBuiltInIcon } from '../core/motion/icons';
 import { FLAG_COUNTRIES } from '../core/infographic/flags';
 import { buildMotionStory, editMapEras, editMapSteps, withoutStoryElements } from '../core/motion/story';
@@ -165,8 +167,8 @@ const EXAMPLE_STORY = `0:00 section 3
 /* Assets                                                              */
 /* ------------------------------------------------------------------ */
 
-/** What the Edit page takes as pictures. */
-const PICTURE_ACCEPT = '.png,.jpg,.jpeg,.webp,.gif,.svg,image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
+/** What the Edit page takes: pictures, and video clips for shots. */
+const PICTURE_ACCEPT = '.png,.jpg,.jpeg,.webp,.gif,.svg,image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.mp4,.m4v,.mov,.webm,video/mp4,video/quicktime,video/webm';
 
 /** Ask the story panel to build, from anywhere (the toolbar over the preview). */
 export const requestEditBuild = () => window.dispatchEvent(new CustomEvent('edit:build'));
@@ -177,7 +179,7 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
-  const images = project.assets.filter((asset) => asset.kind === 'image');
+  const images = project.assets.filter((asset) => asset.kind === 'image' || asset.kind === 'video');
   const used = new Set(project.content.elements.flatMap((element) => [element.assetId, element.iconAssetId]));
 
   const importFiles = async (files: FileList | File[] | null) => {
@@ -186,6 +188,13 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
     const added: AssetRef[] = [];
     const errors: string[] = [];
     for (const file of Array.from(files)) {
+      // A clip is copied into the project's media/ folder and played from there.
+      if (videoMimeFor(file.name)) {
+        const video = await importVideoFile(file);
+        if (video.ok) added.push({ ...video.result.asset, duration: video.result.duration });
+        else errors.push(video.problem);
+        continue;
+      }
       const result = await importMotionAsset(file);
       if (result.ok) added.push(result.asset);
       else errors.push(result.problem);
@@ -199,14 +208,16 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
     updateMotion((current) => ({ ...current, assets: current.assets.map((asset) => (asset.id === id ? { ...asset, name } : asset)) }));
 
   // Pictures dropped anywhere on the Edit page land here.
-  const pageDrop = usePageDrop({ accept: PICTURE_ACCEPT, multiple: true, disabled: busy, label: 'Drop pictures anywhere to add them to this edit', onFiles: (files) => void importFiles(files) });
+  const pageDrop = usePageDrop({ accept: PICTURE_ACCEPT, multiple: true, disabled: busy, label: 'Drop pictures or clips anywhere to add them to this edit', onFiles: (files) => void importFiles(files) });
 
   return (
     <div>
       {pageDrop}
       <p className="mb-3 text-[11px] leading-snug text-[var(--studio-ink-muted)]">
-        Drag pictures onto the page, or choose them (PNG, JPEG, WebP, GIF or SVG; several at once). Beats use them by name, so
-        <span className="font-mono"> factory.png</span> is <span className="font-mono">shot "factory"</span>.
+        Drag pictures or video clips onto the page, or choose them (PNG, JPEG, WebP, GIF, SVG, MP4, MOV or WebM; several at once). Beats use
+        them by name, so <span className="font-mono"> factory.png</span> is <span className="font-mono">shot "factory"</span> and
+        <span className="font-mono"> port.mp4</span> is <span className="font-mono">shot "port"</span>. Clips in the project's
+        <span className="font-mono"> footage/</span> folder come in on their own when a beat names them.
       </p>
       <input
         ref={input}
@@ -219,7 +230,7 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
           event.target.value = '';
         }}
       />
-      <DropTarget accept={PICTURE_ACCEPT} multiple disabled={busy} label="Drop pictures to add them" onFiles={(files) => void importFiles(files)} className="mb-3">
+      <DropTarget accept={PICTURE_ACCEPT} multiple disabled={busy} label="Drop pictures or clips to add them" onFiles={(files) => void importFiles(files)} className="mb-3">
         <button
           type="button"
           className="flex w-full flex-col items-center justify-center gap-1 rounded-sm border border-dashed border-[var(--studio-border)] bg-[var(--studio-bg)] px-3 py-4 text-[12px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)] disabled:opacity-60"
@@ -227,7 +238,7 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
           onClick={() => input.current?.click()}
         >
           <Upload size={16} strokeWidth={2} />
-          {busy ? 'Importing…' : 'Drop pictures here, or click to choose'}
+          {busy ? 'Importing…' : 'Drop pictures or clips here, or click to choose'}
         </button>
       </DropTarget>
       {problems.length ? (
@@ -241,7 +252,16 @@ export const MotionAssetsPanel: React.FC<{ project: MotionProject }> = ({ projec
         {images.map((asset) => (
           <div key={asset.id} className="rounded-sm border border-[var(--studio-border)] bg-[var(--studio-bg)] p-1.5">
             <div className="mb-1 flex h-20 items-center justify-center overflow-hidden bg-white">
-              {asset.dataUrl ? <img src={asset.dataUrl} alt="" className="max-h-full max-w-full object-contain" /> : <ImageIcon size={18} />}
+              {asset.kind === 'video' ? (
+                <div className="flex flex-col items-center gap-1 text-[10px] text-[var(--studio-ink-muted)]">
+                  <Film size={18} />
+                  {asset.duration ? `${asset.duration.toFixed(1)} s clip` : 'clip'}
+                </div>
+              ) : asset.dataUrl ? (
+                <img src={asset.dataUrl} alt="" className="max-h-full max-w-full object-contain" />
+              ) : (
+                <ImageIcon size={18} />
+              )}
             </div>
             <input
               className="w-full bg-transparent font-mono text-[11px] text-[var(--studio-ink)] outline-none"
@@ -331,7 +351,10 @@ export const MotionStoryPanel: React.FC<{ project: MotionProject }> = ({ project
     // see which eras the beats name, load the ones not already kept in the edit, then build with them.
     // Pictures the beats name that sit in the project's pictures/ folder come in first, so badges and
     // photo cards find them without uploading each one.
-    const pulled = await pullFolderPictures(script, project.assets);
+    const pulledPictures = await pullFolderPictures(script, project.assets);
+    // Clips the beats name that sit in the project's footage/ folder come in the same way.
+    const pulledFootage = await pullFolderFootage(script, [...project.assets, ...pulledPictures.added]);
+    const pulled = { added: [...pulledPictures.added, ...pulledFootage.added], problems: [...pulledPictures.problems, ...pulledFootage.problems] };
     const assets = pulled.added.length ? [...project.assets, ...pulled.added] : project.assets;
     const kept0 = editMapEras(project.content.elements);
     let built = buildMotionStory(script, assets, project.canvas, project.content, { eras: kept0 });

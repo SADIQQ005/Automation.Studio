@@ -46,9 +46,7 @@ import { DEFAULT_BACKGROUND } from '../core/types';
 import { ChartLookPanel } from './ChartLookEditor';
 import { MotionScenePanel } from './MotionEditor';
 import { ScreenshotFramingPanel } from './ScreenshotEditor';
-import { MatchCutFinishPanel, MatchCutMovePanel } from './MatchCutEditor';
 import { resolvedLook } from '../core/chart/look';
-import { VintageAnimationPanel, VintageLookPanel, VintageStillExport, VintageTitlePanel } from './VintageEditor';
 import { validateMapAnimation } from '../core/map/validate';
 import {
   ColorField,
@@ -933,14 +931,14 @@ export const RightPanel: React.FC = () => {
           <TimelineAnimationPanel project={project} />
         ) : isMapModule ? (
           <MapAnimationPanel project={project} />
-        ) : isVintageModule ? (
-          <VintageAnimationPanel project={project} />
         ) : isMotionModule ? (
           <MotionScenePanel project={project} />
         ) : isScreenshotModule ? (
           <ScreenshotFramingPanel project={project} />
-        ) : isMatchCutModule ? (
-          <MatchCutMovePanel project={project} />
+        ) : isVintageModule || isMatchCutModule ? (
+          <Notice tone="pending">
+            This page was folded into the Edit page: write a vintage or matchcut beat there. Old files like this one still play and render.
+          </Notice>
         ) : (
           <Notice tone="pending">
             {COMPOSITION_LABEL[module]} gets its motion in Phase {MODULE_PHASE[module]}. The timing
@@ -980,24 +978,6 @@ export const RightPanel: React.FC = () => {
       {isTextCardModule && project.animation.preset === 'counter-tag' ? (
         <PanelSection title="Counter tag" hint={project.animation.counter?.keepCounting ? 'Keeps counting' : 'Lands'}>
           <CounterTagPanel project={project} />
-        </PanelSection>
-      ) : null}
-
-      {isMatchCutModule ? (
-        <PanelSection title="Finish" hint={project.content.finish.presetId === 'custom' ? 'Custom' : 'Preset'}>
-          <MatchCutFinishPanel project={project} />
-        </PanelSection>
-      ) : null}
-
-      {isVintageModule ? (
-        <PanelSection title="Film look" hint={project.content.look.presetId === 'custom' ? 'Custom' : 'Preset'}>
-          <VintageLookPanel project={project} />
-        </PanelSection>
-      ) : null}
-
-      {isVintageModule ? (
-        <PanelSection title="Title text" hint={project.content.text.show ? 'Shown' : 'Hidden'}>
-          <VintageTitlePanel project={project} />
         </PanelSection>
       ) : null}
 
@@ -1060,9 +1040,6 @@ export const RightPanel: React.FC = () => {
               project={project}
               disabled={totalProblems.length > 0}
             />
-            {isVintageModule ? (
-              <VintageStillExport project={project} disabled={totalProblems.length > 0} />
-            ) : null}
 
             {totalProblems.length > 0 ? (
               <div className="space-y-2">

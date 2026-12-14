@@ -37,13 +37,25 @@ const RENDER_TIMEOUT_MS = Number(process.env.RENDER_TIMEOUT_MS) || 180_000;
  */
 const RENDER_CONCURRENCY = Number(process.env.RENDER_CONCURRENCY) || Math.max(1, Math.min(4, Math.floor(os.cpus().length / 2)));
 
+type GlMode = 'swangle' | 'angle' | 'egl' | 'swiftshader' | 'vulkan' | 'angle-egl';
 const RENDER_CHROMIUM_OPTIONS = {
-  gl: (process.env.RENDER_GL as 'swangle' | 'angle' | 'egl' | 'swiftshader' | 'vulkan' | 'angle-egl' | undefined) ?? 'swangle',
+  gl: (process.env.RENDER_GL as GlMode | undefined) ?? 'swangle',
 };
+
+/**
+ * A draft is for checking timing, not for the channel: it draws on the GPU (ANGLE), at half size, to
+ * JPEG frames, skips the flicker check and encodes quickly. A stray half-drawn frame is possible in a
+ * draft; the final render (software drawing, PNG frames, every frame checked) is the one to upload.
+ */
+const DRAFT_CHROMIUM_OPTIONS = {
+  gl: (process.env.RENDER_DRAFT_GL as GlMode | undefined) ?? 'angle',
+};
+const DRAFT_SCALE = Number(process.env.RENDER_DRAFT_SCALE) || 0.5;
 import { isTerminalStatus, type RenderUpdate } from '../src/core/renderJob';
 import { validateRenderRequest } from './validateRenderRequest';
 import { diskSpaceProblemFor } from './diskSpace';
 import { repairFrameFiles } from './repairFrames';
+import { findCachedClip, mediaStamps, outputFor, renderCacheKey, storeCachedClip, type RenderQuality } from './renderCache';
 import type { Project } from '../src/core/types';
 
 const projectRoot = process.cwd();
@@ -179,8 +191,32 @@ async function runRender(
   project: Project,
   outputLocation: string,
   mediaOrigin: string,
+  quality: RenderQuality,
+  force: boolean,
 ): Promise<void> {
+  const draft = quality === 'draft';
+  const chromiumOptions = draft ? DRAFT_CHROMIUM_OPTIONS : RENDER_CHROMIUM_OPTIONS;
+  const scale = draft ? DRAFT_SCALE : 1;
+  const imageFormat = draft ? 'jpeg' : 'png';
+  const frameExtension = draft ? '.jpeg' : '.png';
   try {
+    // Nothing that shapes the picture has changed since this sequence was last rendered in this mode:
+    // copy that clip instead of drawing every frame again.
+    const cacheKey = renderCacheKey(project, quality, mediaStamps(project, projectRoot), latestSourceChange());
+    const cached = force ? null : findCachedClip(projectRoot, cacheKey);
+    if (cached !== null) {
+      fs.copyFileSync(cached, outputLocation);
+      patch(job, {
+        status: 'done',
+        stage: `Unchanged since its last ${quality} render, so that clip was reused (no frames drawn)`,
+        overallProgress: 1,
+        totalFrames: project.canvas.durationInFrames,
+        outputPath: path.relative(projectRoot, outputLocation),
+        error: null,
+      });
+      return;
+    }
+
     patch(job, { status: 'bundling', stage: 'Building the composition bundle' });
 
     const serveUrl = await getServeUrl((percent) => {
@@ -197,7 +233,7 @@ async function runRender(
       id: compositionIdFor(project),
       inputProps,
       chromeMode: CHROME_MODE,
-      chromiumOptions: RENDER_CHROMIUM_OPTIONS,
+      chromiumOptions,
       timeoutInMilliseconds: RENDER_TIMEOUT_MS,
     });
 
@@ -229,18 +265,20 @@ async function runRender(
     // encoded, so a broken frame never reaches the video. One browser is used
     // for drawing and redrawing.
     const frameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'automation-studio-frames-'));
-    const browser = await openBrowser('chrome', { chromiumOptions: RENDER_CHROMIUM_OPTIONS, chromeMode: CHROME_MODE });
-    let repairNote = 'Render complete';
+    const browser = await openBrowser('chrome', { chromiumOptions, chromeMode: CHROME_MODE });
+    let repairNote = draft ? `Draft complete (half size, not flicker-checked)` : 'Render complete';
     try {
       const { assetsInfo } = await renderFrames({
         composition: fullComposition,
         serveUrl,
         inputProps,
         outputDir: frameDir,
-        imageFormat: 'png',
+        imageFormat,
+        ...(draft ? { jpegQuality: 85 } : {}),
+        scale,
         chromeMode: CHROME_MODE,
-        chromiumOptions: RENDER_CHROMIUM_OPTIONS,
-      timeoutInMilliseconds: RENDER_TIMEOUT_MS,
+        chromiumOptions,
+        timeoutInMilliseconds: RENDER_TIMEOUT_MS,
         puppeteerInstance: browser,
         concurrency: RENDER_CONCURRENCY,
         cancelSignal: job.cancelSignal,
@@ -261,14 +299,14 @@ async function runRender(
 
       const files = fs
         .readdirSync(frameDir)
-        .filter((name) => name.endsWith('.png'))
+        .filter((name) => name.endsWith(frameExtension))
         .sort()
         .map((name) => path.join(frameDir, name));
       if (files.length !== totalFrames) {
         throw new Error(`Expected ${totalFrames} frames but ${files.length} were drawn.`);
       }
 
-      if (process.env.RENDER_REPAIR !== 'off') {
+      if (!draft && process.env.RENDER_REPAIR !== 'off') {
         const repair = await repairFrameFiles({
           files,
           onStage: (stage, share) => patch(job, { status: 'rendering', stage, overallProgress: 0.7 + 0.1 * share }),
@@ -331,17 +369,18 @@ async function runRender(
       await stitchFramesToVideo({
         assetsInfo,
         fps: canvas.fps,
-        width: canvas.width,
-        height: canvas.height,
+        // Frames are drawn at the render's scale (a draft is half size).
+        width: Math.round(canvas.width * scale),
+        height: Math.round(canvas.height * scale),
         outputLocation,
         force: true,
         codec: 'h264',
         pixelFormat: 'yuv420p',
         colorSpace: 'bt709',
-        crf: 16,
+        crf: draft ? 23 : 16,
         // CRF sets the quality; the preset only trades encoding time for file
         // size, so a fast preset keeps the picture and saves minutes.
-        x264Preset: 'veryfast',
+        x264Preset: draft ? 'ultrafast' : 'veryfast',
         muted: !hasSound,
         cancelSignal: job.cancelSignal,
         onProgress: (encodedFrames) => {
@@ -364,6 +403,12 @@ async function runRender(
     }
     if (fs.statSync(outputLocation).size <= 0) {
       throw new Error('The renderer wrote an empty file.');
+    }
+    try {
+      storeCachedClip(projectRoot, cacheKey, outputLocation);
+    } catch (error) {
+      // A full disk or a locked folder only costs the next render its shortcut.
+      console.warn(`[render] Could not keep this clip in the render cache: ${error instanceof Error ? error.message : String(error)}`);
     }
 
     patch(job, {
@@ -388,7 +433,7 @@ async function runRender(
   }
 }
 
-function startRenderJob(project: Project, outputLocation: string, mediaOrigin: string): RenderJob {
+function startRenderJob(project: Project, outputLocation: string, mediaOrigin: string, quality: RenderQuality, force: boolean): RenderJob {
   const { cancelSignal, cancel } = makeCancelSignal();
   const job: RenderJob = {
     id: randomUUID(),
@@ -401,7 +446,7 @@ function startRenderJob(project: Project, outputLocation: string, mediaOrigin: s
     browserLogs: [],
   };
   jobs.set(job.id, job);
-  void runRender(job, project, outputLocation, mediaOrigin);
+  void runRender(job, project, outputLocation, mediaOrigin, quality, force);
   return job;
 }
 
@@ -464,7 +509,9 @@ export async function handleRenderRequest(
       sendJson(res, 400, { error: spaceProblem });
       return true;
     }
-    const job = startRenderJob(validated.project, validated.outputLocation, mediaOriginFor(req));
+    const options = (body ?? {}) as { quality?: unknown; force?: unknown };
+    const quality: RenderQuality = options.quality === 'draft' ? 'draft' : 'final';
+    const job = startRenderJob(validated.project, outputFor(validated.outputLocation, quality), mediaOriginFor(req), quality, options.force === true);
     sendJson(res, 202, { jobId: job.id });
     return true;
   }

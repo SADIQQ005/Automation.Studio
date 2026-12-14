@@ -19,6 +19,7 @@ import '@fontsource/bebas-neue';
 import '@fontsource/great-vibes';
 import '@fontsource/didact-gothic';
 import '@fontsource/caprasimo';
+import './engine/chapterFont.css';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

@@ -170,6 +170,8 @@ export interface AssetRef {
   height: number | null;
   dataUrl: string | null;
   bytes: number | null;
+  /** Videos only: the clip's length in seconds, read when it comes in, so a shot can hold its last frame. */
+  duration?: number | null;
 }
 
 export interface ThemeColors {
@@ -285,6 +287,12 @@ export interface ChartLook {
   endLabelNames: boolean;
   /** Vertical gridlines on line charts (editorial charts usually leave them out). */
   verticalGridlines: boolean;
+  /**
+   * How a line chart is drawn. "labelled" (the default): smooth lines with a dot and its value on every point,
+   * light vertical guides instead of a value axis, a ring round the main line's last value and a dot legend
+   * under the chart. "classic": the value axis with horizontal gridlines and names at the line ends.
+   */
+  lineStyle?: 'labelled' | 'classic';
   /** Rounded corners on bars, in pixels. */
   barRadius: number;
   /** A thin gap between pie slices, in pixels. */
@@ -769,6 +777,8 @@ export interface MapShapeRequest {
   drawSeconds?: number | null;
   /** "flow": a small light runs along the drawn line. */
   flow?: boolean;
+  /** "water": the line is drawn in water blue (a pipeline, a river, a canal). */
+  water?: boolean;
   /** "ends" / "no ends": the short bars across each end of a measure (a dotted measure has none unless asked). */
   ends?: boolean | null;
 }
@@ -855,10 +865,12 @@ export interface MapBadge {
   exitFrame: number | null;
   exitDuration: number;
   enabled: boolean;
-  /** The frame a red X starts to draw itself over the badge ("cross" on a later beat). */
+  /** The frame the badge is cancelled ("cross" on a later beat): it goes grey, drops as if it fell and fades out. */
   crossFrame?: number | null;
   /** Rings spreading out on the ground under the badge, like a broadcast going out ("waves"). */
   waves?: boolean;
+  /** The colour of those rings: ink, or the danger red on a tense beat. */
+  waveColor?: string;
   /** "bar": a slim bar beside the badge rises from low to full from this frame (a price or fee going up). */
   barFrame?: number | null;
   /** A short figure on a plate over the bar's top ("+30¢"). */
@@ -918,6 +930,12 @@ export interface MapBadgeRequest {
   barLabel?: string | null;
   /** "at A -> B": the badge moves from A to B (troops closing in), leaving a dotted trail. */
   moveTo?: MapPlace | null;
+  /** "replace": any badge already standing on the spot goes as this one comes in (a new leader for an old one). */
+  replace?: boolean | null;
+  /** "capture": a badge standing where this one moves to fades away as it arrives (a city taken). */
+  capture?: boolean | null;
+  /** "[PHOTO:…]" or "square": an archive photo standing as a square instead of a hexagon. */
+  square?: boolean | null;
 }
 
 /** How an uploaded picture sits in a badge: the point kept in the middle and how far in. */
@@ -1095,6 +1113,8 @@ export interface MapHighlight {
   spreadPath?: MapPlace[];
   /** While an era's borders show: the country's outline in that year, used instead of today's (by country id). */
   eraShapes?: Record<string, [number, number][][][]>;
+  /** Frames on which single countries of this fill go dark ("unlight" on a later beat), by country id; the rest stay lit. */
+  countryExits?: Record<string, number>;
   /** The era shapes are a drawn region ("invade area"), filled along today's coastline with no era. */
   areaShape?: boolean;
   /** The era those outlines come from, so the fill can follow the map's own coastline. */
@@ -1216,6 +1236,8 @@ export interface MapRoute {
   unitsUntil?: number | null;
   /** A strike that had already landed this many frames before frame 0: drawn as its mark and pulse only. */
   landedAgo?: number | null;
+  /** "blast": only the explosion, at the beat's time, with no jet flying in and no bomb falling. */
+  blastOnly?: boolean;
   /** A strike's bombs, one per spot, each landing `land` frames after the run in starts (as the jet passes over). */
   hits?: { lon: number; lat: number; land?: number }[] | null;
   /** Ships and boats move on the water with no line under them: only the icons show the way they go. */
@@ -1302,6 +1324,8 @@ export interface MapStoryStep {
   showLabels: boolean;
   /** "no labels": this beat shows no names even when the story names every beat. */
   hideLabels?: boolean;
+  /** "danger" / "tension": the beat's highlight, town and rings in the danger red instead of green. */
+  danger?: boolean;
   /** Which palette colour to use, or null for the next in turn. */
   colorIndex: number | null;
   /** A built-in drawing: on a card above a place, or moving along a route. */
@@ -1352,6 +1376,8 @@ export interface MapStoryStep {
   era?: string | null;
   /** Clears what earlier beats left on the map as this beat starts. */
   clearPrevious?: boolean;
+  /** "unlight": the beat's countries lose the fill an earlier beat gave them, one by one, while the others stay lit. */
+  unlight?: boolean;
   /** Leaves earlier beats' badges on even though this beat brings its own. */
   keepPrevious?: boolean;
   /** Seconds after it comes in that the beat's site or map text fades out ("fade after 5s"). */
@@ -1359,6 +1385,8 @@ export interface MapStoryStep {
   /** A strike that already landed this many seconds before the map's first frame ("landed 15.6s ago"): no jet,
    *  only its mark and pulse, carrying on from the sequence before. */
   landedAgo?: number;
+  /** "blast" / "explodes": an explosion on the place at the beat's time, with no jet (an airliner blown up). */
+  blastOnly?: boolean;
   /** Pins the big country name for this beat's camera hold ("wall at 30.62, 16.38 size 270"): where it is
    *  printed and how big (pixels at this beat's zoom), so a sequence can carry on with the name the one before
    *  it ended on. */
@@ -1384,7 +1412,7 @@ export interface MapStoryStep {
   outline?: string;
   /** "lift Italy", "lift Sirte": a laid-over shape or a drawn border fades away. */
   lift?: string[];
-  /** "cross 31.0, 16.6": a red X is drawn over the badge standing on each spot. */
+  /** "cross 31.0, 16.6" (or "cancel"): the badge standing on each spot goes grey, drops and fades out. */
   cross?: MapPlace[];
 }
 
@@ -1994,11 +2022,58 @@ export interface MotionElement {
   /** A big hexagon photo's width in pixels ("hexagon"). */
   hexSize?: number;
   /** Two hexagons side by side ("hexagon" with two pictures): each photo and its name; the second comes in `delay` seconds after the first. */
-  hexItems?: { assetId: string | null; label: string; delay: number }[];
+  hexItems?: { assetId: string | null; label: string; delay: number; note?: string; noteAt?: number }[];
   /** "split": a country and a company's logo side by side, each filled to its share (50% / 50%), which may move later. */
+  /** "cutoff": a row of icons over the blurred shot, each named under it and crossed out in red at its time. */
+  hexIcons?: { icon: string; label: string; at: number | null; note?: string }[];
+  /** "icons": the row's icons come in one by one at their own seconds and are never crossed out. */
+  hexIconsAppear?: boolean;
+  /** "chapter": a chapter card, the note above in small light capitals and the text under it large and heavy. */
+  hexChapter?: boolean;
+  /** How hard the shot behind a chapter card is blurred, in pixels (28 unless the beat says `blur N`). */
+  hexBlur?: number;
   hexSplit?: { countryId: string; label: string; share: number; assetId: string | null; otherLabel: string; to?: number | null; at?: number | null };
+  /**
+   * "hierarchy": a party or organisation drawn as rows of small postcards joined by thin lines, over the blurred
+   * shot. Cards named in `suspects` (row, card, from 1) get a green border at `suspectAt` and flip to new members
+   * at `replaceAt`; at `cellsAt` the rows under the top break up into separate cells of five whose lines upward
+   * fade out, so no member can see who is above them.
+   */
+  hexTree?: {
+    title: string;
+    rows: number[];
+    labels: string[];
+    pictures: (string | null)[];
+    top?: string;
+    suspects: [number, number][];
+    suspectAt: number | null;
+    replaceAt: number | null;
+    cellsAt: number | null;
+    cells: number;
+    cellsLabel?: string;
+    /** A name under each card, in reading order ("" for none); `fresh` names the new members after the flip. */
+    names?: string[];
+    fresh?: string;
+  };
+  /**
+   * A hall seen from above over the blurred, darkened shot: a stage at the top (with an optional small postcard on
+   * it) and curved rows of seats. At each of `calls` (seconds from the line's start) one seat turns red and walks out
+   * down the nearest aisle, leaving an empty seat; from `dreadAt` every seat still filled pulses a faint red.
+   */
+  /**
+   * A crowd counted out over the blurred, darkened shot: `total` small figures on the left; at `outAt` the `out`
+   * of them turn grey and walk across into a group on the right; at `redAt` the first `red` of that group turn
+   * red; at `greenAt` `green` of those left behind turn green; at `fallAt` the red ones tip forward and fade.
+   * Each group has its line of words under it, replaced as the story moves on.
+   */
+  hexTally?: { title: string; total: number; totalLabel?: string; out: number; outLabel?: string; outAt: number | null; red: number; redLabel?: string; redAt: number | null; green: number; greenLabel?: string; greenAt: number | null; fallAt: number | null };
+  hexHall?: { title: string; note?: string; seats: number; picture: string | null; calls: number[]; dreadAt: number | null; camera?: boolean };
   /** A line under a single hexagon's name ("AGE 27"). */
   hexNote?: string;
+  /** The name under the postcard is set in red (a WANTED notice). */
+  hexRed?: boolean;
+  /** Titles listed under a single postcard's name, each coming in at its own second ("PRESIDENT OF THE REPUBLIC" at 2.7s). */
+  hexTitles?: { text: string; at: number }[];
   /** A rank crossed out and replaced under the hexagon: the old one is struck through `at` seconds in, the new one written under it. */
   hexRank?: { from: string; to: string; at: number };
   /** Seconds a red pen X is drawn across the element. */
@@ -2094,6 +2169,10 @@ export interface MotionParallaxLayer {
   height: number;
   /** The first layer fills the frame; later layers are cut-outs standing on the bottom edge. */
   fill: boolean;
+  /** Video clips only: where in the clip the shot starts, in seconds ("from 0:12"). */
+  from?: number;
+  /** Video clips only: playback speed, 1 is real time ("speed 0.5" for slow motion). */
+  speed?: number;
 }
 
 /** A 2.5D shot: layers, a slow camera move through them, and the film finish on top. */
@@ -2129,11 +2208,14 @@ export interface MotionParallax {
   focusX?: number;
   focusY?: number;
   /** Not a plain shot: a split screen, a collage grid, a picture-in-picture inset, or letterbox bars. */
-  layout?: 'split' | 'grid' | 'inset' | 'letterbox' | 'map' | 'chart' | 'timeline' | 'article';
+  layout?: 'split' | 'grid' | 'inset' | 'letterbox' | 'map' | 'chart' | 'timeline' | 'article' | 'vintage' | 'matchcut';
   /** Article shots: the source's own words set on a tilted page. */
   article?: MotionArticle;
-  /** Map, chart and timeline shots: the whole scene from that page, built from the beats in the edit look. */
-  scene?: MapProject | ChartProject | TimelineProject;
+  /**
+   * Map, chart, timeline, vintage and match cut shots: the whole scene, built from the beats in the edit
+   * look (vintage and match cut were their own pages; now a beat line drives them).
+   */
+  scene?: MapProject | ChartProject | TimelineProject | VintageProject | MatchCutProject;
   /** Split screens: stacked top and bottom instead of side by side. */
   rows?: boolean;
   /** Insets: which corner, and whether a larger one. */
@@ -2148,6 +2230,8 @@ export interface MotionParallax {
   pull?: boolean;
   /** Goes soft before it ends. */
   defocus?: boolean;
+  /** "censor": the picture stays heavily blurred the whole time (violence or blood is never shown sharp). */
+  censor?: boolean | 'light';
   /** A soft band of light passes across once. */
   sweep?: boolean;
 }

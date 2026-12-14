@@ -7,6 +7,7 @@ import {
   revealRender,
   startRender,
   subscribeToRender,
+  type RenderQuality,
   type RenderUpdate,
 } from '../core/renderJob';
 import type { Project } from '../core/types';
@@ -20,8 +21,17 @@ interface RenderState {
   jobId: string | null;
   update: RenderUpdate | null;
   error: string | null;
+  quality: RenderQuality;
 }
-let renderState: RenderState = { jobId: null, update: null, error: null };
+const QUALITY_KEY = 'automation-studio:render-quality';
+const savedQuality = (): RenderQuality => {
+  try {
+    return localStorage.getItem(QUALITY_KEY) === 'final' ? 'final' : 'draft';
+  } catch {
+    return 'draft';
+  }
+};
+let renderState: RenderState = { jobId: null, update: null, error: null, quality: savedQuality() };
 let stopWatching: (() => void) | null = null;
 const listeners = new Set<() => void>();
 const setRenderState = (patch: Partial<RenderState>) => {
@@ -33,6 +43,34 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 const useRenderState = () => useSyncExternalStore(subscribe, () => renderState);
+const setQuality = (quality: RenderQuality) => {
+  setRenderState({ quality });
+  try {
+    localStorage.setItem(QUALITY_KEY, quality);
+  } catch {
+    // Without storage the choice simply lasts until the page reloads.
+  }
+};
+
+/** Draft (half size, quick, for checking timing) or Final (full size, every frame checked). */
+const QualitySwitch: React.FC<{ quality: RenderQuality; disabled: boolean }> = ({ quality, disabled }) => (
+  <div className="flex overflow-hidden rounded-sm border border-[var(--studio-border)]" role="group" aria-label="Render quality">
+    {(['draft', 'final'] as const).map((option) => (
+      <button
+        key={option}
+        type="button"
+        disabled={disabled}
+        aria-pressed={quality === option}
+        onClick={() => setQuality(option)}
+        title={option === 'draft' ? 'Half size, drawn on the GPU, not flicker-checked: quick, for checking timing' : 'Full size, every frame checked: the one to upload'}
+        className="px-2 py-1 text-[11px] capitalize transition-colors disabled:cursor-not-allowed"
+        style={quality === option ? { backgroundColor: 'var(--studio-accent)', color: 'white' } : { color: 'var(--studio-ink-muted)' }}
+      >
+        {option}
+      </button>
+    ))}
+  </div>
+);
 
 export const RenderControls: React.FC<{ project: Project; disabled: boolean; compact?: boolean; disabledReason?: string }> = ({
   project,
@@ -41,7 +79,7 @@ export const RenderControls: React.FC<{ project: Project; disabled: boolean; com
   disabledReason,
 }) => {
   const [available, setAvailable] = useState<boolean | null>(null);
-  const { jobId, update, error } = useRenderState();
+  const { jobId, update, error, quality } = useRenderState();
   const [revealError, setRevealError] = useState<string | null>(null);
   const mounted = useRef(true);
 
@@ -63,13 +101,13 @@ export const RenderControls: React.FC<{ project: Project; disabled: boolean; com
 
   const running = update !== null && !isTerminalStatus(update.status);
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (force = false) => {
     setRevealError(null);
     stopWatching?.();
     stopWatching = null;
     setRenderState({ error: null, update: null });
     try {
-      const id = await startRender(project);
+      const id = await startRender(project, renderState.quality, force);
       setRenderState({ jobId: id });
       stopWatching = subscribeToRender(id, (next) => setRenderState({ update: next }));
     } catch (caught) {
@@ -104,6 +142,7 @@ export const RenderControls: React.FC<{ project: Project; disabled: boolean; com
     const done = update?.status === 'done' && update.outputPath !== null;
     return (
       <div className="flex min-w-0 items-center gap-2">
+        <QualitySwitch quality={quality} disabled={running} />
         {update !== null && !done && update.status !== 'failed' && update.status !== 'cancelled' ? (
           <div className="flex w-[160px] items-center gap-2">
             <div className="min-w-0 flex-1">
@@ -142,12 +181,12 @@ export const RenderControls: React.FC<{ project: Project; disabled: boolean; com
             type="button"
             onClick={() => void start()}
             disabled={disabled || available === null}
-            title={disabled ? disabledReason ?? 'Fix the problems under Export first' : `Render ${project.exportSettings.filename}`}
+            title={disabled ? disabledReason ?? 'Fix the problems under Export first' : `Render ${quality === 'draft' ? 'a draft of ' : ''}${project.exportSettings.filename}`}
             className="flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-[12px] font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed"
             style={{ backgroundColor: disabled ? 'var(--studio-ink-muted)' : 'var(--studio-accent)' }}
           >
             <Play size={12} strokeWidth={2} />
-            Render MP4
+            {quality === 'draft' ? 'Render draft' : 'Render final'}
           </button>
         )}
         {revealError ? <span className="text-[11px] text-[var(--studio-danger)]">{revealError}</span> : null}
@@ -175,8 +214,13 @@ export const RenderControls: React.FC<{ project: Project; disabled: boolean; com
     );
   }
 
+  const reused = update?.status === 'done' && update.stage.startsWith('Unchanged');
   return (
     <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--studio-ink-muted)]">
+        <span>{quality === 'draft' ? 'Draft: half size, quick, for checking timing' : 'Final: full size, every frame checked'}</span>
+        <QualitySwitch quality={quality} disabled={running} />
+      </div>
       <div className="flex gap-2">
         <button
           type="button"
@@ -190,7 +234,7 @@ export const RenderControls: React.FC<{ project: Project; disabled: boolean; com
           ) : (
             <Play size={13} strokeWidth={2} />
           )}
-          {running ? 'Rendering' : 'Render MP4'}
+          {running ? 'Rendering' : quality === 'draft' ? 'Render draft' : 'Render final'}
         </button>
         {running ? (
           <button
@@ -230,6 +274,16 @@ export const RenderControls: React.FC<{ project: Project; disabled: boolean; com
             </div>
           ) : null}
         </div>
+      ) : null}
+
+      {reused ? (
+        <button
+          type="button"
+          onClick={() => void start(true)}
+          className="w-full rounded-sm border border-[var(--studio-border)] px-3 py-1.5 text-[11px] text-[var(--studio-ink)] transition-colors hover:border-[var(--studio-accent)]"
+        >
+          Render again anyway
+        </button>
       ) : null}
 
       {update?.status === 'failed' && update.error !== null ? (

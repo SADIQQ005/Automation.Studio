@@ -9,3 +9,11 @@ render-props.json
 npm-debug.log*
 .DS_Store
 .vite/
+
+.render-cache/
+
+# Media lives on disk only: footage, imported videos, pictures, render output and Claude's working files.
+footage/
+media/
+pictures/
+Claude outputs/

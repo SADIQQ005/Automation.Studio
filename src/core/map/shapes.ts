@@ -386,6 +386,12 @@ const ERA_SYNONYMS: string[][] = [
   ['italy', 'kingdom of italy', 'fascist italy'],
   ['british raj', 'india'],
   ['mandatory palestine', 'palestine'],
+  ['iraq', 'kingdom of iraq', 'mandatory iraq'],
+  ['jordan', 'transjordan', 'emirate of transjordan'],
+  ['saudi arabia', 'najd and hejaz', 'sultanate of nejd'],
+  ['sri lanka', 'ceylon'],
+  ['myanmar', 'burma'],
+  ['democratic republic of the congo', 'belgian congo', 'zaire'],
 ];
 
 /** A historical country in an era, by name: exact first, then a known other name, then the shortest name that contains it. */
@@ -516,6 +522,32 @@ export function taperedArrowPath(segments: XY[][], width: number): string {
   const barbRight: XY = [neck.point[0] - neck.normal[0] * (headWidth / 2), neck.point[1] - neck.normal[1] * (headWidth / 2)];
   const outline = [...left, barbLeft, tip, barbRight, ...right.reverse()];
   return `M${outline.map((point) => `${point[0].toFixed(1)},${point[1].toFixed(1)}`).join('L')}Z`;
+}
+
+/**
+ * The era country standing where a modern country is, for an era that names it some other way: it must
+ * hold the middle of the modern country's main land and be about the same size, so a modern country that
+ * was then a province of an empire is never lit as the whole empire.
+ */
+export function findEraFeatureCovering(era: MapEra, polygons: [number, number][][][]): MapEraFeature | null {
+  if (!polygons.length) return null;
+  const box = featureBox({ name: '', polygons } as MapEraFeature);
+  const middle: [number, number] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+  const area = (b: Box4) => Math.max(1e-6, (b[2] - b[0]) * (b[3] - b[1]));
+  const size = area(box);
+  let best: MapEraFeature | null = null;
+  let bestGap = Infinity;
+  for (const feature of era.features) {
+    if (!insideFeature(feature, middle[0], middle[1])) continue;
+    const ratio = area(featureBox(feature)) / size;
+    if (ratio < 0.55 || ratio > 1.8) continue;
+    const gap = Math.abs(Math.log(ratio));
+    if (gap < bestGap) {
+      best = feature;
+      bestGap = gap;
+    }
+  }
+  return best;
 }
 
 /* ------------------------------------------------------------------ */

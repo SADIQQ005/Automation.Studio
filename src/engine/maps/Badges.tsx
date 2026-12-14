@@ -1,3 +1,4 @@
+import { TaperedLine, travelCurve, travelPointAt } from './TravelLine';
 import React from 'react';
 import type { AssetRef, CanvasSettings, MapBadge, MapConnector, MapContent } from '../../core/types';
 import type { Point } from '../../core/map/geometry';
@@ -77,7 +78,15 @@ interface BadgeFrame {
   /** On a tilted map: the badge's place on the ground, below where it floats. */
   ground: Point | null;
   /** A moving badge: where it set off from and where it is now on the ground, for its dotted trail. */
-  trail: [Point, Point] | null;
+  trail: Point[] | null;
+  /** A moving badge: the way it is travelling on screen, in degrees (0 = right), so a jet can face it. */
+  heading: number | null;
+  /** Under way this frame (between setting off and arriving). */
+  inMotion: boolean;
+  /** A vehicle: where it was over the last frames (newest first), for a jet's vapour trail or a truck's dust. */
+  history: Point[];
+  /** A side-view vehicle (tank, truck) driving to the left is drawn facing left. */
+  facingLeft: boolean;
 }
 
 /** How much a badge shrinks when the camera is wider than where it was placed: with the map, but never below 45%. */
@@ -97,14 +106,22 @@ function badgeFrames(
   const out: BadgeFrame[] = [];
   for (const badge of badges) {
     if (!badge.enabled) continue;
-    // A moving badge (troops closing in) eases from its place to where it is going.
-    const moving = badge.moveTo && badge.moveStart != null;
-    const travel = moving ? (badge.moveFrames === 0 ? 1 : easeInOutCubic(clamp01((frame - badge.moveStart!) / Math.max(1, badge.moveFrames ?? 84)))) : 0;
-    const lon = moving ? badge.place.lon + (badge.moveTo!.lon - badge.place.lon) * travel : badge.place.lon;
-    const lat = moving ? badge.place.lat + (badge.moveTo!.lat - badge.place.lat) * travel : badge.place.lat;
-    const at = screen(lon, lat);
-    if (!at) continue;
-    const origin = moving && travel > 0 ? screen(badge.place.lon, badge.place.lat) : null;
+    // A moving badge travels freely: along a gentle curve rather than a ruled line, a jet at flying speed
+    // that banks round in a loose circle once it gets there instead of parking in the air.
+    const moving = Boolean(badge.moveTo && badge.moveStart != null);
+    const path = pathAt(badge, frame, badges, screen);
+    if (!path) continue;
+    const at = path.p;
+    const origin = moving && frame >= (badge.moveStart ?? 0) ? path.from : null;
+    const vehicle = vehicleKind(badge);
+    const history: Point[] = [];
+    if (vehicle) {
+      for (let k = 1; k <= TRAIL_SAMPLES; k += 1) {
+        const back = pathAt(badge, frame - k * TRAIL_STEP, badges, screen);
+        if (!back || frame - k * TRAIL_STEP < badge.timing.startFrame) break;
+        history.push(back.p);
+      }
+    }
     // A badge with no entrance (a map that opens close) is simply there from its first frame.
     const duration = Math.max(1, badge.timing.durationInFrames);
     const raw = badge.timing.durationInFrames <= 0 ? (frame >= badge.timing.startFrame ? 1 : 0) : clamp01((frame - badge.timing.startFrame) / duration);
@@ -125,12 +142,149 @@ function badgeFrames(
       exit,
       shrink,
       ground: rise > 0 ? [at[0] + badge.offsetX * scale * shrink, at[1]] : null,
-      trail: origin ? [origin, at] : null,
+      // Jets leave a vapour trail rather than tracks; ground vehicles keep their dotted tracks.
+      trail:
+        origin && vehicle !== 'air'
+          ? (() => {
+              // The tracks follow the curve the badge really drove, sampled from where it set off.
+              const startAt = badge.moveStart ?? frame;
+              const points: Point[] = [];
+              for (let k = 0; k <= 32; k += 1) {
+                const f = startAt + ((frame - startAt) * k) / 32;
+                const there = pathAt(badge, f, badges, screen);
+                if (there) points.push(there.p);
+              }
+              return points.length > 1 ? points : [origin, at];
+            })()
+          : null,
+      heading: path.heading,
+      inMotion: path.inMotion,
+      history: history.map((point) => [point[0] + badge.offsetX * scale * shrink, point[1] + badge.offsetY * scale * shrink - rise] as Point),
+      facingLeft: vehicle === 'ground' && path.heading != null && Math.cos((path.heading * Math.PI) / 180) < -0.15,
     });
   }
   return out;
 }
 
+/** Icons drawn from above, nose up, that turn to face the way they move. */
+const FACES_TRAVEL = new Set(['fighter-jet', 'plane']);
+/** An airliner: flies a gentle arc nose first, with no line behind it, and stops where it lands. */
+const isAirliner = (badge: MapBadge) => badge.kind === 'icon' && iconId(badge) === 'plane';
+/** An airliner seen from above, nose up, drawn on a 200 by 200 grid. */
+const AIRLINER_TOP =
+  '<path d="M100 12 C108 12 111 26 111 40 L111 150 C111 166 106 180 100 188 C94 180 89 166 89 150 L89 40 C89 26 92 12 100 12 Z"/>' +
+  '<path d="M89 80 L16 118 L16 131 L89 110 Z M111 80 L184 118 L184 131 L111 110 Z"/>' +
+  '<path d="M92 158 L64 177 L64 186 L95 177 Z M108 158 L136 177 L136 186 L105 177 Z"/>' +
+  '<rect x="45" y="104" width="9" height="20" rx="4"/><rect x="146" y="104" width="9" height="20" rx="4"/>';
+/** Side-view vehicles: they face the way they drive, rock as they go and raise dust. */
+const GROUND_VEHICLES = new Set(['tank', 'pickup', 'truck', 'car', 'electric-car', 'artillery']);
+/** Past positions kept for a trail: how many, and how many frames apart. */
+const TRAIL_SAMPLES = 9;
+const TRAIL_STEP = 2;
+
+const iconId = (badge: MapBadge) => (badge.builtIn ?? '').replace(/^icon:/, '');
+const vehicleKind = (badge: MapBadge): 'air' | 'ground' | null =>
+  badge.kind !== 'icon' ? null : FACES_TRAVEL.has(iconId(badge)) ? 'air' : GROUND_VEHICLES.has(iconId(badge)) ? 'ground' : null;
+/** A steady number from a badge's id, so each badge bends and rocks its own way. */
+const idHash = (id: string) => {
+  let h = 0;
+  for (let i = 0; i < id.length; i += 1) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return Math.abs(h);
+};
+
+interface PathPoint {
+  p: Point;
+  from: Point;
+  heading: number | null;
+  inMotion: boolean;
+}
+
+/**
+ * Where a badge is on screen at a frame. A move bends into a gentle curve (a jet's more than a truck's), a jet
+ * keeps a near-even flying speed, and once it arrives a jet banks into a slow circle instead of hanging still.
+ * A move that carries on from an earlier one starts from wherever that one really was, so nothing jumps.
+ */
+function pathAt(badge: MapBadge, frame: number, badges: MapBadge[], screen: (lon: number, lat: number) => Point | null, depth = 0): PathPoint | null {
+  const vehicle = vehicleKind(badge);
+  const air = vehicle === 'air';
+  const home = screen(badge.place.lon, badge.place.lat);
+  if (!home) return null;
+  // A move that carries on from one before (the same badge moving again) starts where that one was.
+  let from: Point = home;
+  let inheritedHeading: number | null = null;
+  if (depth < 6 && badge.moveTo && badge.moveStart != null && badge.timing.durationInFrames === 0) {
+    const before = badges.find(
+      (other) =>
+        other !== badge &&
+        other.moveTo &&
+        other.kind === badge.kind &&
+        other.builtIn === badge.builtIn &&
+        other.exitFrame === badge.timing.startFrame &&
+        Math.abs(other.moveTo.lon - badge.place.lon) < 1e-6 &&
+        Math.abs(other.moveTo.lat - badge.place.lat) < 1e-6,
+    );
+    if (before) {
+      const was = pathAt(before, badge.moveStart, badges, screen, depth + 1);
+      if (was) {
+        from = was.p;
+        inheritedHeading = was.heading;
+      }
+    }
+  }
+  const radius = badge.size * 0.45;
+  const loiter = (centreOf: Point, heading: number, since: number): PathPoint => {
+    // Bank round in a loose circle, turning left, starting on the spot and heading it arrived on.
+    const omega = 0.055;
+    const h = (heading * Math.PI) / 180;
+    const nx = Math.cos(h - Math.PI / 2);
+    const ny = Math.sin(h - Math.PI / 2);
+    const cx = centreOf[0] + nx * radius;
+    const cy = centreOf[1] + ny * radius;
+    const a0 = Math.atan2(centreOf[1] - cy, centreOf[0] - cx);
+    const a = a0 - omega * since;
+    return { p: [cx + Math.cos(a) * radius, cy + Math.sin(a) * radius], from, heading: heading - (omega * since * 180) / Math.PI, inMotion: true };
+  };
+  const airliner = isAirliner(badge);
+  if (!badge.moveTo || badge.moveStart == null) {
+    // Standing still; a jet with nowhere to go circles where it is (an airliner just waits, nose up).
+    if (air && !airliner) return loiter(home, inheritedHeading ?? -90, Math.max(0, frame - badge.timing.startFrame));
+    if (airliner) return { p: home, from: home, heading: inheritedHeading ?? -90, inMotion: false };
+    return { p: home, from: home, heading: null, inMotion: false };
+  }
+  const to = screen(badge.moveTo.lon, badge.moveTo.lat);
+  if (!to) return null;
+  const frames = Math.max(1, badge.moveFrames ?? 84);
+  const t = badge.moveFrames === 0 ? 1 : clamp01((frame - badge.moveStart) / frames);
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  const span = Math.hypot(dx, dy);
+  // The curve bends to one side, chosen by the badge so a group fans out rather than flying in step.
+  const side = idHash(badge.id) % 2 === 0 ? 1 : -1;
+  const bend = span * (airliner ? 0.1 : air ? 0.2 : 0.08) * side;
+  const ctrl: Point = [(from[0] + to[0]) / 2 - (dy / Math.max(1e-6, span)) * bend, (from[1] + to[1]) / 2 + (dx / Math.max(1e-6, span)) * bend];
+  // A jet flies at an almost even speed; a vehicle on the ground pulls away and slows to a stop.
+  const e = air ? t * 0.82 + easeInOutCubic(t) * 0.18 : easeInOutCubic(t);
+  const bez = (k: number): Point => [
+    (1 - k) * (1 - k) * from[0] + 2 * (1 - k) * k * ctrl[0] + k * k * to[0],
+    (1 - k) * (1 - k) * from[1] + 2 * (1 - k) * k * ctrl[1] + k * k * to[1],
+  ];
+  const tangent = (k: number) => {
+    const tx = 2 * (1 - k) * (ctrl[0] - from[0]) + 2 * k * (to[0] - ctrl[0]);
+    const ty = 2 * (1 - k) * (ctrl[1] - from[1]) + 2 * k * (to[1] - ctrl[1]);
+    return Math.hypot(tx, ty) < 1e-6 ? null : (Math.atan2(ty, tx) * 180) / Math.PI;
+  };
+  if (span < 0.5) return { p: to, from, heading: inheritedHeading, inMotion: false };
+  if (frame < badge.moveStart) return { p: from, from, heading: tangent(0), inMotion: false };
+  // People, flags and tokens travel along the flowing S-curve of the travel line; vehicles keep their gentle bend.
+  if (!vehicle && t < 1) {
+    const along = travelPointAt(travelCurve(from, to, side), e);
+    if (along) return { p: along.p, from, heading: (along.angle * 180) / Math.PI, inMotion: true };
+  }
+  if (t < 1) return { p: bez(e), from, heading: tangent(e), inMotion: true };
+  const endHeading = tangent(1);
+  if (air && !airliner && endHeading != null) return loiter(to, endHeading, frame - (badge.moveStart + frames));
+  return { p: to, from, heading: endHeading, inMotion: false };
+}
 /** How long a badge's bar takes to rise, its height before it rises, and its colour. */
 const BAR_FRAMES = 24;
 const BAR_LOW = 0.22;
@@ -139,10 +293,14 @@ const BAR_LEAD = 8;
 const BAR_COLOR = '#F2EFE8';
 /** The dark plate behind a bar's figure, like the map's other plates. */
 const PLATE_FILL = 'rgba(14,15,16,0.86)';
+/** Vapour trails behind jets: off, so nothing follows a fighter jet across the map. */
+const SHOW_CONTRAILS = false;
+/** The travel line and tracks a moving badge leaves: near-black ink on the atlas map. */
+const TRAIL_COLOR = '#2A2B27';
 /** Frames between one ring and the next going out from a badge with "waves". */
 const WAVE_PERIOD = 54;
-/** The rings' colour: the map's soft green, light enough to read on land and sea. */
-const WAVE_COLOR = '#7FE3A6';
+// Rings going out from a badge: near-black ink on the atlas map (a tense beat sets the danger red on the badge).
+const WAVE_COLOR = '#22231F';
 
 export const BadgeLayer: React.FC<{
   content: MapContent;
@@ -188,21 +346,72 @@ export const BadgeLayer: React.FC<{
           id={`${prefix}-cn-${safeId(connector.id)}`}
         />
       ))}
-      {/* The dotted trail a moving badge leaves on the ground behind it. */}
+      {/* A jet's vapour trail: a thin white streak along where it has just flown, thinning and fading. */}
+      {frames.map((entry) => {
+        // No line follows anything in the air: not a fighter jet, not an airliner.
+        if (!SHOW_CONTRAILS || vehicleKind(entry.badge) !== 'air' || entry.history.length < 2 || entry.raw <= 0 || entry.exit <= 0.001) return null;
+        const points: Point[] = [[entry.x, entry.y], ...entry.history];
+        return (
+          <g key={`${entry.badge.id}-contrail`} opacity={entry.exit * Math.min(1, entry.raw * 2)}>
+            {points.slice(1).map((point, index) => {
+              const prev = points[index];
+              const k = index / (points.length - 1);
+              return (
+                <line
+                  key={index}
+                  x1={prev[0]}
+                  y1={prev[1]}
+                  x2={point[0]}
+                  y2={point[1]}
+                  stroke="#F2EFE8"
+                  strokeWidth={Math.max(1.2, entry.width * 0.14 * (1 - k))}
+                  strokeLinecap="round"
+                  opacity={0.7 * (1 - k)}
+                />
+              );
+            })}
+          </g>
+        );
+      })}
+      {/* Dust kicked up behind a tank or truck while it is driving. */}
+      {frames.map((entry) => {
+        if (vehicleKind(entry.badge) !== 'ground' || !entry.inMotion || entry.history.length < 3 || entry.exit <= 0.001) return null;
+        return (
+          <g key={`${entry.badge.id}-dust`} opacity={entry.exit}>
+            {entry.history.map((point, index) => {
+              if (index % 2 === 0) return null;
+              const k = index / entry.history.length;
+              const drift = Math.sin(frame * 0.3 + index) * entry.width * 0.04;
+              return (
+                <circle
+                  key={index}
+                  cx={point[0] + drift}
+                  cy={point[1] + entry.width * 0.22}
+                  r={entry.width * (0.14 + 0.22 * k)}
+                  fill="#E6D8B5"
+                  opacity={0.6 * (1 - k)}
+                />
+              );
+            })}
+          </g>
+        );
+      })}
+      {/* The line a moving badge leaves behind it: the flowing travel stroke, thin where it set off and swelling
+          toward the badge; a vehicle on the ground leaves dotted tracks instead. */}
       {frames.map((entry) =>
-        !entry.trail || entry.raw <= 0 || entry.exit <= 0.001 ? null : (
-          <line
+        !entry.trail || entry.raw <= 0 || entry.exit <= 0.001 ? null : vehicleKind(entry.badge) === 'ground' ? (
+          <polyline
             key={`${entry.badge.id}-trail`}
-            x1={entry.trail[0][0]}
-            y1={entry.trail[0][1]}
-            x2={entry.trail[1][0]}
-            y2={entry.trail[1][1]}
-            stroke="#F2EFE8"
+            points={entry.trail.map((point) => `${point[0].toFixed(1)},${point[1].toFixed(1)}`).join(' ')}
+            fill="none"
+            stroke={TRAIL_COLOR}
             strokeWidth={Math.max(1.5, 3 * scale)}
             strokeLinecap="round"
             strokeDasharray={`0.1 ${9 * scale}`}
             opacity={0.85 * entry.exit}
           />
+        ) : (
+          <TaperedLine key={`${entry.badge.id}-trail`} points={entry.trail} progress={1} color={TRAIL_COLOR} maxWidth={Math.max(3, 7 * scale)} opacity={0.92 * entry.exit} />
         ),
       )}
       {/* A badge standing on a tilted map casts a soft shadow on the ground behind it: a token, its own
@@ -215,7 +424,7 @@ export const BadgeLayer: React.FC<{
             transform={`translate(${(entry.ground[0] + entry.width * 0.24).toFixed(2)} ${(entry.ground[1] - entry.width * 0.02).toFixed(2)}) scale(1 0.42)`}
             fill="rgba(0,0,0,0.5)"
             style={{ filter: `blur(${(3 * scale).toFixed(1)}px)` }}
-            opacity={Math.min(clamp01(entry.raw * 2), entry.exit)}
+            opacity={Math.min(clamp01(entry.raw * 2), entry.exit) * groundKept(entry.badge, frame)}
           />
         ) : (
           <ellipse
@@ -226,7 +435,7 @@ export const BadgeLayer: React.FC<{
             ry={entry.width * 0.16}
             fill="rgba(0,0,0,0.42)"
             style={{ filter: `blur(${(4 * scale).toFixed(1)}px)` }}
-            opacity={Math.min(clamp01(entry.raw * 2), entry.badge.exit === 'break' ? clamp01((entry.exit - 0.6) / 0.4) : entry.exit)}
+            opacity={Math.min(clamp01(entry.raw * 2), entry.badge.exit === 'break' ? clamp01((entry.exit - 0.6) / 0.4) : entry.exit) * groundKept(entry.badge, frame)}
           />
         ),
       )}
@@ -236,7 +445,7 @@ export const BadgeLayer: React.FC<{
         const foot: Point = entry.ground ?? [entry.x, entry.y + entry.width * 0.5];
         const flatten = entry.ground ? 0.38 : 0.55;
         const since = frame - entry.badge.timing.startFrame;
-        const shown = Math.min(clamp01(entry.raw * 1.5), entry.exit);
+        const shown = Math.min(clamp01(entry.raw * 1.5), entry.exit) * groundKept(entry.badge, frame);
         return (
           <g key={`${entry.badge.id}-waves`} opacity={shown}>
             {[0, 1, 2].map((k) => {
@@ -252,7 +461,7 @@ export const BadgeLayer: React.FC<{
                   rx={rx}
                   ry={rx * flatten}
                   fill="none"
-                  stroke={WAVE_COLOR}
+                  stroke={entry.badge.waveColor ?? WAVE_COLOR}
                   strokeWidth={Math.max(1.5, 3.2 * scale * (1 - t * 0.5))}
                   opacity={0.9 * (1 - t) * Math.min(1, t * 6)}
                 />
@@ -418,16 +627,32 @@ const Badge: React.FC<{
     body = <FlagFill flag={flag} width={width} clip={clipId} content={content} />;
   } else if (badge.kind === 'icon' && badge.bare && (image || (badge.builtIn && iconMarkup(badge.builtIn)))) {
     // Weapons and vehicles stand on the map on their own, in their side's colour, with a soft shadow.
-    const markup = badge.builtIn
-      ? iconMarkup(badge.builtIn, { ink: '#262624', light: '#EEECE4', mid: shade(badge.fillColor, 0.3), accent: badge.fillColor })
-      : null;
+    // An airliner is drawn from above as one dark silhouette, so it can turn to face the way it flies.
+    const markup = isAirliner(badge)
+      ? `<g fill="#1F201C">${AIRLINER_TOP}</g>`
+      : badge.builtIn
+        ? iconMarkup(badge.builtIn, { ink: '#262624', light: '#EEECE4', mid: shade(badge.fillColor, 0.3), accent: badge.fillColor })
+        : null;
+    // A fighter seen from above turns to face the way it is flying (its drawing points up) and casts its
+    // shadow well below it, high in the air; a tank or truck faces the way it drives and rocks as it goes.
+    const vehicle = vehicleKind(badge);
+    const turn = vehicle === 'air' && entry.heading != null ? entry.heading + 90 : 0;
+    const wobble = idHash(badge.id) % 100;
+    const motion =
+      vehicle === 'ground'
+        ? `translate(0 ${(entry.inMotion ? Math.sin(frame * 0.9 + wobble) * width * 0.03 : 0).toFixed(2)}) rotate(${(entry.inMotion ? Math.sin(frame * 0.6 + wobble) * 2.5 : 0).toFixed(2)})${entry.facingLeft ? ' scale(-1 1)' : ''}`
+        : turn
+          ? `rotate(${turn.toFixed(1)})`
+          : undefined;
     body = (
-      <g style={{ filter: 'drop-shadow(0px 3px 3px rgba(0,0,0,0.35))' }}>
+      <g style={{ filter: vehicle === 'air' ? 'drop-shadow(10px 16px 5px rgba(0,0,0,0.4))' : 'drop-shadow(0px 3px 3px rgba(0,0,0,0.35))' }}>
+      <g transform={motion}>
         {image ? (
           <BadgeImage href={image} x={-width * 0.5} y={-width * 0.5} width={width} height={width} preserveAspectRatio="xMidYMid meet" />
         ) : (
           <svg x={-width * 0.55} y={-width * 0.55} width={width * 1.1} height={width * 1.1} viewBox="0 0 200 200" dangerouslySetInnerHTML={{ __html: markup ?? '' }} />
         )}
+      </g>
       </g>
     );
   } else if (badge.kind === 'icon' && (image || (badge.builtIn && iconMarkup(badge.builtIn)))) {
@@ -476,19 +701,32 @@ const Badge: React.FC<{
   const plateStart = badge.timing.startFrame + badge.timing.durationInFrames * 0.45;
   const plateRaw = badge.timing.durationInFrames <= 0 ? 1 : clamp01((frame - plateStart) / Math.max(4, badge.timing.durationInFrames * 0.8));
   const label = badge.label.trim().toLocaleUpperCase();
-  // A red X drawing itself over the badge from the beat that crosses it out, over about 0.7 s.
-  const crossDraw = badge.crossFrame != null && frame >= badge.crossFrame ? clamp01((frame - badge.crossFrame) / 21) : 0;
+  // Cancelled ("cross" on a later beat): over about 0.45 s the badge goes grey, then it falls over where it
+  // stands, face first, hinging on its foot until it lies on the ground in front of it, and fades away there
+  // (about 1.5 s in all). Its name goes as it starts to fall.
+  const cancel = badge.crossFrame != null && frame >= badge.crossFrame ? clamp01((frame - badge.crossFrame) / CANCEL_FRAMES) : 0;
+  const grey = clamp01(cancel / 0.3);
+  const fall = clamp01((cancel - 0.3) / 0.38);
+  // Gravity: slow to start, fast at the end; lying down it is flattened like the map under it.
+  const angle = fall * fall * Math.acos(-0.42);
+  const lie = Math.cos(angle);
+  const foot = badgeBottom(width * scaleAll, badge.sides);
+  const shown = opacity * (1 - clamp01((cancel - 0.74) / 0.26));
+  const plateShown = opacity * (1 - clamp01((cancel - 0.28) / 0.12));
+  const base = `translate(${x.toFixed(2)} ${(y + lift).toFixed(2)})`;
+  const place = cancel > 0.3 ? `${base} translate(0 ${foot.toFixed(2)}) scale(1 ${lie.toFixed(4)}) translate(0 ${(-foot).toFixed(2)})` : base;
+  if (cancel >= 1) return null;
 
   if (part === 'plate') {
     return (
-      <g transform={`translate(${x.toFixed(2)} ${(y + lift).toFixed(2)})`} opacity={opacity}>
+      <g transform={base} opacity={plateShown}>
         <Plate text={label} top={badgeBottom(width * scaleAll, badge.sides) - 8 * scale * entry.shrink} scale={scale * Math.max(0.7, entry.shrink)} progress={plateRaw} style={badge.plateEntrance} />
       </g>
     );
   }
 
   return (
-    <g transform={`translate(${x.toFixed(2)} ${(y + lift).toFixed(2)})`} opacity={opacity}>
+    <g transform={place} opacity={shown}>
       <defs>
         <clipPath id={clipId}>
           <polygon points={points} />
@@ -513,38 +751,32 @@ const Badge: React.FC<{
         id,
         <g transform={`scale(${(scaleAll * scaleX).toFixed(4)} ${scaleAll.toFixed(4)})`}>
           <g opacity={inner}>{body}</g>
+          {grey > 0 && !(badge.kind === 'icon' && badge.bare) ? <polygon points={points} fill={CANCEL_GREY} opacity={lie < 0 ? 1 : grey * 0.82} /> : null}
           {rim > 0 && !(badge.kind === 'icon' && badge.bare) ? (
             <polygon
               points={points}
               fill="none"
-              stroke={badge.rimColor}
+              stroke={grey >= 1 ? CANCEL_GREY : badge.rimColor}
               strokeWidth={rim}
               strokeLinejoin="round"
               strokeDasharray={rimDraw < 1 ? `${perimeter * rimDraw} ${perimeter}` : undefined}
             />
           ) : null}
-          {crossDraw > 0 ? <RedCross size={width} progress={crossDraw} /> : null}
         </g>,
       )}
     </g>
   );
 };
 
-/** A red pen X drawn over a badge ("cross" on a beat): two bowed strokes, one after the other. */
-const RedCross: React.FC<{ size: number; progress: number }> = ({ size, progress }) => {
-  const first = Math.max(0, Math.min(1, progress * 2));
-  const second = Math.max(0, Math.min(1, progress * 2 - 1));
-  const r = size * 0.78;
-  const stroke = Math.max(4, size * 0.13);
-  const a = `M ${-r} ${-r} Q ${-r * 0.05} ${-r * 0.1} ${r} ${r}`;
-  const b = `M ${r} ${-r * 0.95} Q ${r * 0.08} ${r * 0.05} ${-r * 0.95} ${r}`;
-  return (
-    <g>
-      <path d={a} fill="none" stroke="#E5322D" strokeWidth={stroke} strokeLinecap="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - first} />
-      <path d={b} fill="none" stroke="#E5322D" strokeWidth={stroke} strokeLinecap="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - second} />
-    </g>
-  );
-};
+/** What is left of a cancelled badge's shadow and rings on the ground: gone as soon as it starts to drop. */
+const groundKept = (badge: MapBadge, frame: number) =>
+  badge.crossFrame == null || frame < badge.crossFrame ? 1 : 1 - clamp01(((frame - badge.crossFrame) / CANCEL_FRAMES - 0.3) / 0.38);
+
+/** How long a cancel takes: grey, fall, fade. */
+const CANCEL_FRAMES = 45;
+
+/** The grey a cancelled badge turns before it drops away. */
+const CANCEL_GREY = '#9A9A95';
 
 /**
  * A badge hit by a strike: a jagged crack runs down it and the two halves tip apart and fall.

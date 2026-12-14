@@ -67,11 +67,14 @@ import { BackgroundLayer } from '../background/BackgroundLayer';
 import { iconDataUrl, iconMarkup } from '../../core/motion/icons';
 import { findFlag, flagDataUrl, flagMarkup } from '../../core/infographic/flags';
 import { formatMeterValue, gaugeDash, gaugePoint, meterFraction } from '../../core/infographic/meters';
-import { mapAccentsFor, shade } from '../../core/map/palettes';
+import { EDIT_MAP_PALETTE, mapAccentsFor, shade } from '../../core/map/palettes';
 import type { MapHeadline } from '../../core/types';
 import { TerrainLayer } from './Terrain';
 import { BadgeLayer } from './Badges';
 import { measureText } from './measure';
+import { TaperedLine, travelCurveThrough, travelPointAt } from './TravelLine';
+/** How far the atlas travel line swings out to each side, as a share of each leg's length. */
+const TRAVEL_BEND = 0.22;
 import type { MapStateLabel } from '../../core/types';
 import { mainPolygonsLonLat } from '../../core/map/story';
 import { PLATE_COLOR, defaultMapWatermark, watermarkAsset } from '../../core/map/badges';
@@ -703,6 +706,11 @@ function stateSpots(state: MapStateLabel, states: MapStateLabel[]): [number, num
 
 /** The one size every country's name is set at, on screen, at every zoom. */
 const COUNTRY_NAME_SIZE = 28;
+const COUNTRY_NAME_WEIGHT = 600;
+/** Names printed on the land (countries, provinces, big printed names): a serif, like a wall atlas. */
+const MAP_SERIF = '"Source Serif 4 Variable", "Source Serif 4", Georgia, "Times New Roman", serif';
+/** How far from something happening a province is still named: this many degrees divided by the zoom. */
+const STATE_FOCUS_REACH = 14;
 
 const BasemapLabels: React.FC<{
   screen: (lon: number, lat: number) => Point | null;
@@ -726,7 +734,11 @@ const BasemapLabels: React.FC<{
   reserved?: { key: string; box: [number, number, number, number] }[];
   /** How strongly each country's big printed name shows: its ordinary name fades out under it. */
   wallShown?: Map<string, number>;
-}> = ({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, color, inkOnFill, fontFamily, reserved = [], wallShown }) => {
+  /** Where something is happening now, in longitude and latitude (badges, towns, callouts): only provinces near these are named. */
+  focus?: [number, number][];
+  /** Places the beats name (lower case): a province by one of these names is named wherever it is in view. */
+  mentioned?: Set<string>;
+}> = ({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, color, inkOnFill, fontFamily, reserved = [], wallShown, focus = [], mentioned }) => {
   // In a render, worked out from this frame alone: a render draws frames out of order and in several pages
   // at once, and anything carried over from frames drawn before made names come and go between
   // neighbouring frames (flicker the render then had to redraw). The preview plays in order, so there the
@@ -735,12 +747,12 @@ const BasemapLabels: React.FC<{
   const rendering = getRemotionEnvironment().isRendering;
   const memo = useRef<{ key: string; items: BasemapLabelItem[]; sticky: Map<string, number> } | null>(null);
   const decide = (sticky: Map<string, number>) =>
-    decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, sticky, fontFamily, reserved: reserved.map((item) => item.box) });
+    decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, sticky, fontFamily, reserved: reserved.map((item) => item.box), focus, mentioned });
   let items: BasemapLabelItem[];
   if (rendering) items = decide(new Map<string, number>());
   else {
     const origin = screen(0, 0);
-    const key = `${Math.round(Math.log(zoom) / Math.log(1.03))}|${origin ? Math.round(origin[0] / 24) : 'x'}|${origin ? Math.round(origin[1] / 24) : 'y'}|${countries}|${states?.length ?? 0}|${[...skip].join(',')}|${[...filled].join(',')}|${[...(named ?? [])].join(',')}|${reserved.map((item) => item.key).join(',')}`;
+    const key = `${Math.round(Math.log(zoom) / Math.log(1.03))}|${origin ? Math.round(origin[0] / 24) : 'x'}|${origin ? Math.round(origin[1] / 24) : 'y'}|${countries}|${states?.length ?? 0}|${[...skip].join(',')}|${[...filled].join(',')}|${[...(named ?? [])].join(',')}|${reserved.map((item) => item.key).join(',')}|${focus.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(';')}`;
     if (!memo.current || memo.current.key !== key) {
       const sticky = memo.current?.sticky ?? new Map<string, number>();
       memo.current = { key, items: decide(sticky), sticky };
@@ -810,7 +822,7 @@ const SHARED_NAME_NUDGES: [number, number][] = [
   [0, 0], [0.2, 0], [-0.2, 0], [0, 1.3], [0, -1.3], [0.2, 1.3], [-0.2, 1.3], [0.2, -1.3], [-0.2, -1.3], [0, 2.4], [0, -2.4], [0.35, 0], [-0.35, 0],
 ];
 
-function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, sticky, fontFamily, reserved }: {
+function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries, states, skip, named, filled, sticky, fontFamily, reserved, focus = [], mentioned }: {
   screen: (lon: number, lat: number) => Point | null;
   toLonLat: ((point: Point) => [number, number] | null) | null;
   zoom: number;
@@ -825,6 +837,8 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
   sticky: Map<string, number>;
   fontFamily: string;
   reserved: [number, number, number, number][];
+  focus?: [number, number][];
+  mentioned?: Set<string>;
 }): BasemapLabelItem[] {
   const taken: [number, number, number, number][] = [...reserved];
   const clearOfOthers = (box: [number, number, number, number]) =>
@@ -896,7 +910,11 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
       // usual name spot far off screen.
       const boxInView = zoom >= 3.5 && state.bbox ? inViewBox(state.bbox) : false;
       if (!inView(state.lon, state.lat) && !boxInView) continue;
-      if (state.rank > stateRank || named?.has(state.name.toLowerCase())) continue;
+      // Provinces are named only where the story is: one the beats name, or one near something happening now.
+      const lower = state.name.toLowerCase();
+      const isMentioned = !!mentioned && [...mentioned].some((name) => name === lower || name.startsWith(`${lower} `) || name.endsWith(` ${lower}`));
+      if (!isMentioned && focus.length === 0) continue;
+      if ((!isMentioned && state.rank > stateRank) || named?.has(lower)) continue;
       const size = state.rank <= 2 ? 17 : 15;
       const w = measureText(state.name, size, 400, fontFamily, 0.04);
       const fits = (p: Point | null): p is Point => !!p && p[0] - w / 2 > 40 && p[0] + w / 2 < width - 40 && p[1] > 40 && p[1] < height - 40;
@@ -917,6 +935,10 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
         if (!found) continue;
         at = found;
       }
+      // Near something happening: within a few degrees, fewer the closer the camera is.
+      const reach = STATE_FOCUS_REACH / Math.max(1, zoom);
+      const coslat = Math.cos((spot[1] * Math.PI) / 180);
+      if (!isMentioned && !focus.some((f) => Math.hypot((f[0] - spot[0]) * coslat, f[1] - spot[1]) <= reach)) continue;
       const box: [number, number, number, number] = [at[0] - w / 2 - 4, at[1] - size * 0.7, at[0] + w / 2 + 4, at[1] + size * 0.7];
       if (!clearOfOthers(box)) continue;
       // The name must fit within the state's own outline box on screen...
@@ -933,7 +955,7 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
       if (state.country && countryById(state.country) && !withinCountry(state.country, box)) continue;
       taken.push(box);
       const onFill = filled.has(state.country);
-      out.push({ key: `st-${state.country}-${state.name}`, lon: spot[0], lat: spot[1], text: state.name, size, scales: false, onFill, opacity: onFill ? 0.78 : 0.5, weight: onFill ? 500 : 400, spacing: '0.04em', italic: true });
+      out.push({ key: `st-${state.country}-${state.name}`, lon: spot[0], lat: spot[1], text: state.name, size, scales: false, onFill, opacity: onFill ? 0.8 : 0.66, weight: onFill ? 500 : 400, spacing: '0.04em', italic: true });
     }
   }
   function placeCountries(which: (id: string) => boolean) {
@@ -963,7 +985,7 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
       // country is named only where it fits clear of other names and inside its own land.
       const onFill = filled.has(country.id);
       const size = COUNTRY_NAME_SIZE;
-      const w = measureText(text, size, 800, fontFamily, 0.22);
+      const w = measureText(text, size, COUNTRY_NAME_WEIGHT, fontFamily, 0.28);
       const boxAt = (p: Point): [number, number, number, number] => [p[0] - w / 2 - 6, p[1] - size * 0.62, p[0] + w / 2 + 6, p[1] + size * 0.62];
       let spot: [number, number] = [country.labelPoint[0], country.labelPoint[1]];
       let box = boxAt(at);
@@ -980,7 +1002,7 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
           if (words.length > 1) {
             const cut = Math.ceil(words.length / 2);
             const lines = [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
-            layouts.push({ text: lines.join('\n'), w: Math.max(...lines.map((line) => measureText(line, size, 800, fontFamily, 0.22))), lines: 2 });
+            layouts.push({ text: lines.join('\n'), w: Math.max(...lines.map((line) => measureText(line, size, COUNTRY_NAME_WEIGHT, fontFamily, 0.28))), lines: 2 });
           }
           for (const layout of layouts) {
             const layoutBox = (p: Point): [number, number, number, number] => [p[0] - layout.w / 2 - 6, p[1] - size * 0.62 * layout.lines - (layout.lines - 1) * size * 0.1, p[0] + layout.w / 2 + 6, p[1] + size * 0.62 * layout.lines + (layout.lines - 1) * size * 0.1];
@@ -1002,7 +1024,7 @@ function decideBasemapLabels({ screen, toLonLat, zoom, width, height, countries,
         } else if (!(clearOfOthers(box) && withinCountry(country.id, box))) continue;
       }
       taken.push(box);
-      out.push({ key: `cn-${country.id}`, country: country.id, lon: spot[0], lat: spot[1], text: shown, size, scales: false, onFill, opacity: onFill ? 0.85 : 0.42, weight: 800, spacing: '0.22em', italic: false });
+      out.push({ key: `cn-${country.id}`, country: country.id, lon: spot[0], lat: spot[1], text: shown, size, scales: false, onFill, opacity: onFill ? 0.85 : 0.66, weight: COUNTRY_NAME_WEIGHT, spacing: '0.28em', italic: false });
     }
   }
   if (countries) placeCountries((id) => !filled.has(id));
@@ -1032,7 +1054,7 @@ const MapLabel: React.FC<{
   const boxY = baseline === 'hanging' ? y - style.paddingY : baseline === 'middle' ? y - boxHeight / 2 : y - style.size * 0.9 - style.paddingY;
   return (
     <g opacity={opacity}>
-      {style.backgroundColor ? <rect x={boxX} y={boxY} width={boxWidth} height={boxHeight} fill={style.backgroundColor} /> : null}
+      {style.backgroundColor ? <rect x={boxX} y={boxY} width={boxWidth} height={boxHeight} rx={Math.min(8, boxHeight * 0.2)} fill={style.backgroundColor} /> : null}
       <text
         x={x}
         y={y}
@@ -1376,14 +1398,17 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
       countries: highlight.countryIds.map((id, index) => {
         const offset = index * Math.max(0, highlight.staggerFrames);
         const progress = entranceAt(frame, highlight.timing, offset);
-        const exit = exitFactorAt(frame, highlight.exitFrame, highlight.exitDuration, highlight.timing);
+        // "unlight" on a later beat: this one country goes dark on its own while the rest stay lit.
+        const own = highlight.countryExits?.[id];
+        const alone = own === undefined ? 1 : exitFactorAt(frame, own, Math.max(12, highlight.exitDuration), highlight.timing);
+        const exit = exitFactorAt(frame, highlight.exitFrame, highlight.exitDuration, highlight.timing) * alone;
         // A spreading fill is solid where it has reached; a fading one is see-through until done.
         const visible =
           highlight.reveal === 'spread'
             ? progress > 0
               ? Math.min(1, progress * 3) * exit
               : 0
-            : visibilityAt(frame, highlight.timing, highlight.exitFrame, highlight.exitDuration, offset);
+            : visibilityAt(frame, highlight.timing, highlight.exitFrame, highlight.exitDuration, offset) * alone;
         return { id, visible, progress, exit };
       }),
     }));
@@ -1716,8 +1741,8 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
           y={spot[1]}
           textAnchor="middle"
           dominantBaseline="middle"
-          fill="#0F1110"
-          opacity={0.55 * item.weight}
+          fill="#2E2B24"
+          opacity={0.5 * item.weight}
           fontFamily={WALL_FONT}
           fontSize={size}
           fontWeight={WALL_WEIGHT}
@@ -2048,6 +2073,8 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
   });
   const choroplethBase = choropleth.enabled ? entranceAt(frame, choropleth.timing) : 0;
   const sceneBackground = colors.background;
+  /** The edit's atlas map (see palettes): flowing travel lines and a view that drifts. */
+  const atlas = style.paletteId === EDIT_MAP_PALETTE.id;
   // Dimming the land around a highlight is mixed straight into each country's colour when nothing sits
   // between the land and the dim: one fill per country instead of a second see-through layer over all
   // the land, which halves the drawing on every frame of a zoom.
@@ -2223,8 +2250,51 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
     text.showSubtitle && text.subtitle.trim() ? { key: 'subtitle', value: text.subtitle, size: text.subtitleSize, weight: 500, font: bodyFont, opacity: 0.78 } : null,
   ].filter((line): line is NonNullable<typeof line> => line !== null);
 
+  // The atlas edit map never sits still: the whole view breathes slowly in and out and drifts a little, and
+  // while a travel line draws the view leans gently the way it is going, like a camera following it.
+  const drift = (() => {
+    if (!atlas) return undefined;
+    const t = frame / canvas.fps;
+    const s = 1.02 + 0.03 * (1 - Math.cos((2 * Math.PI * t) / 40));
+    const roomX = ((s - 1) * canvas.width) / 2;
+    const roomY = ((s - 1) * canvas.height) / 2;
+    let px = roomX * 0.45 * Math.sin((2 * Math.PI * t) / 53);
+    let py = roomY * 0.4 * Math.sin((2 * Math.PI * t) / 67 + 1);
+    for (const route of content.routes) {
+      if (!route.enabled || (route.style ?? 'line') !== 'line') continue;
+      const progress = route.landedAgo != null ? 1 : entranceAt(frame, route.timing);
+      const fade = exitFactorAt(frame, route.exitFrame, route.exitDuration, route.timing);
+      if (progress <= 0 || fade <= 0) continue;
+      const a = screen(route.from.lon, route.from.lat);
+      const b = screen(route.to.lon, route.to.lat);
+      if (!a || !b) continue;
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const lp = Math.min(1, progress);
+      const lean = (lp < 0.5 ? 4 * lp * lp * lp : 1 - (-2 * lp + 2) ** 3 / 2) * fade;
+      // Leaning the way the line goes moves the map the other way, so the head comes toward the middle.
+      px -= ((b[0] - a[0]) / len) * roomX * 0.5 * lean;
+      py -= ((b[1] - a[1]) / len) * roomY * 0.5 * lean;
+    }
+    // A plane flying across the map is followed the same way.
+    for (const badge of content.badges ?? []) {
+      if (!badge.enabled || badge.kind !== 'icon' || (badge.builtIn ?? '').replace(/^icon:/, '') !== 'plane' || !badge.moveTo || badge.moveStart == null) continue;
+      if (visibilityAt(frame, badge.timing, badge.exitFrame ?? null, badge.exitDuration) <= 0) continue;
+      const a = screen(badge.place.lon, badge.place.lat);
+      const b = screen(badge.moveTo.lon, badge.moveTo.lat);
+      if (!a || !b) continue;
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const lp = Math.max(0, Math.min(1, (frame - badge.moveStart) / Math.max(1, badge.moveFrames ?? 84)));
+      const lean = lp < 0.5 ? 4 * lp * lp * lp : 1 - (-2 * lp + 2) ** 3 / 2;
+      px -= ((b[0] - a[0]) / len) * roomX * 0.6 * lean;
+      py -= ((b[1] - a[1]) / len) * roomY * 0.6 * lean;
+    }
+    px = Math.max(-roomX, Math.min(roomX, px));
+    py = Math.max(-roomY, Math.min(roomY, py));
+    return `translate(${px.toFixed(2)}px, ${py.toFixed(2)}px) scale(${s.toFixed(5)})`;
+  })();
+
   return (
-    <AbsoluteFill style={{ backgroundColor: sceneBackground, fontFamily: bodyFont, ...typographyVars(theme.typography) }}>
+    <AbsoluteFill style={{ backgroundColor: sceneBackground, fontFamily: bodyFont, ...typographyVars(theme.typography), transform: drift, transformOrigin: '50% 50%' }}>
       {/* The map plane: flat by default, leaned back like a table under a low camera for a strike. */}
       {/* A leaned plane is drawn by the browser from a flat picture of the map, made at the plane's own size
           and then stretched by the perspective (most toward the bottom of the frame), which made a tilted map
@@ -2481,9 +2551,9 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
           {stateOutlinesNow.map((outline) => (
             // A state's border drawn round it like a pen line, with a faint wash inside.
             <g key={outline.key} opacity={outline.opacity}>
-              <path d={outline.d} fill="#F2EFE8" fillOpacity={0.07 * outline.drawn} stroke="none" />
-              <path d={outline.d} fill="none" stroke="#F2EFE8" strokeOpacity={0.22} strokeWidth={9 / transform.k} strokeLinejoin="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - outline.drawn} />
-              <path d={outline.d} fill="none" stroke="#F2EFE8" strokeWidth={2.6 / transform.k} strokeLinejoin="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - outline.drawn} />
+              <path d={outline.d} fill={colors.label} fillOpacity={0.06 * outline.drawn} stroke="none" />
+              <path d={outline.d} fill="none" stroke={colors.label} strokeOpacity={0.14} strokeWidth={9 / transform.k} strokeLinejoin="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - outline.drawn} />
+              <path d={outline.d} fill="none" stroke={colors.label} strokeWidth={2.6 / transform.k} strokeLinejoin="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - outline.drawn} />
             </g>
           ))}
           {layOvers.map((shape) =>
@@ -2596,8 +2666,30 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
               filled={new Set(highlightStates.flatMap(({ highlight, countries }) => (highlight.fill ? countries.filter((entry) => entry.visible > 0.5).map((entry) => entry.id) : [])))}
               color={colors.label}
               inkOnFill="#0F1110"
-              fontFamily={bodyFont}
+              fontFamily={MAP_SERIF}
               reserved={wallBoxes}
+              focus={(() => {
+                // Where something is happening now: badges (where they are along a move), towns and callouts.
+                const points: [number, number][] = [];
+                const add = (lon: number, lat: number) => {
+                  points.push([lon, lat]);
+                };
+                for (const badge of content.badges ?? []) {
+                  if (!badge.enabled || visibilityAt(frame, badge.timing, badge.exitFrame ?? null, badge.exitDuration) <= 0.2) continue;
+                  const t = badge.moveTo && badge.moveFrames ? Math.max(0, Math.min(1, (frame - (badge.moveStart ?? 0)) / badge.moveFrames)) : 0;
+                  add(badge.place.lon + ((badge.moveTo?.lon ?? badge.place.lon) - badge.place.lon) * t, badge.place.lat + ((badge.moveTo?.lat ?? badge.place.lat) - badge.place.lat) * t);
+                }
+                for (const marker of content.markers) {
+                  if (marker.enabled === false || visibilityAt(frame, marker.timing, marker.exitFrame ?? null, marker.exitDuration) <= 0.2) continue;
+                  add(marker.place.lon, marker.place.lat);
+                }
+                for (const callout of content.callouts ?? []) {
+                  if (!callout.enabled || visibilityAt(frame, callout.timing, callout.exitFrame ?? null, callout.exitDuration) <= 0.2) continue;
+                  add(callout.place.lon, callout.place.lat);
+                }
+                return points;
+              })()}
+              mentioned={new Set((content.story?.steps ?? []).flatMap((step) => [step.place?.label ?? '', step.label ?? '']).map((name) => name.trim().toLowerCase()).filter(Boolean))}
             />
           ) : null}
           {wallNames()}
@@ -2745,6 +2837,12 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                   : undefined;
             const tip = revealed.tip;
             const arrived = progress >= 0.999;
+            // On the atlas edit map an ordinary travel line (not an army, a strike or a convoy) is the flowing brush stroke.
+            const atlasTravel = atlas && (route.style ?? 'line') === 'line' && !route.convoy;
+            const travelPoints =
+              atlasTravel && start && end
+                ? travelCurveThrough([start, ...(route.via ?? []).map((stop) => screen(stop.lon, stop.lat)).filter((p): p is Point => p !== null), end], index % 2 === 0 ? 1 : -1, TRAVEL_BEND)
+                : null;
             // Each stop on the way is named as the line reaches it.
             const stopLabels =
               route.labelStops && (route.via ?? []).length > 0
@@ -2833,7 +2931,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                   {spots.map((spot, hitIndex) => {
                     const release = spot.land - fall;
                     const dropT = (elapsed - release) / fall;
-                    if (dropT < 0 || dropT >= 1) return null;
+                    if (route.blastOnly || dropT < 0 || dropT >= 1) return null;
                     const from = along(release / flight);
                     const to = screen(spot.lon, spot.lat);
                     if (!from || !to) return null;
@@ -2846,7 +2944,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                       </g>
                     );
                   })}
-                  {jetAt && jetOpacity > 0.01 && elapsed >= 0 ? (
+                  {!route.blastOnly && jetAt && jetOpacity > 0.01 && elapsed >= 0 ? (
                     <g opacity={jetOpacity}>
                       <UnitIcons icon="icon:fighter-jet" at={jetAt} angle={heading} size={jetSize} count={1} rotate color={route.travelerColor} />
                     </g>
@@ -3061,7 +3159,15 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
             if (struck <= 0) return null;
             return (
               <g key={route.id} opacity={fade * struck}>
-                {route.hideLine ? null : (
+                {route.hideLine ? null : travelPoints ? (
+                  // The atlas travel line: one flowing S-curve brush stroke, thin where it sets off, swelling toward its head.
+                  <TaperedLine
+                    points={travelPoints}
+                    progress={progress}
+                    color={route.color}
+                    maxWidth={Math.max(7, route.width * 2.8)}
+                  />
+                ) : (
                   <path
                     d={polylinePath(revealed.segments)}
                     fill="none"
@@ -3085,7 +3191,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                     transform={`translate(${tip[0]} ${tip[1]}) rotate(${(revealed.angle * 180) / Math.PI})`}
                   />
                 ) : null}
-                {route.traveler && tip && !arrived ? (
+                {route.traveler && tip && !arrived && !(atlasTravel && !route.travelerIcon) ? (
                   route.travelerIcon ? (
                     <MapIcon icon={route.travelerIcon} at={tip} size={route.travelerSize * 2.6} />
                   ) : (
@@ -3115,12 +3221,12 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
                       );
                     })
                   : null}
-                {route.flow && arrived
+                {route.flow && arrived && !(travelPoints && !route.travelerIcon)
                   ? // Goods keep moving along the finished line, fading in and out at the ends.
                     [0, 1, 2].map((k) => {
                       const since = frame - (route.timing.startFrame + route.timing.durationInFrames);
                       const fraction = (since / (canvas.fps * 3.2) + k / 3) % 1;
-                      const point = view.revealRoute(route, index, Math.max(0.001, fraction)).tip;
+                      const point = travelPoints ? travelPointAt(travelPoints, fraction)?.p ?? null : view.revealRoute(route, index, Math.max(0.001, fraction)).tip;
                       if (!point) return null;
                       const fadeEnds = Math.sin(Math.PI * fraction);
                       return route.travelerIcon ? (
@@ -3426,6 +3532,7 @@ const MapView: React.FC<{ project: MapProject; frame: number }> = ({ project, fr
         screen={screen}
         dark={isDarkColor(sceneBackground)}
         font={bodyFont}
+        hexagon={style.paletteId === EDIT_MAP_PALETTE.id}
       />
 
       </div>
@@ -3573,9 +3680,9 @@ interface WallPick {
 /** Letter spacing of the big country names, in em: wide, like a wall map. */
 const WALL_SPACING = 0.55;
 /** The big country names are set heavy and thick: the boldest Montserrat, thickened with a stroke of the same ink. */
-const WALL_FONT = '"Montserrat Variable", "Montserrat", "Arial Black", sans-serif';
-const WALL_WEIGHT = 900;
-const WALL_STROKE = 0.045;
+const WALL_FONT = '"Source Serif 4 Variable", "Source Serif 4", Georgia, serif';
+const WALL_WEIGHT = 700;
+const WALL_STROKE = 0.012;
 
 /**
  * A column of light rising from a town ("beam"), like a searchlight from above marking the spot: it grows up
@@ -3845,7 +3952,9 @@ const Callouts: React.FC<{
   screen: (lon: number, lat: number) => Point | null;
   dark: boolean;
   font: string;
-}> = ({ callouts, frame, fps, canvas, screen, dark, font }) => {
+  /** The edit's atlas map: a figure stands over its place as a big charcoal hexagon (a count, an amount). */
+  hexagon?: boolean;
+}> = ({ callouts, frame, fps, canvas, screen, dark, font, hexagon = false }) => {
   const visible = callouts.filter((callout) => callout.enabled);
   if (visible.length === 0) return null;
   const scale = canvas.height / 1080;
@@ -3876,6 +3985,41 @@ const Callouts: React.FC<{
         const flag = callout.style === 'flag' ? findFlag(callout.flag ?? '') : null;
         const icon = callout.icon && callout.icon !== 'none' ? iconDataUrl(callout.icon, { ink, accent: callout.color, light: paper, mid: track }) : null;
         const flagUrl = flag ? flagDataUrl(flag.iso2) : null;
+        if (hexagon && callout.style === 'stat') {
+          // A count or an amount: a big charcoal hexagon standing over its place, the figure in the channel
+          // green and what it counts under it in small off-white capitals, with a thin stem down to the spot.
+          const size = 236 * scale;
+          const r = size / 2;
+          const hex = Array.from({ length: 6 }, (_, i) => {
+            const a = -Math.PI / 2 + (i * Math.PI) / 3;
+            return `${(r + r * Math.cos(a)).toFixed(1)},${(r + r * Math.sin(a)).toFixed(1)}`;
+          }).join(' ');
+          const depth = 10 * scale;
+          const lift = r * 1.32;
+          const figure = callout.text || valueText;
+          const caption = callout.subtext;
+          const pop = 0.55 + 0.45 * grow;
+          return (
+            <div key={callout.id} style={{ position: 'absolute', left: 0, top: 0, width: canvas.width, height: canvas.height, opacity }}>
+              <svg width={canvas.width} height={canvas.height} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}>
+                <ellipse cx={at[0]} cy={at[1]} rx={r * 0.55 * grow} ry={r * 0.16 * grow} fill="#000000" opacity={0.22} />
+                <line x1={at[0]} y1={at[1]} x2={at[0]} y2={at[1] - (lift - r * 0.9) * grow} stroke="#26272A" strokeWidth={3 * scale} />
+                <g transform={`translate(${(at[0] - r * pop).toFixed(1)} ${(at[1] - lift - r * pop).toFixed(1)}) scale(${pop.toFixed(3)})`}>
+                  <polygon points={hex} transform={`translate(0 ${depth.toFixed(1)})`} fill="#121314" opacity={0.9} />
+                  <polygon points={hex} fill="#26272A" stroke="#3A3C3F" strokeWidth={2 * scale} strokeLinejoin="round" />
+                  <text x={r} y={r - (caption ? 10 * scale : 0)} textAnchor="middle" dominantBaseline="central" fill="#00D45A" fontFamily={font} fontWeight={800} fontSize={(figure.length > 5 ? 52 : 64) * scale} style={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {figure}
+                  </text>
+                  {caption ? (
+                    <text x={r} y={r + 38 * scale} textAnchor="middle" dominantBaseline="central" fill="#F2EFE8" fontFamily={font} fontWeight={600} fontSize={15 * scale} letterSpacing="0.14em">
+                      {caption.toLocaleUpperCase()}
+                    </text>
+                  ) : null}
+                </g>
+              </svg>
+            </div>
+          );
+        }
         const ringSize = 64 * scale;
         const dash = gaugeDash(fraction, 24);
         const tip = gaugePoint(32, 32, 24, fraction);
